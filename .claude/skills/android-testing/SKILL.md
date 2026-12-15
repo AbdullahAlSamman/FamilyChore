@@ -76,18 +76,17 @@ Prefer **fakes** (not mocks) for repository dependencies. A fake is a simple in-
  
 ```kotlin
 class FakeNoteRepository : NoteRepository {
-    private val notes = mutableListOf<Note>()
+    private val notes = MutableStateFlow<List<Note>>(emptyList())
     var shouldReturnError = false
  
-    override suspend fun getNotes(): Result<List<Note>, DataError.Local> {
-        return if (shouldReturnError) Result.Error(DataError.Local.UNKNOWN)
-        else Result.Success(notes.toList())
+    override fun observeNotes(): Flow<List<Note>> = notes
+ 
+    override suspend fun refreshNotes(): EmptyResult<DataError> {
+        return if (shouldReturnError) Result.Error(DataError.Network.UNKNOWN)
+        else Result.Success(Unit)
     }
  
-    override suspend fun insertNote(note: Note): EmptyResult<DataError.Local> {
-        notes.add(note)
-        return Result.Success(Unit)
-    }
+    fun setNotes(value: List<Note>) { notes.value = value }
 }
 ```
  
@@ -137,7 +136,7 @@ val composeTestRule = createComposeRule()
 fun noteList_displaysNotes_afterLoad() {
     composeTestRule.setContent {
         NoteListScreen(
-            state = NoteListState(notes = listOf(NoteUi("1", "Hello", "Mar 15"))),
+            state = NoteListState.Success(notes = listOf(NoteUi("1", "Hello", "Mar 15"))),
             onAction = {}
         )
     }
@@ -194,14 +193,14 @@ class NoteListScreenTest {
     @Test
     fun displaysNotes_afterLoad() {
         robot
-            .setContent(NoteListState(notes = listOf(NoteUi("1", "Hello", "Mar 15"))))
+            .setContent(NoteListState.Success(notes = listOf(NoteUi("1", "Hello", "Mar 15"))))
             .assertNoteVisible("Hello")
     }
 
     @Test
     fun showsEmptyState_whenNoNotes() {
         robot
-            .setContent(NoteListState(notes = emptyList()))
+            .setContent(NoteListState.Success(notes = emptyList()))
             .assertEmptyState()
     }
 
@@ -210,7 +209,7 @@ class NoteListScreenTest {
         var clickedId: String? = null
         robot
             .setContent(
-                state = NoteListState(notes = listOf(NoteUi("1", "Hello", "Mar 15"))),
+                state = NoteListState.Success(notes = listOf(NoteUi("1", "Hello", "Mar 15"))),
                 onAction = { if (it is NoteListAction.OnNoteClick) clickedId = it.noteId }
             )
             .assertNoteVisible("Hello")

@@ -25,20 +25,19 @@ Do not add `@Stable` or `@Immutable` by default. With strong skipping, composabl
 
 ```kotlin
 // No annotation: List field is fine under strong skipping
-data class NoteListState(
-    val notes: List<NoteUi> = emptyList(),
-    val isLoading: Boolean = false
-)
+sealed interface NoteListState {
+    data object Loading : NoteListState
+    data class Content(val notes: List<NoteUi>) : NoteListState
+}
 
 // No annotation: all fields stable
-data class NoteDetailState(
-    val title: String = "",
-    val body: String = "",
-    val isSaving: Boolean = false
-)
+sealed interface NoteDetailState {
+    data class Editing(val title: String, val body: String) : NoteDetailState
+    data class Saving(val title: String, val body: String) : NoteDetailState
+}
 ```
 
-Project note: screen state is a sealed interface/class (see `android-presentation-mvi`); the same rule applies to its subtypes.
+Project rule (root `CLAUDE.md`): screen state is a sealed interface/class, never a `data class` (see `android-presentation-mvi`); the stability rule applies to its subtypes.
 
 ---
 
@@ -201,7 +200,7 @@ Every Screen composable should have at least one meaningful `@Preview` that show
 private fun NoteListScreenPreview() {
     AppTheme {
         NoteListScreen(
-            state = NoteListState(
+            state = NoteListState.Content(
                 notes = listOf(
                     NoteUi("1", "Meeting notes", "Mar 15"),
                     NoteUi("2", "Shopping list", "Mar 14")

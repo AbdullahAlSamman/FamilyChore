@@ -20,7 +20,8 @@ This skill uses `Result<T, E>`, `DataError`, and the extension helpers defined i
 ```kotlin
 // Single source → data source
 interface NoteLocalDataSource {
-    suspend fun getNotes(): Result<List<Note>, DataError.Local>
+    fun observeNotes(): Flow<List<Note>>
+    suspend fun insertAll(notes: List<Note>): EmptyResult<DataError.Local>
     suspend fun insertNote(note: Note): EmptyResult<DataError.Local>
 }
 
@@ -30,8 +31,8 @@ interface NoteRemoteDataSource {
 
 // Multiple sources → repository
 interface NoteRepository {
-    suspend fun getNotes(): Result<List<Note>, DataError>
-    suspend fun sync(): EmptyResult<DataError>
+    fun observeNotes(): Flow<List<Note>>
+    suspend fun refreshNotes(): EmptyResult<DataError>
 }
 ```
 
@@ -60,15 +61,19 @@ fun Note.toNoteEntity(): NoteEntity = ...
  
 ## Implementations
 
-Name implementations for what makes them unique — never suffix with `Impl`.
+Generic guidance: name implementations for what makes them unique. **FamilyChore override:** repository implementations use the `Impl` suffix (`NoteRepositoryImpl`) and live in `core/data/repository`; root `CLAUDE.md` wins.
 
 ### Data source (single source)
 
 ```kotlin
 class RoomNoteDataSource(private val dao: NoteDao) : NoteLocalDataSource {
-    override suspend fun getNotes(): Result<List<Note>, DataError.Local> {
+    override fun observeNotes(): Flow<List<Note>> =
+        dao.observeAllNotes().map { entities -> entities.map { it.toNote() } }
+
+    override suspend fun insertAll(notes: List<Note>): EmptyResult<DataError.Local> {
         return try {
-            Result.Success(dao.getAllNotes().map { it.toNote() })
+            dao.upsertAll(notes.map { it.toEntity() })
+            Result.Success(Unit)
         } catch (e: Exception) {
             Result.Error(DataError.Local.UNKNOWN)
         }
@@ -79,19 +84,31 @@ class RoomNoteDataSource(private val dao: NoteDao) : NoteLocalDataSource {
 ### Repository (multiple sources)
 
 ```kotlin
-class OfflineFirstNoteRepository(
+class NoteRepositoryImpl(
     private val localDataSource: NoteLocalDataSource,
     private val remoteDataSource: NoteRemoteDataSource
 ) : NoteRepository {
-    override suspend fun getNotes(): Result<List<Note>, DataError> {
-        return remoteDataSource.fetchNotes()
-            .onSuccess { notes -> localDataSource.insertAll(notes) }
-            .onFailure { localDataSource.getNotes() }
+    // Room is the single source of truth: the UI only observes the local Flow.
+    override fun observeNotes(): Flow<List<Note>> = localDataSource.observeNotes()
+
+    // Sync pulls from the network into Room; failure leaves cached data untouched.
+    override suspend fun refreshNotes(): EmptyResult<DataError> {
+        return when (val result = remoteDataSource.fetchNotes()) {
+            is Result.Success -> {
+                localDataSource.insertAll(result.data)
+                Result.Success(Unit)
+            }
+            is Result.Error -> result
+        }
     }
 }
 ```
 
-Use names like `RoomNoteDataSource`, `KtorNoteDataSource`, `OfflineFirstNoteRepository`. The name should tell you what the class wraps or how it behaves.
+Do not use `.onFailure { localDataSource.getNotes() }` as a fallback: `onFailure` is a side-effect helper, its lambda result is discarded and the original error is still returned.
+
+> **Project override:** in FamilyChore the implementation class lives in `core/data/repository` and uses an `Impl` suffix (e.g. `NoteRepositoryImpl`). See the root `CLAUDE.md`; it wins over this skill.
+
+Use names like `RoomNoteDataSource`, `KtorNoteDataSource`; repositories are `NoteRepositoryImpl` in this project.
  
 ---
  
@@ -158,7 +175,7 @@ This pattern is optional — apply it when the project requires offline support.
 | Data source interface | `<Entity><Local/Remote>DataSource` | `NoteLocalDataSource`, `NoteRemoteDataSource` |
 | Data source impl | describe what makes it unique | `RoomNoteDataSource`, `KtorNoteDataSource` |
 | Repository interface | `<Entity>Repository` (multi-source only) | `NoteRepository` |
-| Repository impl | describe what makes it unique | `OfflineFirstNoteRepository` |
+| Repository impl | `<Entity>RepositoryImpl` (project rule) | `NoteRepositoryImpl` |
 | DTO | `<Model>Dto` | `NoteDto` |
 | Room entity | `<Model>Entity` | `NoteEntity` |
 | Mapper | extension fun on source type | `fun NoteDto.toNote()` |

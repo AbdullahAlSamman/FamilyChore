@@ -5,7 +5,7 @@ import org.aals.family.chore.core.domain.util.Error
 /**
  * Validation rules for chore fields.
  *
- * Rules (MEMORY.md "Field Validation Rules"):
+ * Rules (CLAUDE.md "Validation"):
  * - `name`: letters (any language) + numbers (+ spaces), max 80, at least one letter.
  * - `points`: integer, > 0 and <= 1000.
  * - `assignee`: a non-blank member id is required.

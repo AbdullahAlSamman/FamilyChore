@@ -5,7 +5,7 @@ import org.aals.family.chore.core.domain.util.Error
 /**
  * Validation rules for server discovery/connection fields.
  *
- * Rules (MEMORY.md "Field Validation Rules"):
+ * Rules (CLAUDE.md "Validation"):
  * - `manualUrl`: IPv4 with a port, e.g. `192.168.1.2:2222`.
  *   An optional `http://` or `https://` scheme is also accepted.
  */

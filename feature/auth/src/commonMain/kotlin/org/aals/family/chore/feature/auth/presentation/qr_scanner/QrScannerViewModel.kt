@@ -12,11 +12,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.domain.model.PairingToken
-import org.aals.family.chore.core.domain.repository.TokenStorage
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
+import org.aals.family.chore.core.domain.repository.SessionRepository
 import org.aals.family.chore.core.presentation.UiText
 
 class QrScannerViewModel(
-    private val tokenStorage: TokenStorage,
+    private val appPreferences: AppPreferencesRepository,
+    private val sessionRepository: SessionRepository,
     private val logger: Logger
 ) : ViewModel() {
 
@@ -62,11 +64,11 @@ class QrScannerViewModel(
             logger.d { "Parsing QR content" }
             val pairingToken = Json.decodeFromString<PairingToken>(content)
             viewModelScope.launch {
-                tokenStorage.saveServerUrl(pairingToken.serverIp)
-                tokenStorage.saveToken(pairingToken.token)
-                pairingToken.familyId?.let { tokenStorage.saveFamilyId(it) }
-                pairingToken.userId?.let { tokenStorage.saveUserId(it) }
-                _events.send(QrScannerEvent.QrCodeDetected(pairingToken.serverIp, pairingToken.token))
+                appPreferences.saveServerUrl(pairingToken.serverIp)
+                sessionRepository.saveToken(pairingToken.token)
+                pairingToken.familyId?.let { sessionRepository.saveFamilyId(it) }
+                pairingToken.userId?.let { sessionRepository.saveUserId(it) }
+                _events.send(QrScannerEvent.QrCodeDetected(pairingToken.serverIp, pairingToken.token, pairingToken.role))
             }
         } catch (e: Exception) {
             logger.e(e) { "Failed to parse QR content" }

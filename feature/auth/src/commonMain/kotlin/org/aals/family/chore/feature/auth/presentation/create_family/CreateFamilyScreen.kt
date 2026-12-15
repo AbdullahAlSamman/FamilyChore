@@ -50,16 +50,18 @@ fun CreateFamilyRoot(
         }
     }
 
-    CreateFamilyScreen(
-        state = state,
-        onAction = viewModel::onAction
-    )
+    when (val current = state) {
+        is CreateFamilyState.Content -> CreateFamilyScreen(
+            state = current,
+            onAction = viewModel::onAction
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateFamilyScreen(
-    state: CreateFamilyState,
+    state: CreateFamilyState.Content,
     onAction: (CreateFamilyAction) -> Unit
 ) {
     Scaffold(
@@ -132,7 +134,7 @@ fun CreateFamilyScreen(
 fun CreateFamilyScreenPreview() {
     MaterialTheme {
         CreateFamilyScreen(
-            state = CreateFamilyState(),
+            state = CreateFamilyState.Content(),
             onAction = {}
         )
     }

@@ -81,15 +81,17 @@ fun WelcomeRoot(
         }
     }
 
-    WelcomeScreen(
-        state = state,
-        onAction = viewModel::onAction
-    )
+    when (val current = state) {
+        is WelcomeState.Content -> WelcomeScreen(
+            state = current,
+            onAction = viewModel::onAction
+        )
+    }
 }
 
 @Composable
 fun WelcomeScreen(
-    state: WelcomeState,
+    state: WelcomeState.Content,
     onAction: (WelcomeAction) -> Unit
 ) {
     var showOfflineJoinDialog by remember { mutableStateOf(false) }
@@ -188,21 +190,22 @@ fun WelcomeScreen(
             
             Spacer(modifier = Modifier.height(32.dp))
 
-            if (state.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-            state.error?.let { err ->
-                Text(
-                    text = err.asString(),
+            when (val familiesState = state.families) {
+                FamiliesState.Loading -> {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+                is FamiliesState.Error -> Text(
+                    text = familiesState.message.asString(),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = 16.dp),
                     textAlign = TextAlign.Center
                 )
+                is FamiliesState.Loaded -> Unit
             }
 
-            if (state.families.isNotEmpty()) {
+            val families = (state.families as? FamiliesState.Loaded)?.families.orEmpty()
+            if (families.isNotEmpty()) {
                 Text(
                     text = stringResource(Res.string.welcome_login_existing),
                     style = MaterialTheme.typography.labelLarge,
@@ -215,7 +218,7 @@ fun WelcomeScreen(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    state.families.forEach { family ->
+                    families.forEach { family ->
                         OutlinedButton(
                             onClick = { onAction(WelcomeAction.OnFamilyClick(family)) },
                             modifier = Modifier.fillMaxWidth()
@@ -286,9 +289,9 @@ fun WelcomeScreen(
 fun WelcomeScreenPreview() {
     MaterialTheme {
         WelcomeScreen(
-            state = WelcomeState(
+            state = WelcomeState.Content(
                 serverName = "My Family Hub",
-                families = (1..10).map { Family(it.toString(), "Family $it") }
+                families = FamiliesState.Loaded((1..10).map { Family(it.toString(), "Family $it") })
             ),
             onAction = {}
         )

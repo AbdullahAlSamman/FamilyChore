@@ -1,5 +1,7 @@
 package org.aals.family.chore.feature.auth.presentation.welcome
 
+import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
+import org.aals.family.chore.core.data.repository.SessionRepositoryImpl
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -37,7 +39,7 @@ class WelcomeViewModelTest {
     }
 
     private fun createViewModel() {
-        viewModel = WelcomeViewModel(authRepository, tokenStorage, observeConnectivityUseCase, Logger.withTag("Test"))
+        viewModel = WelcomeViewModel(authRepository, AppPreferencesRepositoryImpl(tokenStorage), SessionRepositoryImpl(tokenStorage), observeConnectivityUseCase, Logger.withTag("Test"))
     }
 
     @AfterTest
@@ -51,7 +53,7 @@ class WelcomeViewModelTest {
         createViewModel()
 
         viewModel.state.test {
-            assertThat(awaitItem().serverName).isEqualTo("Test Family")
+            assertThat((awaitItem() as WelcomeState.Content).serverName).isEqualTo("Test Family")
         }
     }
 
@@ -71,5 +73,26 @@ class WelcomeViewModelTest {
             viewModel.onAction(WelcomeAction.OnJoinFamilyClick)
             assertThat(awaitItem()).isEqualTo(WelcomeEvent.NavigateToJoinFamily)
         }
+    }
+
+    @Test
+    fun `families load success exposes Loaded`() = runTest {
+        val family = org.aals.family.chore.core.domain.model.Family("f1", "Smiths")
+        authRepository.families = mutableListOf(family)
+        createViewModel()
+
+        val content = viewModel.state.value as WelcomeState.Content
+        assertThat(content.families).isEqualTo(FamiliesState.Loaded(listOf(family)))
+    }
+
+    @Test
+    fun `families load failure exposes Error and keeps rest of content`() = runTest {
+        authRepository.error = org.aals.family.chore.core.domain.util.DataError.Network.NO_INTERNET
+        tokenStorage.saveServerName("Home")
+        createViewModel()
+
+        val content = viewModel.state.value as WelcomeState.Content
+        assertThat(content.families is FamiliesState.Error).isEqualTo(true)
+        assertThat(content.serverName).isEqualTo("Home")
     }
 }

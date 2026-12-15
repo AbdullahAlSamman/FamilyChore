@@ -51,7 +51,7 @@ class CreateFamilyViewModelTest {
         viewModel.onAction(CreateFamilyAction.OnCreateClick)
         
         viewModel.state.test {
-            val state = awaitItem()
+            val state = awaitItem() as CreateFamilyState.Content
             assertThat(state.familyNameError != null).isEqualTo(true)
             assertThat(state.nicknameError != null).isEqualTo(true)
         }

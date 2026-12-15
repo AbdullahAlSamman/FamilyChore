@@ -87,7 +87,7 @@ class UserSelectionViewModel(
                         logger.d { "PIN not required for child, bypassing" }
                         viewModelScope.launch {
                             authRepository.selectUser(action.user.id)
-                            _events.send(UserSelectionEvent.PinVerified)
+                            _events.send(UserSelectionEvent.PinVerified(action.user.role))
                         }
                     } else {
                         viewModelScope.launch {
@@ -188,7 +188,7 @@ class UserSelectionViewModel(
                     if (user.role == UserRole.CHILD && !user.requiresPin) {
                         logger.d { "PIN not required for paired child, bypassing" }
                         authRepository.selectUser(user.id)
-                        _events.send(UserSelectionEvent.PinVerified)
+                        _events.send(UserSelectionEvent.PinVerified(user.role))
                     } else {
                         _events.send(UserSelectionEvent.PairingConfirmed(user.id))
                     }

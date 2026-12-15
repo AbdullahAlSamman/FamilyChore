@@ -1,5 +1,6 @@
 package org.aals.family.chore.feature.auth.presentation.discovery
 
+import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import assertk.assertThat
@@ -33,7 +34,7 @@ class ServerDiscoveryViewModelTest {
         tokenStorage = FakeTokenStorage()
         viewModel = ServerDiscoveryViewModel(
             serverDiscovery,
-            tokenStorage,
+            AppPreferencesRepositoryImpl(tokenStorage),
             SavedStateHandle(),
             Logger.withTag("Test")
         )
@@ -50,11 +51,11 @@ class ServerDiscoveryViewModelTest {
         val server2 = DiscoveredServer("Server 2", "http://2.2.2.2:8080")
 
         viewModel.state.test {
-            assertThat(awaitItem().discoveredServers).isEqualTo(emptyList())
+            assertThat((awaitItem() as ServerDiscoveryState.Content).discoveredServers).isEqualTo(emptyList())
             serverDiscovery.emit(server1)
-            assertThat(awaitItem().discoveredServers).contains(server1)
+            assertThat((awaitItem() as ServerDiscoveryState.Content).discoveredServers).contains(server1)
             serverDiscovery.emit(server2)
-            assertThat(awaitItem().discoveredServers).contains(server2)
+            assertThat((awaitItem() as ServerDiscoveryState.Content).discoveredServers).contains(server2)
         }
     }
 
@@ -76,11 +77,11 @@ class ServerDiscoveryViewModelTest {
         val server = DiscoveredServer("My Server", "http://my.server:8080")
         serverDiscovery.emit(server)
 
-        assertThat(viewModel.state.value.discoveredServers).contains(server)
+        assertThat((viewModel.state.value as ServerDiscoveryState.Content).discoveredServers).contains(server)
 
         viewModel.onAction(ServerDiscoveryAction.OnScanAgainClick)
 
-        assertThat(viewModel.state.value.discoveredServers).isEqualTo(emptyList())
-        assertThat(viewModel.state.value.isScanning).isEqualTo(true)
+        assertThat((viewModel.state.value as ServerDiscoveryState.Content).discoveredServers).isEqualTo(emptyList())
+        assertThat((viewModel.state.value as ServerDiscoveryState.Content).isScanning).isEqualTo(true)
     }
 }

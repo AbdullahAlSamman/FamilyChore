@@ -50,7 +50,7 @@ class PinEntryViewModelTest {
         viewModel.events.test {
             viewModel.onAction(PinEntryAction.OnPinChange("1234"))
             viewModel.onAction(PinEntryAction.OnSubmit)
-            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified)
+            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.PARENT))
         }
     }
 
@@ -65,7 +65,7 @@ class PinEntryViewModelTest {
         viewModel.events.test {
             viewModel.onAction(PinEntryAction.OnPinChange("12345678"))
             viewModel.onAction(PinEntryAction.OnSubmit)
-            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified)
+            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.PARENT))
         }
     }
 
@@ -132,7 +132,7 @@ class PinEntryViewModelTest {
         )
 
         viewModel.events.test {
-            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified)
+            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.CHILD))
         }
     }
 
@@ -147,6 +147,22 @@ class PinEntryViewModelTest {
 
         viewModel.events.test {
             expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `verifying pin for existing parent emits parent role`() = runTest {
+        authRepository.users.add(User(userId, "f1", "Parent", UserRole.PARENT, 0, true))
+        viewModel = PinEntryViewModel(
+            authRepository,
+            SavedStateHandle(mapOf("userId" to userId)),
+            Logger.withTag("Test")
+        )
+
+        viewModel.events.test {
+            viewModel.onAction(PinEntryAction.OnPinChange("1234"))
+            viewModel.onAction(PinEntryAction.OnSubmit)
+            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.PARENT))
         }
     }
 }

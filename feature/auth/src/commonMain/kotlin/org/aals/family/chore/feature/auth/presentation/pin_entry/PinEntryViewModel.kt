@@ -1,5 +1,8 @@
 package org.aals.family.chore.feature.auth.presentation.pin_entry
 
+import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.util.map
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -39,16 +42,26 @@ class PinEntryViewModel(
         loadUserAndCheckRequirement()
     }
 
+    private var userRole: UserRole? = null
+
+    /** Setup mode only ever happens for the parent who just created the family; otherwise use the loaded or fetched role. */
+    private suspend fun resolveRole(): Result<UserRole, DataError.Network> {
+        if (isSetupMode) return Result.Success(UserRole.PARENT)
+        userRole?.let { return Result.Success(it) }
+        return authRepository.getUser(userId).map { it.role }
+    }
+
     private fun loadUserAndCheckRequirement() {
         if (isSetupMode) return
 
         viewModelScope.launch {
             authRepository.getUser(userId)
                 .onSuccess { user ->
+                    userRole = user.role
                     val isParent = user.role == UserRole.PARENT
                     if (!isParent && !user.requiresPin) {
                         logger.d { "PIN not required for child, bypassing" }
-                        _events.send(PinEntryEvent.PinVerified)
+                        _events.send(PinEntryEvent.PinVerified(user.role))
                     } else {
                         _state.value = PinEntryState.Entering(isSetupMode = false)
                     }
@@ -107,7 +120,12 @@ class PinEntryViewModel(
             result
                 .onSuccess {
                     logger.d { "PIN operation successful" }
-                    _events.send(PinEntryEvent.PinVerified)
+                    resolveRole()
+                        .onSuccess { role -> _events.send(PinEntryEvent.PinVerified(role)) }
+                        .onFailure { error ->
+                            logger.e { "Failed to resolve role for user $userId: $error" }
+                            _state.value = PinEntryState.Entering(pin = pin, error = error.toUiText(), isSetupMode = isSetupMode)
+                        }
                 }
                 .onFailure { error ->
                     logger.e { "PIN operation failed for user $userId: $error" }

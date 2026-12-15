@@ -28,7 +28,8 @@ Follows the project's strict MVI pattern:
 - **Localization**: All user-facing strings are strictly localized (English/Arabic). ViewModels use `UiText` to handle dynamic errors and messages consistently.
 - **QrScannerView**: A platform-specific Composable implemented via `expect`/`actual`.
     - **Android**: Uses CameraX for preview and Google ML Kit Barcode Scanning for detection.
-    - **JVM/iOS**: Current placeholder implementation.
+    - **JVM/iOS**: Unsupported-platform fallback showing a localized (EN/AR) message. TODO: real scanner; no iOS/desktop camera pipeline exists yet.
+    - `androidMain` view reads `LocalContext` to bind CameraX (documented exception in root `CLAUDE.md`); permission state stays in the ViewModel.
 - **Permission Handling**: `RequestCameraPermission` (expect/actual) handles the camera permission request flow, updating the MVI `QrScannerState`.
 
 ## Testing
@@ -38,3 +39,9 @@ Follows the project's strict MVI pattern:
 - **ServerDiscoveryScreen/ViewModel**: scans LAN via `ServerDiscovery`, lists `DiscoveredServer` (name + url), saves selection to `TokenStorage`. Manual URL entry validated by `DiscoveryValidator`.
 - **Platforms**: Android NSD, JVM JmDNS, iOS stub (not implemented).
 - **Smart Start** (in `:app:shared` `App.kt`): token + familyId + serverUrl goes to Dashboard; serverUrl only goes to Welcome; otherwise Discovery.
+
+## State shape
+- `WelcomeState`, `CreateFamilyState`, `ServerDiscoveryState` are sealed interfaces with a `Content` data class; each screen is a single phase (loading/error are fields so typed input and connectivity UI never disappear). Roots `when`-match the state and pass `Content` to the pure Screen.
+- ViewModels use `AppPreferencesRepository` / `SessionRepository` instead of `TokenStorage`.
+- `QrScannerView.android.kt` gets its `Context` from the `AndroidView` factory (no `LocalContext`). Not verified on a device in this change.
+- Auth completion carries the user role: `PinEntryEvent.PinVerified(role)`, `UserSelectionEvent.PinVerified(role)`, `QrScannerEvent.QrCodeDetected(..., role)` (from `PairingToken.role`, null for generic invites). `authGraph(onOnboardingComplete: (UserRole?) -> Unit)`.

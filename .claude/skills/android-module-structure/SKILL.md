@@ -4,6 +4,8 @@ description: Module layout, dependency rules, and Gradle convention plugins for 
 ---
  
 # Android / KMP Module Structure
+
+> **Project override (FamilyChore):** root `CLAUDE.md` wins over this skill. FamilyChore uses single modules (`:core`, `:feature:auth`, `:feature:dashboard`, `:app:shared`, `:app:androidApp`, `:app:desktopApp`, `:server`) with `familychore.*` convention plugins in `:build-logic`, NOT per-feature `:data`/`:presentation` submodules. Repository interfaces live in `core/domain/repository`, impls (`*Impl`) in `core/data/repository`. Treat the layout below as a generic reference; map it onto the real modules.
  
 ## Core Philosophy
  

@@ -5,6 +5,8 @@ description: |
 ---
  
 # Android / KMP Dependency Injection (Koin)
+
+> **Project override (FamilyChore):** root `CLAUDE.md` wins over this skill. Modules are `:core`, `:feature:auth`, `:feature:dashboard`, etc. (no per-feature `:data`/`:presentation` modules), so examples labelled `feature:notes:data` / `:presentation` map to the single feature module. Repositories are bound as `singleOf(::XRepositoryImpl) { bind<XRepository>() }`; Context-dependent bindings go in per-platform `platformModule`.
  
 ## Principles
  
@@ -23,7 +25,7 @@ Prefer the constructor-reference overloads (`singleOf`, `viewModelOf`, `factoryO
 ```kotlin
 // feature:notes:data
 val notesDataModule = module {
-    singleOf(::RoomNoteRepository) { bind<NoteRepository>() }
+    singleOf(::NoteRepositoryImpl) { bind<NoteRepository>() }
 }
 ```
 
@@ -118,8 +120,9 @@ Use the `*Of` constructor-reference form by default. Only use the lambda form wh
  
 ## Checklist: Adding DI for a New Feature
  
-- [ ] Define `val <feature>DataModule = module { ... }` in `feature:data`
-- [ ] Define `val <feature>PresentationModule = module { ... }` in `feature:presentation`
+- [ ] FamilyChore: bind repositories (`singleOf(::XRepositoryImpl) { bind<XRepository>() }`) in `:core` data module; bind Context-dependent ones in the per-platform `platformModule`
+- [ ] FamilyChore: define the ViewModel module (`viewModelOf(::XViewModel)`) inside the single feature module (`:feature:auth`, `:feature:dashboard`)
+- Generic layout (per-layer modules): `val <feature>DataModule` in `feature:data`, `val <feature>PresentationModule` in `feature:presentation`
 - [ ] Register both modules in `:app`'s `startKoin { modules(...) }`
 - [ ] Use `koinViewModel()` in all Root composables
  

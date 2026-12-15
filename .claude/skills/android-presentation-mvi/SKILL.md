@@ -36,8 +36,9 @@ sealed interface NoteListState {
  
 Always update state with `.update { }` — never replace the entire flow:
 ```kotlin
-_state.update { it.copy(isLoading = true) }
+_state.update { if (it is NoteListState.Success) it.copy(isLoading = true) else it }
 ```
+(`copy` exists only on the `data class` subtypes, so narrow the sealed state first.)
 
 ### Ambient & Global State Guidelines
 When observing ambient/global app state (such as online/offline status or server reachability):
@@ -77,7 +78,7 @@ class NoteListViewModel(
     private val noteRepository: NoteRepository
 ) : ViewModel() {
  
-    private val _state = MutableStateFlow(NoteListState())
+    private val _state = MutableStateFlow<NoteListState>(NoteListState.Loading())
     val state = _state.asStateFlow()
  
     private val _events = Channel<NoteListEvent>()
@@ -94,17 +95,23 @@ class NoteListViewModel(
         }
     }
  
+    init {
+        // Room is the SSOT: the UI observes the local Flow.
+        noteRepository.observeNotes()
+            .onEach { notes ->
+                _state.value = NoteListState.Success(notes = notes.map { it.toNoteUi() })
+            }
+            .launchIn(viewModelScope)
+    }
+
     private fun loadNotes() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true) }
-            noteRepository.getNotes()
-                .onSuccess { notes ->
-                    _state.update { it.copy(notes = notes.map { it.toNoteUi() }, isLoading = false) }
-                }
+            _state.update { if (it is NoteListState.Success) it.copy(isLoading = true) else it }
+            noteRepository.refreshNotes()
                 .onFailure { error ->
-                    _state.update { it.copy(isLoading = false) }
                     _events.send(NoteListEvent.ShowSnackbar(error.toUiText()))
                 }
+            _state.update { if (it is NoteListState.Success) it.copy(isLoading = false) else it }
         }
     }
 }
@@ -146,9 +153,10 @@ sealed interface UiText {
 
 ```kotlin
 // UiText — error message that maps to a string resource
-data class NoteListState(
-    val error: UiText? = null
-)
+sealed interface NoteListState {
+    data class Content(val notes: List<NoteUi>) : NoteListState
+    data class Error(val message: UiText) : NoteListState
+}
 
 // Plain String — always dynamic, never a resource
 data class NoteUi(
@@ -227,7 +235,7 @@ fun NoteListScreen(
 @Preview
 @Composable
 private fun NoteListScreenPreview() {
-    NoteListScreen(state = NoteListState(), onAction = {})
+    NoteListScreen(state = NoteListState.Success(), onAction = {})
 }
 ```
  

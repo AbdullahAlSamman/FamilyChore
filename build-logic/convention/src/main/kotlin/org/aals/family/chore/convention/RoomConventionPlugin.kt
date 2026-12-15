@@ -20,10 +20,12 @@ class RoomConventionPlugin : Plugin<Project> {
             }
 
             val roomCompiler = libs.findLibrary("room.compiler").get()
-            dependencies.add("kspAndroid", roomCompiler)
-            dependencies.add("kspJvm", roomCompiler)
-            dependencies.add("kspIosArm64", roomCompiler)
-            dependencies.add("kspIosSimulatorArm64", roomCompiler)
+            // Configurations may be absent (e.g. iOS targets on Linux CI), so add only if present.
+            listOf("kspAndroid", "kspJvm", "kspIosArm64", "kspIosSimulatorArm64").forEach { name ->
+                if (configurations.findByName(name) != null) {
+                    dependencies.add(name, roomCompiler)
+                }
+            }
 
             extensions.findByType(KotlinMultiplatformExtension::class.java)?.let { kmpExtension ->
                 kmpExtension.sourceSets.getByName("commonMain").dependencies {

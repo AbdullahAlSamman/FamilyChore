@@ -1,0 +1,288 @@
+package org.aals.family.chore.feature.dashboard.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
+import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.dashboard_load_failed_error
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.aals.family.chore.core.domain.model.User
+import org.aals.family.chore.core.domain.model.UserRole
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
+import org.aals.family.chore.core.domain.repository.AuthRepository
+import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
+import org.aals.family.chore.core.domain.repository.TransactionRepository
+import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
+import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.util.TimeProvider
+import org.aals.family.chore.core.domain.util.getOrElse
+import org.aals.family.chore.core.domain.util.onFailure
+import org.aals.family.chore.core.domain.util.onSuccess
+import org.aals.family.chore.core.presentation.UiText
+import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
+import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
+
+/**
+ * Shared dashboard machinery: loading, role guard, observations, connectivity, language, refresh,
+ * logout, tab selection and camera permission. Role specific actions live in the subclasses.
+ *
+ * Subclasses MUST call [startDashboard] at the end of their own `init` block, after their own
+ * properties are initialised (loading is eager under unconfined dispatchers).
+ */
+abstract class BaseDashboardViewModel<R : Any>(
+    private val expectedRole: UserRole,
+    protected val authRepository: AuthRepository,
+    protected val transactionRepository: TransactionRepository,
+    protected val choreRepository: ChoreRepository,
+    private val observeConnectivityUseCase: ObserveConnectivityUseCase,
+    private val choreGenerationUseCase: ChoreGenerationUseCase,
+    protected val appPreferences: AppPreferencesRepository,
+    private val hardwareAvailabilityRepository: HardwareAvailabilityRepository,
+    private val filterChoresForUser: FilterChoresForUserUseCase,
+    private val pendingCounts: PendingCountsUseCase,
+    protected val logger: Logger,
+    protected val timeProvider: TimeProvider,
+) : ViewModel() {
+
+    protected val _state = MutableStateFlow<DashboardState<R>>(DashboardState.Loading)
+    val state: StateFlow<DashboardState<R>> = _state.asStateFlow()
+
+    protected val _events = Channel<DashboardEvent>()
+    val events = _events.receiveAsFlow()
+
+    private var observationsJob: Job? = null
+    private var loadJob: Job? = null
+
+    protected fun startDashboard() {
+        loadDashboardData()
+        observeConnectivity()
+        observeLanguage()
+    }
+
+    fun onAction(action: DashboardAction) {
+        when (action) {
+            DashboardAction.Refresh -> loadDashboardData(isRefreshing = true)
+            DashboardAction.Logout -> {
+                val success = _state.value as? DashboardState.Success
+                val isOnline = success?.shared?.isServerReachable ?: false
+                val familyId = success?.shared?.user?.familyId
+                viewModelScope.launch { _events.send(DashboardEvent.Logout(isOnline, familyId)) }
+            }
+            is DashboardAction.ChangeTab -> {
+                if (isTabAllowed(action.tab)) {
+                    updateShared { it.copy(currentTab = action.tab) }
+                } else {
+                    logger.w { "Ignoring tab ${action.tab::class.simpleName} on $expectedRole dashboard" }
+                }
+            }
+            is DashboardAction.ChangeLanguage -> viewModelScope.launch { appPreferences.setLanguage(action.language) }
+            DashboardAction.NavigateToSettings -> viewModelScope.launch { _events.send(DashboardEvent.NavigateToSettings) }
+            DashboardAction.StartCameraCapture -> {
+                updateShared { it.copy(cameraPermissionRequestCount = it.cameraPermissionRequestCount + 1) }
+            }
+            is DashboardAction.OnCameraPermissionResult -> {
+                if (action.granted) {
+                    updateShared { it.copy(showCameraCapture = true) }
+                }
+            }
+            DashboardAction.CancelCameraCapture -> {
+                updateShared { it.copy(showCameraCapture = false) }
+                onCameraCancelled()
+            }
+            is ParentDashboardAction -> handleParentAction(action)
+            is ChildDashboardAction -> handleChildAction(action)
+        }
+    }
+
+    /** Parent-only actions. Dashboards that are not parents ignore them (fail closed). */
+    protected open fun handleParentAction(action: ParentDashboardAction) {
+        logger.w { "Ignoring parent action ${action::class.simpleName} on $expectedRole dashboard" }
+    }
+
+    /** Child-only actions. Dashboards that are not children ignore them. */
+    protected open fun handleChildAction(action: ChildDashboardAction) {
+        logger.w { "Ignoring child action ${action::class.simpleName} on $expectedRole dashboard" }
+    }
+
+    /** Called after the user and members are loaded and the initial Success state is set. */
+    protected open fun onDashboardLoaded() = Unit
+
+    /** Called after the shared camera flag is cleared by [DashboardAction.CancelCameraCapture]. */
+    protected open fun onCameraCancelled() = Unit
+
+    /** Builds the role state for a freshly loaded user, carrying over [previous] across refreshes. */
+    protected abstract fun initialRole(user: User, familyMembers: List<User>, previous: R?): R
+
+    /** The tab shown first for this role. Must not depend on subclass properties (called during init). */
+    protected abstract fun defaultTab(): DashboardTabRoute
+
+    /** Tabs of other roles are rejected (fail closed). */
+    protected abstract fun isTabAllowed(tab: DashboardTabRoute): Boolean
+
+    protected fun loadDashboardData(isRefreshing: Boolean = false) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            if (isRefreshing) {
+                updateShared { it.copy(isRefreshing = true) }
+            } else {
+                _state.value = DashboardState.Loading
+            }
+
+            authRepository.getCurrentUser()
+                .onSuccess { user ->
+                    if (user.role != expectedRole) {
+                        // The route only selects which dashboard runs; the real role decides. Fail closed.
+                        logger.w { "Role mismatch: route expects $expectedRole but user is ${user.role}" }
+                        observationsJob?.cancel()
+                        _state.value = DashboardState.Loading
+                        _events.send(DashboardEvent.RoleMismatch(user.role))
+                        return@onSuccess
+                    }
+                    applyLoadedUser(user)
+                }
+                .onFailure { error ->
+                    logger.e { "Failed to load dashboard data: $error" }
+                    _state.value = DashboardState.Error(
+                        UiText.StringResource(Res.string.dashboard_load_failed_error)
+                    )
+                }
+        }
+    }
+
+    private suspend fun applyLoadedUser(user: User) {
+        val membersResult = authRepository.getFamilyMembers(user.familyId)
+        val familyMembers = membersResult.getOrElse { emptyList<User>() }
+        val currentLang = appPreferences.getLanguage()
+        val isOffline = appPreferences.getOfflineMode() ?: false
+
+        val previous = _state.value as? DashboardState.Success
+        val previousShared = previous?.shared
+
+        _state.value = DashboardState.Success(
+            shared = SharedDashboardData(
+                user = user,
+                language = currentLang,
+                familyMembers = familyMembers,
+                transactions = previousShared?.transactions ?: emptyList(),
+                chores = previousShared?.chores ?: emptyList(),
+                currentTab = previousShared?.currentTab ?: defaultTab(),
+                isOfflineMode = isOffline,
+                isRefreshing = false,
+                isCameraAvailable = hardwareAvailabilityRepository.hasCamera(),
+                choreImages = previousShared?.choreImages ?: emptyMap(),
+            ),
+            role = initialRole(user, familyMembers, previous?.role),
+        )
+
+        onDashboardLoaded()
+
+        observationsJob?.cancel()
+        observationsJob = viewModelScope.launch {
+            // Generate instances for today/tomorrow before listening
+            choreGenerationUseCase(user.familyId)
+
+            val transactionFlow = if (user.role == UserRole.PARENT) {
+                transactionRepository.getTransactionsForFamily(user.familyId)
+            } else {
+                transactionRepository.getTransactionsForUser(user.id)
+            }
+
+            transactionFlow
+                .onEach { transactions ->
+                    updateShared { currentState ->
+                        val updatedMembers = currentState.familyMembers.map { member ->
+                            member.copy(points = transactions.filter { it.userId == member.id }.sumOf { it.amount })
+                        }
+                        val currentUserPoints = transactions
+                            .filter { it.userId == currentState.user.id }
+                            .sumOf { it.amount }
+                        currentState.copy(
+                            transactions = transactions,
+                            familyMembers = updatedMembers,
+                            user = currentState.user.copy(points = currentUserPoints)
+                        )
+                    }
+                }
+                .launchIn(this)
+
+            val choreFlow = if (user.role == UserRole.PARENT) {
+                choreRepository.getChoresForFamily(user.familyId)
+            } else {
+                choreRepository.getChoresForUser(user.id)
+            }
+
+            choreFlow
+                .onEach { rawChores ->
+                    val filteredChores = filterChoresForUser(rawChores, user, timeProvider.now())
+                    val counts = pendingCounts(rawChores, filteredChores, user, familyMembers)
+                    val choreImages = filteredChores
+                        .mapNotNull { chore -> chore.iconName?.let { chore.id to it } }
+                        .toMap()
+                    updateShared { it.copy(chores = filteredChores, pendingCounts = counts, choreImages = choreImages) }
+                }
+                .launchIn(this)
+
+            if (!isOffline) {
+                // Keep the websocket collection active; the remote data source upserts into Room,
+                // which re-emits through the chore flow above.
+                choreRepository.observeRemoteChanges(user.familyId)
+                    .onEach { logger.d { "Received remote chore change" } }
+                    .launchIn(this)
+            }
+        }
+    }
+
+    protected suspend fun triggerSyncFallback(familyId: String) {
+        val currentState = _state.value as? DashboardState.Success ?: return
+        if (currentState.shared.isServerReachable && !currentState.shared.isOfflineMode) {
+            choreRepository.syncChores(familyId).onFailure { error ->
+                logger.e { "Manual sync fallback failed: $error" }
+            }
+        }
+    }
+
+    /** The current Success state, or null while loading or after an error. */
+    protected fun currentSuccess(): DashboardState.Success<R>? = _state.value as? DashboardState.Success
+
+    protected fun updateShared(update: (SharedDashboardData) -> SharedDashboardData) {
+        _state.update { currentState ->
+            if (currentState is DashboardState.Success) currentState.copy(shared = update(currentState.shared)) else currentState
+        }
+    }
+
+    protected fun updateRole(update: (R) -> R) {
+        _state.update { currentState ->
+            if (currentState is DashboardState.Success) currentState.copy(role = update(currentState.role)) else currentState
+        }
+    }
+
+    private fun observeConnectivity() {
+        observeConnectivityUseCase()
+            .onEach { status ->
+                updateShared {
+                    it.copy(
+                        isOfflineMode = status.isOfflineMode,
+                        isServerReachable = status.isServerReachable,
+                    )
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeLanguage() {
+        appPreferences.language
+            .onEach { newLang -> updateShared { it.copy(language = newLang) } }
+            .launchIn(viewModelScope)
+    }
+}

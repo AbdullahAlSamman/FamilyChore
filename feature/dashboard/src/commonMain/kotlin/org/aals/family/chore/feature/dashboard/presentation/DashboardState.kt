@@ -37,47 +37,69 @@ data class AddMemberFormState(
     val isAdding: Boolean = false,
 )
 
-sealed interface DashboardState {
-    data object Loading : DashboardState
+/** State every role needs. Role specific data lives in [ParentRoleState] / [ChildRoleState]. */
+@Immutable
+data class SharedDashboardData(
+    val user: User,
+    val language: AppLanguage = AppLanguage.ENGLISH,
+    val familyMembers: List<User> = emptyList(),
+    val transactions: List<Transaction> = emptyList(),
+    val chores: List<Chore> = emptyList(),
+    val pendingCounts: Map<String, Int> = emptyMap(),
+    val currentTab: DashboardTabRoute,
+    val isServerReachable: Boolean = true,
+    val isOfflineMode: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isCameraAvailable: Boolean = false,
+    val cameraPermissionRequestCount: Int = 0,
+    val showCameraCapture: Boolean = false,
+    val choreImages: Map<String, String> = emptyMap(), // choreId -> iconName/path
+)
+
+/** Parent only UI state: behavior points, task forms, family management, pictures, proof viewer. */
+@Immutable
+data class ParentRoleState(
+    val selectedAssigneeId: String? = null,
+    val behaviorItems: List<BehaviorItem> = emptyList(),
+    val addChoreForm: AddChoreFormState = AddChoreFormState(),
+    val addMemberForm: AddMemberFormState = AddMemberFormState(),
+    val inviteQrContent: String? = null,
+    val pinSetupTarget: User? = null,
+    val pinSetupDraft: String = "",
+    val isPinSetupVisible: Boolean = false,
+    val pinSetupError: UiText? = null,
+    val pinSetupSaving: Boolean = false,
+    val isPinChangeMode: Boolean = false,
+    val pictureTarget: User? = null,
+    val showPresetPicker: Boolean = false,
+    val isSavingPicture: Boolean = false,
+    val memberPictures: Map<String, String> = emptyMap(),
+    val choreImageTarget: String? = null, // Which chore we are setting an image for
+    val showChorePresetPicker: Boolean = false,
+    val isSavingChoreImage: Boolean = false,
+    val proofViewerChore: Chore? = null,
+    val proofViewerBytes: ByteArray? = null,
+)
+
+/** Child only UI state: photo proof capture and upload. */
+@Immutable
+data class ChildRoleState(
+    val photoProofChoreId: String? = null, // Which chore we are capturing proof for
+    val isUploadingProof: Boolean = false,
+)
+
+/**
+ * One sealed state per screen: [ParentDashboardState] and [ChildDashboardState] bind [R] to a role,
+ * so parent-only data cannot exist on the child's state.
+ */
+sealed interface DashboardState<out R> {
+    data object Loading : DashboardState<Nothing>
 
     @Immutable
-    data class Success(
-        val user: User,
-        val language: AppLanguage = AppLanguage.ENGLISH,
-        val familyMembers: List<User> = emptyList(),
-        val selectedAssigneeId: String? = null,
-        val transactions: List<Transaction> = emptyList(),
-        val chores: List<Chore> = emptyList(),
-        val behaviorItems: List<BehaviorItem> = emptyList(),
-        val pendingCounts: Map<String, Int> = emptyMap(),
-        val currentTab: DashboardTabRoute,
-        val isServerReachable: Boolean = true,
-        val isOfflineMode: Boolean = false,
-        val isRefreshing: Boolean = false,
-        val isCameraAvailable: Boolean = false,
-        val addChoreForm: AddChoreFormState = AddChoreFormState(),
-        val addMemberForm: AddMemberFormState = AddMemberFormState(),
-        val inviteQrContent: String? = null,
-        val pinSetupTarget: User? = null,
-        val pinSetupDraft: String = "",
-        val isPinSetupVisible: Boolean = false,
-        val pinSetupError: UiText? = null,
-        val pinSetupSaving: Boolean = false,
-        val isPinChangeMode: Boolean = false,
-        val pictureTarget: User? = null,
-        val showPresetPicker: Boolean = false,
-        val cameraPermissionRequestCount: Int = 0,
-        val showCameraCapture: Boolean = false,
-        val photoProofChoreId: String? = null, // Which chore we are capturing proof for
-        val isSavingPicture: Boolean = false,
-        val memberPictures: Map<String, String> = emptyMap(),
-        val choreImageTarget: String? = null, // Which chore we are setting an image for
-        val showChorePresetPicker: Boolean = false,
-        val isSavingChoreImage: Boolean = false,
-        val choreImages: Map<String, String> = emptyMap(), // choreId -> iconName/path
-        val proofViewerChore: Chore? = null,
-        val proofViewerBytes: ByteArray? = null
-    ) : DashboardState
+    data class Success<R>(val shared: SharedDashboardData, val role: R) : DashboardState<R>
 
-    data class Error(val message: UiText) : DashboardState
+    data class Error(val message: UiText) : DashboardState<Nothing>
 }
+
+typealias ParentDashboardState = DashboardState<ParentRoleState>
+typealias ChildDashboardState = DashboardState<ChildRoleState>

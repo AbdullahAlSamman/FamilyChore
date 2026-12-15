@@ -42,10 +42,7 @@ import familychore.core.generated.resources.dashboard_tab_tasks
 import familychore.core.generated.resources.dashboard_tab_today
 import familychore.core.generated.resources.dashboard_title
 import familychore.core.generated.resources.settings
-import org.aals.family.chore.core.domain.model.AppLanguage
-import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.feature.dashboard.presentation.DashboardAction
-import org.aals.family.chore.feature.dashboard.presentation.DashboardState
 import org.aals.family.chore.feature.dashboard.presentation.navigation.BehaviorRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildRewardsRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTodayRoute
@@ -60,8 +57,6 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardTopBar(
-    state: DashboardState,
-    currentLanguage: AppLanguage,
     onAction: (DashboardAction) -> Unit
 ) {
     TopAppBar(
@@ -107,34 +102,20 @@ fun ConnectivityBanner(isReachable: Boolean) {
 
 @Composable
 fun DashboardBottomBar(
-    state: DashboardState.Success,
+    tabs: List<DashboardTabRoute>,
+    currentTab: DashboardTabRoute,
+    pendingCounts: Map<String, Int>,
     onAction: (DashboardAction) -> Unit
 ) {
-    val tabs = if (state.user.role == UserRole.PARENT) {
-        listOf(
-            ParentOverviewRoute,
-            ParentTasksRoute,
-            FamilyManagementRoute,
-            HistoryRoute
-        )
-    } else {
-        listOf(
-            ChildTodayRoute,
-            BehaviorRoute,
-            ParentRewardsRoute,
-            ChildRewardsRoute
-        )
-    }
-
     NavigationBar {
         tabs.forEach { tab ->
             NavigationBarItem(
-                selected = state.currentTab == tab,
+                selected = currentTab == tab,
                 onClick = { onAction(DashboardAction.ChangeTab(tab)) },
                 icon = {
                     val count = when (tab) {
-                        ParentTasksRoute -> state.pendingCounts["tasks"]
-                        ChildTodayRoute -> state.pendingCounts["today"]
+                        ParentTasksRoute -> pendingCounts["tasks"]
+                        ChildTodayRoute -> pendingCounts["today"]
                         else -> null
                     } ?: 0
 
@@ -169,7 +150,6 @@ private fun getIconForRoute(tab: DashboardTabRoute): ImageVector {
         BehaviorRoute -> Icons.Default.Star
         ParentRewardsRoute -> Icons.Default.ShoppingCart
         ChildRewardsRoute -> Icons.Default.ShoppingCart
-        else -> Icons.Default.Dashboard
     }
 }
 
@@ -183,6 +163,5 @@ private fun getLabelForRoute(tab: DashboardTabRoute): org.jetbrains.compose.reso
         BehaviorRoute -> Res.string.dashboard_tab_behavior
         ParentRewardsRoute -> Res.string.dashboard_tab_rewards
         ChildRewardsRoute -> Res.string.dashboard_tab_store
-        else -> Res.string.dashboard_title
     }
 }

@@ -1,5 +1,18 @@
 package org.aals.family.chore.feature.dashboard.presentation.components
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.text.style.TextAlign
+import familychore.core.generated.resources.behavior_title
+import familychore.core.generated.resources.behavior_award_to
+import familychore.core.generated.resources.behavior_politeness
+import familychore.core.generated.resources.behavior_helping
+import familychore.core.generated.resources.behavior_rudeness
+import familychore.core.generated.resources.behavior_ignoring
+import org.aals.family.chore.core.domain.model.BehaviorItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,11 +137,12 @@ import org.aals.family.chore.core.presentation.components.MemberAvatar
 import org.aals.family.chore.core.presentation.permissions.rememberCameraPermissionManager
 import org.aals.family.chore.feature.dashboard.presentation.DashboardAction
 import org.aals.family.chore.feature.dashboard.presentation.DashboardState
+import org.aals.family.chore.feature.dashboard.presentation.ParentRoleState
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ParentOverviewContent(
-    state: DashboardState.Success,
+    state: DashboardState.Success<ParentRoleState>,
     onAction: (DashboardAction) -> Unit
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
@@ -138,8 +152,8 @@ fun ParentOverviewContent(
         )
         Spacer(modifier = Modifier.size(16.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.familyMembers) { member ->
-                val count = state.pendingCounts[member.id] ?: 0
+            items(state.shared.familyMembers) { member ->
+                val count = state.shared.pendingCounts[member.id] ?: 0
                 androidx.compose.material3.BadgedBox(
                     badge = {
                         if (count > 0) {
@@ -177,7 +191,7 @@ fun ChildSummaryCard(user: User) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ParentTasksContent(
-    state: DashboardState.Success,
+    state: DashboardState.Success<ParentRoleState>,
     onAction: (DashboardAction) -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
@@ -206,7 +220,7 @@ fun ParentTasksContent(
 
         Spacer(modifier = Modifier.size(16.dp))
 
-        if (state.chores.isEmpty()) {
+        if (state.shared.chores.isEmpty()) {
             Text(
                 stringResource(Res.string.task_management_empty),
                 modifier = Modifier.fillMaxWidth().padding(32.dp),
@@ -214,12 +228,12 @@ fun ParentTasksContent(
             )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.chores) { chore ->
+                items(state.shared.chores) { chore ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 org.aals.family.chore.core.presentation.components.ChoreImage(
-                                    imagePath = state.choreImages[chore.id] ?: chore.iconName,
+                                    imagePath = state.shared.choreImages[chore.id] ?: chore.iconName,
                                     size = 48.dp,
                                     modifier = Modifier
                                         .padding(end = 12.dp)
@@ -230,7 +244,7 @@ fun ParentTasksContent(
                                     Text(
                                         stringResource(
                                             Res.string.task_assigned_to,
-                                            state.familyMembers.find { it.id == chore.assignedTo }?.nickname
+                                            state.shared.familyMembers.find { it.id == chore.assignedTo }?.nickname
                                                 ?: stringResource(Res.string.task_unknown_user)
                                         ),
                                         style = MaterialTheme.typography.bodySmall
@@ -278,7 +292,7 @@ fun ParentTasksContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         org.aals.family.chore.core.presentation.components.ChoreImage(
-                            imagePath = state.addChoreForm.tempImagePath ?: state.addChoreForm.iconName,
+                            imagePath = state.role.addChoreForm.tempImagePath ?: state.role.addChoreForm.iconName,
                             size = 56.dp,
                             modifier = Modifier
                                 .padding(end = 12.dp)
@@ -292,8 +306,8 @@ fun ParentTasksContent(
                             },
                             label = { Text(stringResource(Res.string.task_management_name_label)) },
                             singleLine = true,
-                            isError = state.addChoreForm.nameError != null,
-                            supportingText = { state.addChoreForm.nameError?.let { Text(it.asString()) } },
+                            isError = state.role.addChoreForm.nameError != null,
+                            supportingText = { state.role.addChoreForm.nameError?.let { Text(it.asString()) } },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -306,15 +320,15 @@ fun ParentTasksContent(
                         label = { Text(stringResource(Res.string.task_management_points_label)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = state.addChoreForm.pointsError != null,
-                        supportingText = { state.addChoreForm.pointsError?.let { Text(it.asString()) } }
+                        isError = state.role.addChoreForm.pointsError != null,
+                        supportingText = { state.role.addChoreForm.pointsError?.let { Text(it.asString()) } }
                     )
                     
                     Text(stringResource(Res.string.task_management_assign_to))
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        state.familyMembers.filter { it.role == org.aals.family.chore.core.domain.model.UserRole.CHILD }.forEach { child ->
+                        state.shared.familyMembers.filter { it.role == org.aals.family.chore.core.domain.model.UserRole.CHILD }.forEach { child ->
                             FilterChip(
-                                selected = state.selectedAssigneeId == child.id,
+                                selected = state.role.selectedAssigneeId == child.id,
                                 onClick = { onAction(DashboardAction.SelectAssignee(child.id)) },
                                 label = { Text(child.nickname) }
                             )
@@ -337,14 +351,14 @@ fun ParentTasksContent(
                                 org.aals.family.chore.core.domain.model.Recurrence.MONTHLY -> Res.string.recurrence_monthly
                             }
                             FilterChip(
-                                selected = state.addChoreForm.recurrence == rec,
+                                selected = state.role.addChoreForm.recurrence == rec,
                                 onClick = { onAction(DashboardAction.OnChoreRecurrenceChange(rec)) },
                                 label = { Text(stringResource(labelRes)) }
                             )
                         }
                     }
 
-                    if (state.addChoreForm.recurrence == org.aals.family.chore.core.domain.model.Recurrence.WEEKLY) {
+                    if (state.role.addChoreForm.recurrence == org.aals.family.chore.core.domain.model.Recurrence.WEEKLY) {
                         Spacer(Modifier.size(8.dp))
                         Text(stringResource(Res.string.active_days_label), style = MaterialTheme.typography.labelMedium)
                         val dayNames = listOf(
@@ -363,7 +377,7 @@ fun ParentTasksContent(
                             dayNames.forEach { dayRes ->
                                 val dayNumber = dayNames.indexOf(dayRes) + 1
                                 FilterChip(
-                                    selected = state.addChoreForm.activeDays.contains(dayNumber),
+                                    selected = state.role.addChoreForm.activeDays.contains(dayNumber),
                                     onClick = { onAction(DashboardAction.OnChoreActiveDayToggle(dayNumber)) },
                                     label = { Text(stringResource(dayRes)) }
                                 )
@@ -371,18 +385,18 @@ fun ParentTasksContent(
                         }
                     }
 
-                    if (state.addChoreForm.recurrence == org.aals.family.chore.core.domain.model.Recurrence.CUSTOM) {
+                    if (state.role.addChoreForm.recurrence == org.aals.family.chore.core.domain.model.Recurrence.CUSTOM) {
                         Spacer(Modifier.size(12.dp))
                         Box(modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
-                                value = state.addChoreForm.dueDate,
+                                value = state.role.addChoreForm.dueDate,
                                 onValueChange = {},
                                 label = { Text(stringResource(Res.string.due_date_label)) },
                                 placeholder = { Text(stringResource(Res.string.date_hint)) },
                                 singleLine = true,
                                 readOnly = true,
-                                isError = state.addChoreForm.dueDateError != null,
-                                supportingText = { state.addChoreForm.dueDateError?.let { Text(it.asString()) } },
+                                isError = state.role.addChoreForm.dueDateError != null,
+                                supportingText = { state.role.addChoreForm.dueDateError?.let { Text(it.asString()) } },
                                 modifier = Modifier.fillMaxWidth(),
                                 trailingIcon = {
                                     IconButton(onClick = { showDatePicker = true }) {
@@ -402,13 +416,13 @@ fun ParentTasksContent(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(modifier = Modifier.weight(1f)) {
                                 OutlinedTextField(
-                                    value = state.addChoreForm.activeWindowStart,
+                                    value = state.role.addChoreForm.activeWindowStart,
                                     onValueChange = {},
                                     label = { Text(stringResource(Res.string.window_start_label)) },
                                     placeholder = { Text(stringResource(Res.string.time_hint)) },
                                     singleLine = true,
                                     readOnly = true,
-                                    isError = state.addChoreForm.timeWindowError != null,
+                                    isError = state.role.addChoreForm.timeWindowError != null,
                                     modifier = Modifier.fillMaxWidth(),
                                     trailingIcon = {
                                         IconButton(onClick = { showStartTimePicker = true }) {
@@ -424,13 +438,13 @@ fun ParentTasksContent(
                             }
                             Box(modifier = Modifier.weight(1f)) {
                                 OutlinedTextField(
-                                    value = state.addChoreForm.activeWindowEnd,
+                                    value = state.role.addChoreForm.activeWindowEnd,
                                     onValueChange = {},
                                     label = { Text(stringResource(Res.string.window_end_label)) },
                                     placeholder = { Text(stringResource(Res.string.time_hint)) },
                                     singleLine = true,
                                     readOnly = true,
-                                    isError = state.addChoreForm.timeWindowError != null,
+                                    isError = state.role.addChoreForm.timeWindowError != null,
                                     modifier = Modifier.fillMaxWidth(),
                                     trailingIcon = {
                                         IconButton(onClick = { showEndTimePicker = true }) {
@@ -445,9 +459,9 @@ fun ParentTasksContent(
                                 )
                             }
                         }
-                        if (state.addChoreForm.timeWindowError != null) {
+                        if (state.role.addChoreForm.timeWindowError != null) {
                             Text(
-                                text = state.addChoreForm.timeWindowError.asString(),
+                                text = state.role.addChoreForm.timeWindowError.asString(),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
@@ -459,7 +473,7 @@ fun ParentTasksContent(
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(Res.string.requires_photo_proof_label), modifier = Modifier.weight(1f))
                         Switch(
-                            checked = state.addChoreForm.requiresPhotoProof,
+                            checked = state.role.addChoreForm.requiresPhotoProof,
                             onCheckedChange = { onAction(DashboardAction.OnChoreRequiresPhotoProofToggle(it)) }
                         )
                     }
@@ -470,13 +484,13 @@ fun ParentTasksContent(
                                 name = choreName,
                                 points = points.toIntOrNull() ?: 0,
                                 description = null,
-                                assignedTo = state.selectedAssigneeId ?: "",
-                                recurrence = state.addChoreForm.recurrence,
-                                activeDays = state.addChoreForm.activeDays.toList(),
-                                requiresPhotoProof = state.addChoreForm.requiresPhotoProof
+                                assignedTo = state.role.selectedAssigneeId ?: "",
+                                recurrence = state.role.addChoreForm.recurrence,
+                                activeDays = state.role.addChoreForm.activeDays.toList(),
+                                requiresPhotoProof = state.role.addChoreForm.requiresPhotoProof
                             ))
                             // Simple logic to close if no error immediately (not ideal MVI but for now)
-                            if (choreName.isNotBlank() && state.addChoreForm.timeWindowError == null && state.addChoreForm.dueDateError == null) {
+                            if (choreName.isNotBlank() && state.role.addChoreForm.timeWindowError == null && state.role.addChoreForm.dueDateError == null) {
                                 showAddDialog = false
                             }
                         }) {
@@ -523,7 +537,7 @@ fun ParentTasksContent(
     }
 
     if (showStartTimePicker) {
-        val (initHour, initMinute) = parseTimeString(state.addChoreForm.activeWindowStart)
+        val (initHour, initMinute) = parseTimeString(state.role.addChoreForm.activeWindowStart)
         val timePickerState = rememberTimePickerState(
             initialHour = initHour,
             initialMinute = initMinute,
@@ -551,7 +565,7 @@ fun ParentTasksContent(
     }
 
     if (showEndTimePicker) {
-        val (initHour, initMinute) = parseTimeString(state.addChoreForm.activeWindowEnd)
+        val (initHour, initMinute) = parseTimeString(state.role.addChoreForm.activeWindowEnd)
         val timePickerState = rememberTimePickerState(
             initialHour = initHour,
             initialMinute = initMinute,
@@ -578,7 +592,7 @@ fun ParentTasksContent(
         }
     }
 
-    state.proofViewerChore?.let { chore ->
+    state.role.proofViewerChore?.let { chore ->
         androidx.compose.ui.window.Dialog(onDismissRequest = { onAction(DashboardAction.DismissPhotoProofViewer) }) {
             Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Column(
@@ -597,7 +611,7 @@ fun ParentTasksContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.size(16.dp))
-                    val proofBytes = state.proofViewerBytes
+                    val proofBytes = state.role.proofViewerBytes
                     if (proofBytes != null) {
                         if (proofBytes.isNotEmpty()) {
                             val context = coil3.compose.LocalPlatformContext.current
@@ -664,10 +678,10 @@ fun ParentTasksContent(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FamilyManagementContent(
-    state: DashboardState.Success,
+    state: DashboardState.Success<ParentRoleState>,
     onAction: (DashboardAction) -> Unit
 ) {
-    val addMemberForm = state.addMemberForm
+    val addMemberForm = state.role.addMemberForm
     Column(modifier = Modifier.padding(16.dp)) {
         Text(
             stringResource(Res.string.family_management_title),
@@ -748,7 +762,7 @@ fun FamilyManagementContent(
                     enabled = !addMemberForm.isAdding && 
                         addMemberForm.nickname.isNotBlank() && 
                         (!isParent || addMemberForm.pin.isNotBlank()) &&
-                        (state.isServerReachable || state.isOfflineMode)
+                        (state.shared.isServerReachable || state.shared.isOfflineMode)
                 ) {
                     if (addMemberForm.isAdding) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp))
@@ -762,24 +776,24 @@ fun FamilyManagementContent(
         Spacer(modifier = Modifier.size(16.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.familyMembers) { member ->
+            items(state.shared.familyMembers) { member ->
                 FamilyMemberCard(
                     user = member,
-                    picturePath = state.memberPictures[member.id],
+                    picturePath = state.role.memberPictures[member.id],
                     onAction = onAction,
-                    isOnline = state.isServerReachable,
+                    isOnline = state.shared.isServerReachable,
                 )
             }
         }
     }
 
-    state.pictureTarget?.let { target ->
-        if (state.showPresetPicker) {
+    state.role.pictureTarget?.let { target ->
+        if (state.role.showPresetPicker) {
             PresetPickerDialog(target = target, onAction = onAction)
-        } else if (!state.showCameraCapture) {
+        } else if (!state.shared.showCameraCapture) {
             PictureSourceDialog(
                 target = target,
-                isCameraAvailable = state.isCameraAvailable,
+                isCameraAvailable = state.shared.isCameraAvailable,
                 onAction = onAction,
             )
         }
@@ -787,15 +801,15 @@ fun FamilyManagementContent(
     
     val permissionManager = rememberCameraPermissionManager()
 
-    if (state.cameraPermissionRequestCount > 0) {
+    if (state.shared.cameraPermissionRequestCount > 0) {
         permissionManager.requestPermission { granted ->
             onAction(DashboardAction.OnCameraPermissionResult(granted))
         }
     }
 
-    if (state.showCameraCapture && state.pictureTarget != null) {
+    if (state.shared.showCameraCapture && state.role.pictureTarget != null) {
         CameraCaptureView(
-            onImageCaptured = { bytes -> onAction(DashboardAction.OnPickedImage(state.pictureTarget.id, bytes)) },
+            onImageCaptured = { bytes -> onAction(DashboardAction.OnPickedImage(state.role.pictureTarget.id, bytes)) },
             onCancel = { onAction(DashboardAction.CancelCameraCapture) }
         )
     }
@@ -880,4 +894,74 @@ private fun TimePickerDialog(
         dismissButton = dismissButton,
         text = content
     )
+}
+
+@Composable
+fun BehaviorTabContent(
+    state: DashboardState.Success<ParentRoleState>,
+    onAction: (DashboardAction) -> Unit
+) {
+    Column(modifier = Modifier.padding(16.dp)) {
+        Text(
+            stringResource(Res.string.behavior_title),
+            style = MaterialTheme.typography.titleLarge
+        )
+        Text(
+            stringResource(Res.string.behavior_award_to, state.shared.familyMembers.find { it.id == state.role.selectedAssigneeId }?.nickname ?: ""),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        
+        Spacer(modifier = Modifier.size(16.dp))
+        
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
+            items(state.role.behaviorItems) { item ->
+                BehaviorCard(item = item) {
+                    state.role.selectedAssigneeId?.let { userId ->
+                        onAction(DashboardAction.AwardPoints(userId, item))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BehaviorCard(item: BehaviorItem, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (item.points >= 0) 
+                MaterialTheme.colorScheme.secondaryContainer 
+            else 
+                MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val localizedName = when(item.id) {
+                "1" -> stringResource(Res.string.behavior_politeness)
+                "2" -> stringResource(Res.string.behavior_helping)
+                "3" -> stringResource(Res.string.behavior_rudeness)
+                "4" -> stringResource(Res.string.behavior_ignoring)
+                else -> item.name
+            }
+            Text(
+                localizedName,
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                "${if (item.points > 0) "+" else ""}${item.points}",
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
+    }
 }

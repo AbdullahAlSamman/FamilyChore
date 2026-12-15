@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,16 +38,17 @@ import familychore.core.generated.resources.submit
 import familychore.core.generated.resources.task_today_empty
 import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.feature.dashboard.presentation.DashboardAction
+import org.aals.family.chore.feature.dashboard.presentation.ChildRoleState
 import org.aals.family.chore.feature.dashboard.presentation.DashboardState
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ChildTodayContent(
-    state: DashboardState.Success,
+    state: DashboardState.Success<ChildRoleState>,
     onAction: (DashboardAction) -> Unit
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
-        PointsHeader(state.user.points)
+        PointsHeader(state.shared.user.points)
         
         Spacer(modifier = Modifier.size(24.dp))
         
@@ -57,7 +59,7 @@ fun ChildTodayContent(
         
         Spacer(modifier = Modifier.size(16.dp))
         
-        if (state.chores.isEmpty()) {
+        if (state.shared.chores.isEmpty()) {
             Text(
                 stringResource(Res.string.task_today_empty),
                 modifier = Modifier.fillMaxWidth().padding(32.dp),
@@ -66,14 +68,14 @@ fun ChildTodayContent(
             )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.chores) { chore ->
+                items(state.shared.chores) { chore ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         androidx.compose.foundation.layout.Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             org.aals.family.chore.core.presentation.components.ChoreImage(
-                                imagePath = state.choreImages[chore.id] ?: chore.iconName,
+                                imagePath = state.shared.choreImages[chore.id] ?: chore.iconName,
                                 size = 48.dp,
                                 modifier = Modifier.padding(end = 12.dp)
                             )
@@ -85,14 +87,22 @@ fun ChildTodayContent(
                                 Text(stringResource(Res.string.pts_count, chore.points), color = MaterialTheme.colorScheme.primary)
                                 if (chore.status == org.aals.family.chore.core.domain.model.ChoreStatus.PENDING || 
                                     chore.status == org.aals.family.chore.core.domain.model.ChoreStatus.IN_PROGRESS) {
-                                    androidx.compose.material3.Button(onClick = { 
-                                        if (chore.requiresPhotoProof) {
-                                            onAction(DashboardAction.StartPhotoProofCapture(chore.id))
-                                        } else {
-                                            onAction(DashboardAction.RequestApproval(chore.id)) 
+                                    androidx.compose.material3.Button(
+                                        enabled = !state.role.isUploadingProof,
+                                        onClick = {
+                                            if (chore.requiresPhotoProof) {
+                                                onAction(DashboardAction.StartPhotoProofCapture(chore.id))
+                                            } else {
+                                                onAction(DashboardAction.RequestApproval(chore.id))
+                                            }
                                         }
-                                    }) {
-                                        Text(if (chore.requiresPhotoProof) stringResource(Res.string.add_proof) else stringResource(Res.string.submit))
+                                    ) {
+                                        if (state.role.isUploadingProof && state.role.photoProofChoreId == chore.id) {
+                                            // Upload in flight: show progress instead of the label
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Text(if (chore.requiresPhotoProof) stringResource(Res.string.add_proof) else stringResource(Res.string.submit))
+                                        }
                                     }
                                 }
                             }
@@ -125,76 +135,6 @@ fun PointsHeader(points: Int) {
             Text(
                 stringResource(Res.string.pts),
                 style = MaterialTheme.typography.labelMedium
-            )
-        }
-    }
-}
-
-@Composable
-fun BehaviorTabContent(
-    state: DashboardState.Success,
-    onAction: (DashboardAction) -> Unit
-) {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-            stringResource(Res.string.behavior_title),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Text(
-            stringResource(Res.string.behavior_award_to, state.familyMembers.find { it.id == state.selectedAssigneeId }?.nickname ?: ""),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        
-        Spacer(modifier = Modifier.size(16.dp))
-        
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 16.dp)
-        ) {
-            items(state.behaviorItems) { item ->
-                BehaviorCard(item = item) {
-                    state.selectedAssigneeId?.let { userId ->
-                        onAction(DashboardAction.AwardPoints(userId, item))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun BehaviorCard(item: BehaviorItem, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (item.points >= 0) 
-                MaterialTheme.colorScheme.secondaryContainer 
-            else 
-                MaterialTheme.colorScheme.errorContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val localizedName = when(item.id) {
-                "1" -> stringResource(Res.string.behavior_politeness)
-                "2" -> stringResource(Res.string.behavior_helping)
-                "3" -> stringResource(Res.string.behavior_rudeness)
-                "4" -> stringResource(Res.string.behavior_ignoring)
-                else -> item.name
-            }
-            Text(
-                localizedName,
-                style = MaterialTheme.typography.titleSmall,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                "${if (item.points > 0) "+" else ""}${item.points}",
-                style = MaterialTheme.typography.titleLarge
             )
         }
     }

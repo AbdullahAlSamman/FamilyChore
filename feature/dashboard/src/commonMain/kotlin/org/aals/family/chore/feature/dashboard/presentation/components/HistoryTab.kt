@@ -32,22 +32,17 @@ import familychore.core.generated.resources.transaction_type_chore
 import familychore.core.generated.resources.transaction_type_penalty
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
-import org.aals.family.chore.feature.dashboard.presentation.DashboardAction
-import org.aals.family.chore.feature.dashboard.presentation.DashboardState
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun HistoryTabContent(
-    state: DashboardState.Success,
-    onAction: (DashboardAction) -> Unit
-) {
+fun HistoryTabContent(transactions: List<Transaction>) {
     Column(modifier = Modifier.padding(16.dp)) {
         Text(
             stringResource(Res.string.dashboard_tab_history),
             style = MaterialTheme.typography.titleLarge
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.transactions) { transaction ->
+            items(transactions) { transaction ->
                 TransactionItem(transaction)
             }
         }

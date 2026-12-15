@@ -29,3 +29,6 @@ The app supports English and Arabic with full RTL support.
 ## Testing
 - Tests are located in `src/commonTest`.
 - (Planned) ViewModel unit tests and Compose UI tests.
+
+## Smart Start
+`App.kt` picks the start destination from `TokenStorage`: authenticated user goes to Dashboard, remembered server goes to Welcome/User Selection, fresh install goes to Server Discovery. Language change re-keys the `NavHost` (`key(language)`) so all screens reload strings and layout direction.

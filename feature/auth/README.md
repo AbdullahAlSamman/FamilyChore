@@ -33,3 +33,8 @@ Follows the project's strict MVI pattern:
 
 ## Testing
 - **ViewModel Unit Tests**: Comprehensive coverage for all onboarding flows, including QR parsing, permission state updates, and navigation events, using JUnit5, Turbine, and AssertK.
+
+## Server Discovery
+- **ServerDiscoveryScreen/ViewModel**: scans LAN via `ServerDiscovery`, lists `DiscoveredServer` (name + url), saves selection to `TokenStorage`. Manual URL entry validated by `DiscoveryValidator`.
+- **Platforms**: Android NSD, JVM JmDNS, iOS stub (not implemented).
+- **Smart Start** (in `:app:shared` `App.kt`): token + familyId + serverUrl goes to Dashboard; serverUrl only goes to Welcome; otherwise Discovery.

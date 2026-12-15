@@ -5,7 +5,7 @@ import org.aals.family.chore.core.domain.util.Error
 /**
  * Validation rules for auth-related fields.
  *
- * Rules (MEMORY.md "Field Validation Rules"):
+ * Rules (CLAUDE.md "Validation"):
  * - `familyName`: letters (any language) + spaces, max 80, at least one letter.
  * - `nickname`: letters (any language) only, max 40, at least one letter.
  * - `pin`: digits only, length 4-8.

@@ -21,8 +21,7 @@ The project maximizes code sharing across all targets:
 - **Platform Specifics**: Handled via `expect`/`actual` (e.g., QR scanning in `:feature:auth`).
 
 ### Documentation
-- [Data Layer Strategy](DATA_LAYER.md)
-- [Presentation Layer Strategy](PRESENTATION.md)
+See `CLAUDE.md` for architecture and conventions.
 
 ### Running the apps
 

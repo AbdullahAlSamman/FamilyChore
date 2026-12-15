@@ -27,6 +27,12 @@ import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
+import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
+import org.aals.family.chore.core.data.worker.ChoreBackgroundSyncScheduler
+import org.aals.family.chore.core.domain.sync.BackgroundSyncScheduler
+import org.aals.family.chore.core.data.repository.SessionRepositoryImpl
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
+import org.aals.family.chore.core.domain.repository.SessionRepository
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.LoggingInitializer
 import org.aals.family.chore.core.domain.util.TimeProvider
@@ -54,6 +60,9 @@ val coreModule = module {
     singleOf(::ProfilePictureRepositoryImpl) { bind<ProfilePictureRepository>() }
     singleOf(::ChoreImageRepositoryImpl) { bind<ChoreImageRepository>() }
     singleOf(::DataStoreTokenStorage) { bind<TokenStorage>() }
+    singleOf(::AppPreferencesRepositoryImpl) { bind<AppPreferencesRepository>() }
+    singleOf(::SessionRepositoryImpl) { bind<SessionRepository>() }
+    singleOf(::ChoreBackgroundSyncScheduler) { bind<BackgroundSyncScheduler>() }
     factoryOf(::ObserveConnectivityUseCase)
     singleOf(::ChoreGenerationUseCase)
 }

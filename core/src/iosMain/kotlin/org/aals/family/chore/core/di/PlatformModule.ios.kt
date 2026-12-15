@@ -13,6 +13,8 @@ import org.aals.family.chore.core.data.repository.IosHardwareAvailabilityReposit
 import org.aals.family.chore.core.domain.discovery.IosServerDiscovery
 import org.aals.family.chore.core.domain.discovery.ServerDiscovery
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
+import org.aals.family.chore.core.data.locale.IosAppLocaleApplier
+import org.aals.family.chore.core.domain.locale.AppLocaleApplier
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
@@ -24,6 +26,7 @@ import platform.Foundation.NSUserDomainMask
 
 @OptIn(ExperimentalForeignApi::class)
 actual val platformModule: Module = module {
+    singleOf(::IosAppLocaleApplier) { bind<AppLocaleApplier>() }
     single { Darwin.create() }
     singleOf(::IosServerDiscovery) { bind<ServerDiscovery>() }
     singleOf(::IosHardwareAvailabilityRepository) { bind<HardwareAvailabilityRepository>() }

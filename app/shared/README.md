@@ -32,3 +32,7 @@ The app supports English and Arabic with full RTL support.
 
 ## Smart Start
 `App.kt` picks the start destination from `TokenStorage`: authenticated user goes to Dashboard, remembered server goes to Welcome/User Selection, fresh install goes to Server Discovery. Language change re-keys the `NavHost` (`key(language)`) so all screens reload strings and layout direction.
+
+## Language handling
+- `MainViewModel` applies the language through `AppLocaleApplier` (core) on startup and on every change; `LanguageProvider` (Android) only provides layout direction and a locale-adjusted `Configuration` and has no side effects in composition.
+- Logout is handled by `MainViewModel.onLogout(familyId)`, which clears the session and emits `MainEvent` (`NavigateToUserSelection` / `NavigateToAuth`); `App.kt` only navigates. Background sync is scheduled through the domain `BackgroundSyncScheduler`.

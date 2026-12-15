@@ -21,15 +21,19 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.aals.family.chore.core.presentation.UiText
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.dashboard_tab_rewards
 import familychore.core.generated.resources.dashboard_tab_store
 import familychore.core.generated.resources.error_unknown
-import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.presentation.ObserveAsEvents
+import org.aals.family.chore.core.presentation.components.CameraCaptureView
+import org.aals.family.chore.core.presentation.permissions.rememberCameraPermissionManager
 import org.aals.family.chore.feature.dashboard.presentation.components.BehaviorTabContent
 import org.aals.family.chore.feature.dashboard.presentation.components.ChildTodayContent
 import org.aals.family.chore.feature.dashboard.presentation.components.ChildPinSetupDialog
+import org.aals.family.chore.feature.dashboard.presentation.components.ChoreImageSourceDialog
+import org.aals.family.chore.feature.dashboard.presentation.components.ChorePresetPickerDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.ConnectivityBanner
 import org.aals.family.chore.feature.dashboard.presentation.components.DashboardBottomBar
 import org.aals.family.chore.feature.dashboard.presentation.components.DashboardTopBar
@@ -40,6 +44,9 @@ import org.aals.family.chore.feature.dashboard.presentation.components.ParentOve
 import org.aals.family.chore.feature.dashboard.presentation.components.ParentTasksContent
 import org.aals.family.chore.feature.dashboard.presentation.navigation.BehaviorRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildRewardsRoute
+import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTabRoute
+import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
+import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentTabRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTodayRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.FamilyManagementRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.HistoryRoute
@@ -51,10 +58,36 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-fun DashboardRoot(
+fun ParentDashboardRoot(
     onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit,
     onNavigateToSettings: () -> Unit,
-    viewModel: DashboardViewModel = koinViewModel()
+    onRoleMismatch: (UserRole) -> Unit,
+    viewModel: ParentDashboardViewModel = koinViewModel()
+) {
+    DashboardRoot(viewModel, onLogout, onNavigateToSettings, onRoleMismatch) { state, onAction, snackbar ->
+        ParentDashboardScreen(state, onAction, snackbar)
+    }
+}
+
+@Composable
+fun ChildDashboardRoot(
+    onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onRoleMismatch: (UserRole) -> Unit,
+    viewModel: ChildDashboardViewModel = koinViewModel()
+) {
+    DashboardRoot(viewModel, onLogout, onNavigateToSettings, onRoleMismatch) { state, onAction, snackbar ->
+        ChildDashboardScreen(state, onAction, snackbar)
+    }
+}
+
+@Composable
+private fun <R : Any> DashboardRoot(
+    viewModel: BaseDashboardViewModel<R>,
+    onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onRoleMismatch: (UserRole) -> Unit,
+    screen: @Composable (DashboardState<R>, (DashboardAction) -> Unit, SnackbarHostState) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -65,6 +98,7 @@ fun DashboardRoot(
             is DashboardEvent.Logout -> onLogout(event.isServerOnline, event.familyId)
             DashboardEvent.NavigateToSettings -> onNavigateToSettings()
             is DashboardEvent.ShowMessage -> pendingMessage = event.message
+            is DashboardEvent.RoleMismatch -> onRoleMismatch(event.actualRole)
         }
     }
 
@@ -76,33 +110,152 @@ fun DashboardRoot(
         }
     }
 
-    DashboardScreen(
-        state = state,
-        onAction = viewModel::onAction,
-        snackbarHostState = snackbarHostState
-    )
+    screen(state, viewModel::onAction, snackbarHostState)
 }
 
+/** Parent dashboard: Overview, Tasks, Behavior, Rewards, Family. */
 @Composable
-fun DashboardScreen(
-    state: DashboardState,
+fun ParentDashboardScreen(
+    state: ParentDashboardState,
     onAction: (DashboardAction) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
+) {
+    DashboardShell(
+        state = state,
+        tabs = ParentTabs,
+        onAction = onAction,
+        snackbarHostState = snackbarHostState,
+    ) { success ->
+        Box {
+            AnimatedContent(targetState = success.shared.currentTab) { tab ->
+                when (tab) {
+                    ParentOverviewRoute -> ParentOverviewContent(success, onAction)
+                    ParentTasksRoute -> ParentTasksContent(success, onAction)
+                    BehaviorRoute -> BehaviorTabContent(success, onAction)
+                    // TODO: Rewards tab has no rewards/redemption feature yet; see feature/dashboard README "Placeholders".
+                    ParentRewardsRoute -> Text(stringResource(Res.string.dashboard_tab_rewards), modifier = Modifier.fillMaxSize())
+                    FamilyManagementRoute -> FamilyManagementContent(success, onAction)
+                    // Child tabs never render on the parent dashboard (ChangeTab rejects them).
+                    is ChildTabRoute -> Text(stringResource(Res.string.error_unknown))
+                }
+            }
+
+            success.role.inviteQrContent?.let { content ->
+                InviteQrDialog(
+                    qrContent = content,
+                    onDismiss = { onAction(DashboardAction.DismissInviteQr) }
+                )
+            }
+
+            success.role.pinSetupTarget?.let { target ->
+                ChildPinSetupDialog(
+                    childName = target.nickname,
+                    pin = success.role.pinSetupDraft,
+                    pinVisible = success.role.isPinSetupVisible,
+                    error = success.role.pinSetupError,
+                    isSaving = success.role.pinSetupSaving,
+                    isChangeMode = success.role.isPinChangeMode,
+                    onPinChange = { onAction(DashboardAction.OnPinSetupDraftChange(it)) },
+                    onPinVisibleToggle = { onAction(DashboardAction.TogglePinSetupVisibility) },
+                    onConfirm = { pin ->
+                        onAction(
+                            DashboardAction.ConfirmChildPinSetup(
+                                userId = target.id,
+                                pin = pin,
+                                enableRequiresPin = !success.role.isPinChangeMode
+                            )
+                        )
+                    },
+                    onDismiss = { onAction(DashboardAction.DismissChildPinSetup) }
+                )
+            }
+
+            success.role.choreImageTarget?.let { choreId ->
+                if (success.role.showChorePresetPicker) {
+                    ChorePresetPickerDialog(choreId = choreId, onAction = onAction)
+                } else {
+                    ChoreImageSourceDialog(choreId = choreId, onAction = onAction)
+                }
+            }
+        }
+    }
+}
+
+/** Child dashboard: Today, History, Store. */
+@Composable
+fun ChildDashboardScreen(
+    state: ChildDashboardState,
+    onAction: (DashboardAction) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
+) {
+    DashboardShell(
+        state = state,
+        tabs = ChildTabs,
+        onAction = onAction,
+        snackbarHostState = snackbarHostState,
+    ) { success ->
+        Box {
+            AnimatedContent(targetState = success.shared.currentTab) { tab ->
+                when (tab) {
+                    ChildTodayRoute -> ChildTodayContent(success, onAction)
+                    HistoryRoute -> HistoryTabContent(success.shared.transactions)
+                    // TODO: Store tab has no rewards/redemption feature yet; see feature/dashboard README "Placeholders".
+                    ChildRewardsRoute -> Text(stringResource(Res.string.dashboard_tab_store), modifier = Modifier.fillMaxSize())
+                    // Parent tabs never render on the child dashboard (ChangeTab rejects them).
+                    is ParentTabRoute -> Text(stringResource(Res.string.error_unknown))
+                }
+            }
+
+            val permissionManager = rememberCameraPermissionManager()
+            if (success.shared.cameraPermissionRequestCount > 0) {
+                permissionManager.requestPermission { granted ->
+                    onAction(DashboardAction.OnCameraPermissionResult(granted))
+                }
+            }
+
+            val proofChoreId = success.role.photoProofChoreId
+            if (success.shared.showCameraCapture && proofChoreId != null) {
+                CameraCaptureView(
+                    onImageCaptured = { bytes -> onAction(DashboardAction.OnPhotoProofCaptured(proofChoreId, bytes)) },
+                    onCancel = { onAction(DashboardAction.CancelCameraCapture) }
+                )
+            }
+        }
+    }
+}
+
+private val ParentTabs: List<DashboardTabRoute> = listOf(
+    ParentOverviewRoute, ParentTasksRoute, BehaviorRoute, ParentRewardsRoute, FamilyManagementRoute
+)
+private val ChildTabs: List<DashboardTabRoute> = listOf(ChildTodayRoute, HistoryRoute, ChildRewardsRoute)
+
+/** Scaffold shared by both roles: top bar, connectivity banner, tab bar, loading and error. */
+@Composable
+private fun <R> DashboardShell(
+    state: DashboardState<R>,
+    tabs: List<DashboardTabRoute>,
+    onAction: (DashboardAction) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    content: @Composable (DashboardState.Success<R>) -> Unit,
 ) {
     Scaffold(
         topBar = {
             Column {
-                val currentLanguage = (state as? DashboardState.Success)?.language ?: AppLanguage.ENGLISH
-                DashboardTopBar(state, currentLanguage, onAction)
+                DashboardTopBar(onAction)
                 if (state is DashboardState.Success) {
-                    ConnectivityBanner(state.isServerReachable)
+                    ConnectivityBanner(state.shared.isServerReachable)
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (state is DashboardState.Success) {
-                DashboardBottomBar(state, onAction)
+                DashboardBottomBar(
+                    tabs = tabs,
+                    currentTab = state.shared.currentTab,
+                    pendingCounts = state.shared.pendingCounts,
+                    onAction = onAction,
+                )
             }
         }
     ) { padding ->
@@ -118,91 +271,7 @@ fun DashboardScreen(
                 is DashboardState.Error -> {
                     Text(state.message.asString(), modifier = Modifier.align(Alignment.Center))
                 }
-                is DashboardState.Success -> {
-                    DashboardContent(state, onAction)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DashboardContent(
-    state: DashboardState.Success,
-    onAction: (DashboardAction) -> Unit
-) {
-    Box {
-        AnimatedContent(targetState = state.currentTab) { tab ->
-            when (tab) {
-                ParentOverviewRoute -> ParentOverviewContent(state, onAction)
-                ParentTasksRoute -> ParentTasksContent(state, onAction)
-                BehaviorRoute -> BehaviorTabContent(state, onAction)
-                ParentRewardsRoute -> Text(stringResource(Res.string.dashboard_tab_store), modifier = Modifier.fillMaxSize())
-                FamilyManagementRoute -> FamilyManagementContent(state, onAction)
-                
-                ChildTodayRoute -> ChildTodayContent(state, onAction)
-                HistoryRoute -> HistoryTabContent(state, onAction)
-                ChildRewardsRoute -> Text(stringResource(Res.string.dashboard_tab_store), modifier = Modifier.fillMaxSize())
-                else -> Text(stringResource(Res.string.error_unknown))
-            }
-        }
-
-        state.inviteQrContent?.let { content ->
-            InviteQrDialog(
-                qrContent = content,
-                onDismiss = { onAction(DashboardAction.DismissInviteQr) }
-            )
-        }
-
-        state.pinSetupTarget?.let { target ->
-            ChildPinSetupDialog(
-                childName = target.nickname,
-                pin = state.pinSetupDraft,
-                pinVisible = state.isPinSetupVisible,
-                error = state.pinSetupError,
-                isSaving = state.pinSetupSaving,
-                isChangeMode = state.isPinChangeMode,
-                onPinChange = { onAction(DashboardAction.OnPinSetupDraftChange(it)) },
-                onPinVisibleToggle = { onAction(DashboardAction.TogglePinSetupVisibility) },
-                onConfirm = { pin ->
-                    onAction(
-                        DashboardAction.ConfirmChildPinSetup(
-                            userId = target.id,
-                            pin = pin,
-                            enableRequiresPin = !state.isPinChangeMode
-                        )
-                    )
-                },
-                onDismiss = { onAction(DashboardAction.DismissChildPinSetup) }
-            )
-        }
-
-        val permissionManager = org.aals.family.chore.core.presentation.permissions.rememberCameraPermissionManager()
-
-        if (state.cameraPermissionRequestCount > 0) {
-            permissionManager.requestPermission { granted ->
-                onAction(DashboardAction.OnCameraPermissionResult(granted))
-            }
-        }
-
-        if (state.showCameraCapture && state.photoProofChoreId != null) {
-            org.aals.family.chore.core.presentation.components.CameraCaptureView(
-                onImageCaptured = { bytes -> onAction(DashboardAction.OnPhotoProofCaptured(state.photoProofChoreId, bytes)) },
-                onCancel = { onAction(DashboardAction.CancelCameraCapture) }
-            )
-        }
-
-        if (state.choreImageTarget != null) {
-            if (state.showChorePresetPicker) {
-                org.aals.family.chore.feature.dashboard.presentation.components.ChorePresetPickerDialog(
-                    choreId = state.choreImageTarget,
-                    onAction = onAction
-                )
-            } else {
-                org.aals.family.chore.feature.dashboard.presentation.components.ChoreImageSourceDialog(
-                    choreId = state.choreImageTarget,
-                    onAction = onAction
-                )
+                is DashboardState.Success -> content(state)
             }
         }
     }
@@ -210,28 +279,26 @@ fun DashboardContent(
 
 @Preview
 @Composable
-private fun DashboardScreenParentPreview() {
+private fun ParentDashboardScreenPreview() {
     val user = User("1", "family1", "Dad", UserRole.PARENT, 0)
     val members = listOf(
         User("2", "family1", "Alice", UserRole.CHILD, 100),
         User("3", "family1", "Bob", UserRole.CHILD, 50)
     )
     val state = DashboardState.Success(
-        user = user,
-        familyMembers = members,
-        currentTab = ParentOverviewRoute,
-        selectedAssigneeId = "2"
+        shared = SharedDashboardData(user = user, familyMembers = members, currentTab = ParentOverviewRoute),
+        role = ParentRoleState(selectedAssigneeId = "2"),
     )
-    DashboardScreen(state = state, onAction = {})
+    ParentDashboardScreen(state = state, onAction = {})
 }
 
 @Preview
 @Composable
-private fun DashboardScreenChildPreview() {
+private fun ChildDashboardScreenPreview() {
     val user = User("2", "family1", "Alice", UserRole.CHILD, 100)
     val state = DashboardState.Success(
-        user = user,
-        currentTab = ChildTodayRoute
+        shared = SharedDashboardData(user = user, currentTab = ChildTodayRoute),
+        role = ChildRoleState(),
     )
-    DashboardScreen(state = state, onAction = {})
+    ChildDashboardScreen(state = state, onAction = {})
 }

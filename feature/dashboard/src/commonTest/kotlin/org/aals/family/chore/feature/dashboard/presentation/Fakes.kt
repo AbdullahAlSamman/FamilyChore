@@ -113,7 +113,13 @@ class FakeChoreRepository : ChoreRepository {
     }
     override suspend fun syncChores(familyId: String): Result<Unit, DataError> = Result.Success(Unit)
     override fun observeRemoteChanges(familyId: String): Flow<Unit> = emptyFlow()
-    override suspend fun uploadPhotoProof(familyId: String, choreId: String, fileName: String, photoBytes: ByteArray): Result<String, DataError> = Result.Success("fileId")
+    /** When set, [uploadPhotoProof] suspends until completed, so tests can observe the in-flight state. */
+    var uploadGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override suspend fun uploadPhotoProof(familyId: String, choreId: String, fileName: String, photoBytes: ByteArray): Result<String, DataError> {
+        uploadGate?.await()
+        return Result.Success("fileId")
+    }
     override suspend fun downloadPhotoProof(familyId: String, choreId: String, proofFileId: String): Result<ByteArray, DataError> = Result.Success(byteArrayOf(1, 2, 3))
 
     override suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> {

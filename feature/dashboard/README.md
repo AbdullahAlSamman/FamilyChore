@@ -15,9 +15,17 @@ The `:feature:dashboard` module provides the main user interface after successfu
 
 ## Architecture
 Follows the **MVI** pattern:
-- **State**: `DashboardState` includes role-based data, current tab, and selected child.
+- **State**: one sealed `DashboardState<R>` (`Loading` | `Success<R>(shared: SharedDashboardData, role: R)` | `Error`). `SharedDashboardData` holds what both roles need (user, members, chores, transactions, current tab, connectivity, camera flags, chore images). The role payload is `ParentRoleState` (behavior items, assignee, add-chore/add-member forms, invite QR, PIN setup, pictures, proof viewer) or `ChildRoleState` (photo proof target, `isUploadingProof`), so parent-only data cannot exist on the child's state. `ParentDashboardState` / `ChildDashboardState` are typealiases, one sealed state per screen as the MVI skill expects.
 - **Action**: `DashboardAction` covers navigation, refreshing, and awarding points.
-- **ViewModel**: `DashboardViewModel` manages complex role-based transitions and data loading.
+- **ViewModels**: `BaseDashboardViewModel` holds the shared machinery (loading, role guard, observations, connectivity, language, refresh, logout, tabs, camera permission). `ParentDashboardViewModel` and `ChildDashboardViewModel` add the role-specific actions. Subclasses call `startDashboard()` at the end of their own `init`.
+- **Actions**: `ParentDashboardAction` and `ChildDashboardAction` (sealed, nested in `DashboardAction.kt`) mark role-only actions; the other dashboard ignores them (logged, fail closed). Child cannot award points, approve or decline chores, or manage the family.
+- **Role routes**: `ParentDashboardRoute` / `ChildDashboardRoute`. The route only selects the ViewModel. Each ViewModel verifies the real role from `getCurrentUser()` and emits `DashboardEvent.RoleMismatch`, which navigates to the matching dashboard (`navigateToDashboardFor`). Auth passes the role on completion (`onOnboardingComplete(UserRole?)`); the QR join path takes it from `PairingToken.role` and falls back to the child dashboard when absent.
+- **Use cases** (`domain/usecase`): `FilterChoresForUserUseCase` (visible chores per role) and `PendingCountsUseCase` (tab/member badge counts), both unit tested.
+- **Tabs**: `DashboardTabRoute` is split into `ParentTabRoute` (Overview, Tasks, Behavior, Rewards, Family) and `ChildTabRoute` (Today, History, Store). `ChangeTab` ignores tabs of the other role (`isTabAllowed`). Each role screen (`ParentDashboardScreen`, `ChildDashboardScreen`) has an exhaustive `when` over the tabs and shares only the `DashboardShell` scaffold (top bar, connectivity banner, tab bar, loading/error).
+- **Actions** stay one `DashboardAction` type with the two role marker interfaces (the ViewModels enforce the role). Splitting the action type itself is not needed for the state guarantees.
+
+## Placeholders (documented exceptions)
+- **Rewards tab (parent) and Store tab (child)** render a plain `Text`. Why: no rewards/redemption domain exists yet (the Transaction ledger has no Redemption flow). What: `ParentRewardsRoute` and `ChildRewardsRoute` content. Where: `DashboardScreen.kt` (`ParentDashboardScreen`, `ChildDashboardScreen`), each marked with a `TODO`. When: replace when the Rewards phase (Redemption transactions, parent approval) is built.
 - **Navigation**: Type-safe routing using Kotlin Serialization sub-routes within the Dashboard.
 
 ## Dependencies
@@ -27,3 +35,7 @@ Follows the **MVI** pattern:
 
 ## Testing
 - Unit tests in `src/commonTest` for ViewModel logic and state transitions.
+
+## Settings
+- `SettingsState` is sealed (`Loading`, `Content`) and lives in `SettingsState.kt`; `SettingsViewModel` reads language via `AppPreferencesRepository`. Covered by `SettingsViewModelTest`.
+- Dashboard ViewModels use `AppPreferencesRepository` instead of `TokenStorage`.

@@ -1,5 +1,6 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
+import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -22,16 +23,20 @@ import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
+import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.BehaviorRoute
+import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTodayRoute
+import org.aals.family.chore.feature.dashboard.presentation.navigation.HistoryRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentOverviewRoute
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class DashboardViewModelTest {
+class ParentDashboardViewModelTest {
 
-    private lateinit var viewModel: DashboardViewModel
+    private lateinit var viewModel: ParentDashboardViewModel
     private lateinit var authRepository: FakeAuthRepository
     private lateinit var transactionRepository: FakeTransactionRepository
     private lateinit var choreRepository: FakeChoreRepository
@@ -63,14 +68,16 @@ class DashboardViewModelTest {
             User("child2", "family1", "Bob", UserRole.CHILD, 50)
         )
         
-        viewModel = DashboardViewModel(
+        viewModel = ParentDashboardViewModel(
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
             observeConnectivityUseCase = observeConnectivityUseCase,
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, timeProvider),
-            tokenStorage = tokenStorage,
+            appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = profilePictureRepository,
+            filterChoresForUser = FilterChoresForUserUseCase(),
+            pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -87,9 +94,9 @@ class DashboardViewModelTest {
         viewModel.state.test {
             val state = awaitItem()
             assertThat(state is DashboardState.Success).isEqualTo(expected = true)
-            val successState = state as DashboardState.Success
-            assertThat(successState.user.role).isEqualTo(UserRole.PARENT)
-            assertThat(successState.currentTab).isEqualTo(ParentOverviewRoute)
+            val successState = state as DashboardState.Success<ParentRoleState>
+            assertThat(successState.shared.user.role).isEqualTo(UserRole.PARENT)
+            assertThat(successState.shared.currentTab).isEqualTo(ParentOverviewRoute)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -97,10 +104,10 @@ class DashboardViewModelTest {
     @Test
     fun `initial state loads family members`() = runTest {
         viewModel.state.test {
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.familyMembers.size).isEqualTo(2)
-            assertThat(state.familyMembers[0].nickname).isEqualTo("Alice")
-            assertThat(state.selectedAssigneeId).isEqualTo("child1")
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.shared.familyMembers.size).isEqualTo(2)
+            assertThat(state.shared.familyMembers[0].nickname).isEqualTo("Alice")
+            assertThat(state.role.selectedAssigneeId).isEqualTo("child1")
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -110,14 +117,14 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem() // Skip initial state
             viewModel.onAction(DashboardAction.ChangeTab(BehaviorRoute))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.currentTab).isEqualTo(BehaviorRoute)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.shared.currentTab).isEqualTo(BehaviorRoute)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `Load dashboard computes pendingCounts correctly for parent and child`() = runTest {
+    fun `Load dashboard computes pendingCounts correctly for parent`() = runTest {
         val now = 1000L
         timeProvider.staticTime = now
         val parentPendingChore = Chore(
@@ -135,28 +142,15 @@ class DashboardViewModelTest {
         viewModel.state.test {
             val state = awaitItem()
             if (state is DashboardState.Success) {
-                assertThat(state.pendingCounts["tasks"]).isEqualTo(1)
-                assertThat(state.pendingCounts["child1"]).isEqualTo(1)
-                assertThat(state.pendingCounts["child2"] == null).isEqualTo(true)
+                assertThat(state.shared.pendingCounts["tasks"]).isEqualTo(1)
+                assertThat(state.shared.pendingCounts["child1"]).isEqualTo(1)
+                assertThat(state.shared.pendingCounts["child2"] == null).isEqualTo(true)
             } else {
-                val nextState = awaitItem() as DashboardState.Success
-                assertThat(nextState.pendingCounts["tasks"]).isEqualTo(1)
-                assertThat(nextState.pendingCounts["child1"]).isEqualTo(1)
-                assertThat(nextState.pendingCounts["child2"] == null).isEqualTo(true)
+                val nextState = awaitItem() as DashboardState.Success<ParentRoleState>
+                assertThat(nextState.shared.pendingCounts["tasks"]).isEqualTo(1)
+                assertThat(nextState.shared.pendingCounts["child1"]).isEqualTo(1)
+                assertThat(nextState.shared.pendingCounts["child2"] == null).isEqualTo(true)
             }
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        // Test as CHILD
-        authRepository.currentUser = User("child2", "family1", "Bob", UserRole.CHILD, 50)
-        viewModel.onAction(DashboardAction.Refresh)
-        viewModel.state.test {
-            var state = awaitItem()
-            if (state !is DashboardState.Success || state.user.role != UserRole.CHILD) {
-                state = awaitItem()
-            }
-            val successState = state as DashboardState.Success
-            assertThat(successState.pendingCounts["today"]).isEqualTo(1)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -217,8 +211,8 @@ class DashboardViewModelTest {
             
             viewModel.onAction(DashboardAction.ApproveChore("chore_child1_1", "child1"))
             
-            val state = awaitItem() as DashboardState.Success
-            val child1 = state.familyMembers.find { it.id == "child1" }
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            val child1 = state.shared.familyMembers.find { it.id == "child1" }
             assertThat(child1?.points).isEqualTo(20)
             
             cancelAndIgnoreRemainingEvents()
@@ -241,8 +235,8 @@ class DashboardViewModelTest {
             assertThat(choreRepository.createdChores[0].name).isEqualTo("Wash Dishes")
             assertThat(choreRepository.createdChores[0].assignedTo).isEqualTo("child1")
             
-            val successState = awaitItem() as DashboardState.Success
-            assertThat(successState.chores.any { it.name == "Wash Dishes" }).isEqualTo(true)
+            val successState = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(successState.shared.chores.any { it.name == "Wash Dishes" }).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -259,8 +253,8 @@ class DashboardViewModelTest {
             )
             viewModel.onAction(action)
             
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.addChoreForm.nameError != null).isEqualTo(true)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.addChoreForm.nameError != null).isEqualTo(true)
             assertThat(choreRepository.createdChores.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -278,8 +272,8 @@ class DashboardViewModelTest {
             )
             viewModel.onAction(action)
             
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.addChoreForm.pointsError != null).isEqualTo(true)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.addChoreForm.pointsError != null).isEqualTo(true)
             assertThat(choreRepository.createdChores.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -296,8 +290,8 @@ class DashboardViewModelTest {
             
             // Change name
             viewModel.onAction(DashboardAction.OnChoreNameChange("A"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.addChoreForm.nameError).isEqualTo(null)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.addChoreForm.nameError).isEqualTo(null)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -311,8 +305,8 @@ class DashboardViewModelTest {
             awaitItem()
             
             viewModel.onAction(DashboardAction.OnChoreWindowEndChange("12:00"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.addChoreForm.timeWindowError != null).isEqualTo(true)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.addChoreForm.timeWindowError != null).isEqualTo(true)
             
             // Attempt creation - should be blocked
             val createAction = DashboardAction.CreateChore(
@@ -337,8 +331,8 @@ class DashboardViewModelTest {
             
             // Set past date
             viewModel.onAction(DashboardAction.OnChoreDueDateChange("2020-01-01"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.addChoreForm.dueDateError != null).isEqualTo(true)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.addChoreForm.dueDateError != null).isEqualTo(true)
             
             // Attempt creation - should be blocked
             val createAction = DashboardAction.CreateChore(
@@ -374,8 +368,8 @@ class DashboardViewModelTest {
             viewModel.onAction(DashboardAction.AddMember("Charlie", UserRole.CHILD, "1234"))
             
             // Should show loading state/flag if implemented, but here it's fast
-            val stateAfterAdd = awaitItem() as DashboardState.Success
-            assertThat(stateAfterAdd.inviteQrContent != null).isEqualTo(true)
+            val stateAfterAdd = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(stateAfterAdd.role.inviteQrContent != null).isEqualTo(true)
             assertThat(authRepository.familyMembers.any { it.nickname == "Charlie" }).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -388,12 +382,12 @@ class DashboardViewModelTest {
             // Attempt to add parent with PIN
             viewModel.onAction(DashboardAction.AddMember("NewParent", UserRole.PARENT, "1234"))
             
-            val stateAfterAdd = awaitItem() as DashboardState.Success
+            val stateAfterAdd = awaitItem() as DashboardState.Success<ParentRoleState>
             val newParent = authRepository.familyMembers.find { it.nickname == "NewParent" }
             assertThat(newParent != null).isEqualTo(true)
             assertThat(newParent!!.role).isEqualTo(UserRole.PARENT)
             assertThat(newParent.requiresPin).isEqualTo(true)
-            assertThat(stateAfterAdd.inviteQrContent != null).isEqualTo(true)
+            assertThat(stateAfterAdd.role.inviteQrContent != null).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -403,9 +397,9 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem()
             viewModel.onAction(DashboardAction.ShowInviteQr("child1"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.inviteQrContent != null).isEqualTo(true)
-            assertThat(state.inviteQrContent!!.contains("child1")).isEqualTo(true)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.inviteQrContent != null).isEqualTo(true)
+            assertThat(state.role.inviteQrContent!!.contains("child1")).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -418,8 +412,8 @@ class DashboardViewModelTest {
             awaitItem()
             
             viewModel.onAction(DashboardAction.DismissInviteQr)
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.inviteQrContent).isEqualTo(null)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.inviteQrContent).isEqualTo(null)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -432,8 +426,8 @@ class DashboardViewModelTest {
             viewModel.onAction(DashboardAction.ChangeLanguage(AppLanguage.ARABIC))
             
             // State should update via observation
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.language).isEqualTo(AppLanguage.ARABIC)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.shared.language).isEqualTo(AppLanguage.ARABIC)
             assertThat(tokenStorage.language.value).isEqualTo(AppLanguage.ARABIC.isoCode)
             
             cancelAndIgnoreRemainingEvents()
@@ -449,19 +443,19 @@ class DashboardViewModelTest {
         viewModel.state.test {
             // Skip until we get Success with offline mode
             var state = awaitItem()
-            while (state !is DashboardState.Success || !state.isOfflineMode) {
+            while (state !is DashboardState.Success || !state.shared.isOfflineMode) {
                 state = awaitItem()
             }
             
             viewModel.onAction(DashboardAction.AddMember("Charlie", UserRole.CHILD, "1234"))
             
             // Skip until adding is done and members are refreshed
-            while (state !is DashboardState.Success || state.addMemberForm.isAdding || state.familyMembers.none { it.nickname == "Charlie" }) {
+            while (state !is DashboardState.Success || state.role.addMemberForm.isAdding || state.shared.familyMembers.none { it.nickname == "Charlie" }) {
                 state = awaitItem()
             }
             
-            val finalState = state as DashboardState.Success
-            assertThat(finalState.inviteQrContent).isEqualTo(null)
+            val finalState = state as DashboardState.Success<ParentRoleState>
+            assertThat(finalState.role.inviteQrContent).isEqualTo(null)
             assertThat(authRepository.familyMembers.any { it.nickname == "Charlie" }).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -491,8 +485,8 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem()
             connectivityRepository.isServerReachable.value = false
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.isServerReachable).isEqualTo(false)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.shared.isServerReachable).isEqualTo(false)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -500,14 +494,16 @@ class DashboardViewModelTest {
     @Test
     fun `Error state when current user fails`() = runTest {
         authRepository.currentUser = null
-        val newViewModel = DashboardViewModel(
+        val newViewModel = ParentDashboardViewModel(
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
             observeConnectivityUseCase = observeConnectivityUseCase,
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, timeProvider),
-            tokenStorage = tokenStorage,
+            appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = profilePictureRepository,
+            filterChoresForUser = FilterChoresForUserUseCase(),
+            pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -524,8 +520,8 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.UpdateUserPinRequirement("child1", true))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.pinSetupTarget?.id).isEqualTo("child1")
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pinSetupTarget?.id).isEqualTo("child1")
             // The flag should NOT be toggled until a PIN is set
             assertThat(authRepository.updatePinRequirementCalls.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
@@ -544,8 +540,8 @@ class DashboardViewModelTest {
             assertThat(authRepository.setupPinCalls[0].second).isEqualTo("12345")
             assertThat(authRepository.updatePinRequirementCalls.contains("child1" to true)).isEqualTo(true)
 
-            val state = viewModel.state.value as DashboardState.Success
-            assertThat(state.pinSetupTarget).isEqualTo(null)
+            val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pinSetupTarget).isEqualTo(null)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -558,8 +554,8 @@ class DashboardViewModelTest {
             awaitItem() // dialog opened
             viewModel.onAction(DashboardAction.ConfirmChildPinSetup("child1", "123", enableRequiresPin = true))
 
-            val state = viewModel.state.value as DashboardState.Success
-            assertThat(state.pinSetupError != null).isEqualTo(true)
+            val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pinSetupError != null).isEqualTo(true)
             assertThat(authRepository.setupPinCalls.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -570,9 +566,9 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.ChangeMemberPin("child1"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.pinSetupTarget?.id).isEqualTo("child1")
-            assertThat(state.isPinChangeMode).isEqualTo(true)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pinSetupTarget?.id).isEqualTo("child1")
+            assertThat(state.role.isPinChangeMode).isEqualTo(true)
             assertThat(authRepository.updatePinRequirementCalls.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -582,14 +578,16 @@ class DashboardViewModelTest {
     fun `ChangeMemberPin for parent member opens dialog`() = runTest {
         authRepository.familyMembers.add(User("parent1", "family1", "Parent", UserRole.PARENT))
         authRepository.familyMembers.add(User("parent2", "family1", "OtherParent", UserRole.PARENT))
-        val newViewModel = DashboardViewModel(
+        val newViewModel = ParentDashboardViewModel(
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
             observeConnectivityUseCase = observeConnectivityUseCase,
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, timeProvider),
-            tokenStorage = tokenStorage,
+            appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = profilePictureRepository,
+            filterChoresForUser = FilterChoresForUserUseCase(),
+            pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -598,9 +596,9 @@ class DashboardViewModelTest {
 
         newViewModel.onAction(DashboardAction.ChangeMemberPin("parent1"))
 
-        val state = newViewModel.state.value as DashboardState.Success
-        assertThat(state.pinSetupTarget?.id).isEqualTo("parent1")
-        assertThat(state.isPinChangeMode).isEqualTo(true)
+        val state = newViewModel.state.value as DashboardState.Success<ParentRoleState>
+        assertThat(state.role.pinSetupTarget?.id).isEqualTo("parent1")
+        assertThat(state.role.isPinChangeMode).isEqualTo(true)
     }
 
     @Test
@@ -632,9 +630,9 @@ class DashboardViewModelTest {
             val event = awaitItem()
             assertThat(event is DashboardEvent.ShowMessage).isEqualTo(true)
         }
-        val state = viewModel.state.value as DashboardState.Success
-        assertThat(state.pinSetupTarget).isEqualTo(null)
-        assertThat(state.isPinChangeMode).isEqualTo(false)
+        val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+        assertThat(state.role.pinSetupTarget).isEqualTo(null)
+        assertThat(state.role.isPinChangeMode).isEqualTo(false)
     }
 
     @Test
@@ -659,9 +657,9 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.ShowPictureSourceDialog("child1"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.pictureTarget?.id).isEqualTo("child1")
-            assertThat(state.showPresetPicker).isEqualTo(false)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pictureTarget?.id).isEqualTo("child1")
+            assertThat(state.role.showPresetPicker).isEqualTo(false)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -673,8 +671,8 @@ class DashboardViewModelTest {
             viewModel.onAction(DashboardAction.ShowPictureSourceDialog("child1"))
             awaitItem()
             viewModel.onAction(DashboardAction.DismissPictureSourceDialog)
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.pictureTarget).isEqualTo(null)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pictureTarget).isEqualTo(null)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -686,8 +684,8 @@ class DashboardViewModelTest {
             viewModel.onAction(DashboardAction.ShowPictureSourceDialog("child1"))
             awaitItem()
             viewModel.onAction(DashboardAction.ShowPresetPicker)
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.showPresetPicker).isEqualTo(true)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.showPresetPicker).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -706,9 +704,9 @@ class DashboardViewModelTest {
                 assertThat(event is DashboardEvent.ShowMessage).isEqualTo(true)
             }
 
-            val state = viewModel.state.value as DashboardState.Success
-            assertThat(state.pictureTarget).isEqualTo(null)
-            assertThat(state.memberPictures["child1"]).isEqualTo("bundled:1")
+            val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pictureTarget).isEqualTo(null)
+            assertThat(state.role.memberPictures["child1"]).isEqualTo("bundled:1")
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -729,9 +727,9 @@ class DashboardViewModelTest {
                 assertThat(event is DashboardEvent.ShowMessage).isEqualTo(true)
             }
 
-            val state = viewModel.state.value as DashboardState.Success
-            assertThat(state.pictureTarget).isEqualTo(null)
-            assertThat(state.memberPictures["child1"]).isEqualTo("/fake/path/for/child1.jpg")
+            val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.pictureTarget).isEqualTo(null)
+            assertThat(state.role.memberPictures["child1"]).isEqualTo("/fake/path/for/child1.jpg")
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -744,9 +742,9 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.ShowChoreImageSourceDialog("chore1"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.choreImageTarget).isEqualTo("chore1")
-            assertThat(state.showChorePresetPicker).isEqualTo(false)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.choreImageTarget).isEqualTo("chore1")
+            assertThat(state.role.showChorePresetPicker).isEqualTo(false)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -756,9 +754,9 @@ class DashboardViewModelTest {
         viewModel.state.test {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.ShowChoreImageSourceDialog("NEW_CHORE"))
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.choreImageTarget).isEqualTo("NEW_CHORE")
-            assertThat(state.showChorePresetPicker).isEqualTo(false)
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.choreImageTarget).isEqualTo("NEW_CHORE")
+            assertThat(state.role.showChorePresetPicker).isEqualTo(false)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -775,21 +773,80 @@ class DashboardViewModelTest {
                 val event = awaitItem()
                 assertThat(event is DashboardEvent.ShowMessage).isEqualTo(true)
             }
-            val state = awaitItem() as DashboardState.Success
-            assertThat(state.choreImageTarget).isEqualTo(null)
-            assertThat(state.choreImages["chore1"]).isEqualTo("bundled:clean")
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.choreImageTarget).isEqualTo(null)
+            assertThat(state.shared.choreImages["chore1"]).isEqualTo("bundled:clean")
             cancelAndIgnoreRemainingEvents()
         }
     }
+    @Test
+    fun `invite QR for a child member carries the member role`() = runTest {
+        viewModel.state.test {
+            awaitItem()
+            viewModel.onAction(DashboardAction.ShowInviteQr("child1"))
+            val state = awaitItem() as DashboardState.Success<ParentRoleState>
+            assertThat(state.role.inviteQrContent!!.contains("\"role\":\"CHILD\"")).isEqualTo(true)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `child-only actions are ignored by the parent dashboard`() = runTest {
+        val chore = Chore(
+            id = "c1", familyId = "family1", name = "Test", description = null, points = 5,
+            status = ChoreStatus.PENDING, assignedTo = "child1", createdBy = "parent1", createdAt = 0L, updatedAt = 0L
+        )
+        choreRepository.chores.value = listOf(chore)
+
+        viewModel.onAction(DashboardAction.RequestApproval("c1"))
+
+        assertThat(choreRepository.chores.value.first { it.id == "c1" }.status).isEqualTo(ChoreStatus.PENDING)
+    }
+
+    @Test
+    fun `ChangeTab accepts parent tabs and rejects child tabs`() = runTest {
+        viewModel.onAction(DashboardAction.ChangeTab(BehaviorRoute))
+        assertThat((viewModel.state.value as DashboardState.Success<ParentRoleState>).shared.currentTab).isEqualTo(BehaviorRoute)
+
+        viewModel.onAction(DashboardAction.ChangeTab(ChildTodayRoute))
+        assertThat((viewModel.state.value as DashboardState.Success<ParentRoleState>).shared.currentTab).isEqualTo(BehaviorRoute)
+
+        viewModel.onAction(DashboardAction.ChangeTab(HistoryRoute))
+        assertThat((viewModel.state.value as DashboardState.Success<ParentRoleState>).shared.currentTab).isEqualTo(BehaviorRoute)
+    }
+
+    @Test
+    fun `signed-in child on the parent dashboard emits RoleMismatch and exposes no parent state`() = runTest {
+        authRepository.currentUser = User("child1", "family1", "Alice", UserRole.CHILD, 100)
+        val mismatched = ParentDashboardViewModel(
+            authRepository = authRepository,
+            transactionRepository = transactionRepository,
+            choreRepository = choreRepository,
+            observeConnectivityUseCase = observeConnectivityUseCase,
+            choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, timeProvider),
+            appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
+            profilePictureRepository = profilePictureRepository,
+            filterChoresForUser = FilterChoresForUserUseCase(),
+            pendingCounts = PendingCountsUseCase(),
+            hardwareAvailabilityRepository = hardwareAvailabilityRepository,
+            logger = Logger.withTag("DashboardViewModelTest"),
+            timeProvider = timeProvider
+        )
+
+        mismatched.events.test {
+            assertThat(awaitItem()).isEqualTo(DashboardEvent.RoleMismatch(UserRole.CHILD))
+        }
+        assertThat(mismatched.state.value is DashboardState.Success).isEqualTo(false)
+    }
 }
 
-private class FakeHardwareAvailabilityRepository : HardwareAvailabilityRepository {
+internal class FakeHardwareAvailabilityRepository : HardwareAvailabilityRepository {
     var hasCameraResult: Boolean = true
 
     override fun hasCamera(): Boolean = hasCameraResult
 }
 
-private class FakeProfilePictureRepository : ProfilePictureRepository {
+internal class FakeProfilePictureRepository : ProfilePictureRepository {
     val pictures = mutableMapOf<String, String>()
     val presetSaves = mutableListOf<Pair<String, String>>()
     val customSaves = mutableListOf<Pair<String, ByteArray>>()
@@ -809,4 +866,5 @@ private class FakeProfilePictureRepository : ProfilePictureRepository {
         pictures[userId] = "bundled:$presetKey"
         return Result.Success(Unit)
     }
+
 }

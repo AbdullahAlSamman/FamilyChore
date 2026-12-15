@@ -106,7 +106,12 @@ class ChoreRepositoryImpl(
             clientIsoDayOfWeek = localIsoDayOfWeek(timeProvider.now())
         )
 
-        return choreDataSource.updateChoreStatus(request).map { Unit }
+        val result = choreDataSource.updateChoreStatus(request).map { Unit }
+        // Server rejected the change (rule violation / not found): restore the previous local state.
+        if (result is Result.Error && currentChore != null && result.error.isServerRejection()) {
+            choreDao.upsertChore(currentChore)
+        }
+        return result
     }
 
     override suspend fun syncChores(familyId: String): Result<Unit, DataError> {
@@ -270,4 +275,12 @@ fun Chore.toEntity(): ChoreEntity = ChoreEntity(
     parentChoreId = parentChoreId,
     dueDate = dueDate,
     proofFileId = proofFileId
+)
+
+private fun DataError.isServerRejection(): Boolean = this in setOf(
+    DataError.Network.BAD_REQUEST,
+    DataError.Network.CONFLICT,
+    DataError.Network.NOT_FOUND,
+    DataError.Network.FORBIDDEN,
+    DataError.Network.VALIDATION_ERROR
 )

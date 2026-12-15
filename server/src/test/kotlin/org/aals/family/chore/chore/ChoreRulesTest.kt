@@ -48,3 +48,12 @@ class ChoreRulesTest {
         assertFalse(isChoreActiveNow(c, 9 * 60, 2))
     }
 }
+
+class ContentTypeTest {
+    @kotlin.test.Test
+    fun imageExtensionsMapToImageTypes() {
+        kotlin.test.assertEquals("image/jpeg", contentTypeFor("a_b.JPG").toString())
+        kotlin.test.assertEquals("application/octet-stream", contentTypeFor("evil.html").toString())
+        kotlin.test.assertEquals("application/octet-stream", contentTypeFor("noext").toString())
+    }
+}

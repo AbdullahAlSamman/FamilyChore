@@ -28,6 +28,7 @@ import io.ktor.server.request.receiveMultipart
 import io.ktor.http.content.forEachPart
 import io.ktor.http.content.streamProvider
 import io.ktor.server.response.respondBytes
+import io.ktor.http.ContentType
 
 fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSessionManager, fileStorage: FileStorage) {
     route("/family/{familyId}/chores") {
@@ -36,7 +37,7 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             val userId = call.request.queryParameters["userId"]
             
             val chores = if (userId != null) {
-                choreRepository.getChoresByUser(userId)
+                choreRepository.getChoresByUser(userId, familyId)
             } else {
                 choreRepository.getChoresByFamily(familyId)
             }
@@ -72,8 +73,12 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
 
             val chosenId = request.id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
             // Idempotent create: a retried request with the same client id returns the existing chore.
-            choreRepository.getChoresByFamily(familyId).find { it.id == chosenId }?.let {
-                return@post call.respond(HttpStatusCode.OK, it.toDto())
+            choreRepository.getChoreById(chosenId)?.let {
+                return@post if (it.familyId == familyId) {
+                    call.respond(HttpStatusCode.OK, it.toDto())
+                } else {
+                    call.respond(HttpStatusCode.Conflict, ErrorResponse("Chore id already in use"))
+                }
             }
 
             val now = System.currentTimeMillis()
@@ -138,20 +143,23 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
                 choreId = choreId,
                 familyId = familyId,
                 newStatus = request.newStatus,
-                adminId = request.adminId
+                adminId = request.adminId,
+                expectedStatus = existingChore.status
             )
-            
-            if (success) {
-                // Fetch the updated chore to broadcast
-                val updatedChoreList = choreRepository.getChoresByFamily(familyId)
-                val updatedChore = updatedChoreList.find { it.id == choreId }
-                if (updatedChore != null) {
-                    sessionManager.broadcastChoreUpdate(familyId, updatedChore.toDto())
+
+            if (!success) {
+                val stillExists = choreRepository.getChoresByFamily(familyId).any { it.id == choreId }
+                return@patch if (stillExists) {
+                    call.respond(HttpStatusCode.Conflict, ErrorResponse("Chore status changed concurrently; retry"))
+                } else {
+                    call.respond(HttpStatusCode.NotFound)
                 }
-                call.respond(HttpStatusCode.OK)
-            } else {
-                call.respond(HttpStatusCode.NotFound)
             }
+            // Fetch the updated chore to broadcast
+            choreRepository.getChoresByFamily(familyId).find { it.id == choreId }?.let {
+                sessionManager.broadcastChoreUpdate(familyId, it.toDto())
+            }
+            call.respond(HttpStatusCode.OK)
         }
 
         post("/{choreId}/image") {
@@ -167,20 +175,37 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             val oldIconName = chore.iconName
             var fileId: String? = null
             var tooManyParts = false
+            var notImage = false
+            var tooLarge = false
 
             call.receiveMultipart().forEachPart { part ->
                 if (part is PartData.FileItem) {
-                    if (fileId != null) {
-                        tooManyParts = true
-                    } else {
-                        val fileName = part.originalFileName ?: "image.jpg"
-                        fileId = fileStorage.saveFile(familyId, choreId, fileName, part.streamProvider())
+                    val type = part.contentType
+                    when {
+                        fileId != null -> tooManyParts = true
+                        type != null && type.contentType != "image" -> notImage = true
+                        else -> try {
+                            fileId = fileStorage.saveFile(
+                                familyId, choreId, part.originalFileName ?: "image.jpg",
+                                SizeLimitedInputStream(part.streamProvider(), MAX_IMAGE_BYTES)
+                            )
+                        } catch (e: FileTooLargeException) {
+                            tooLarge = true
+                        }
                     }
                 }
                 part.dispose()
             }
 
             val savedFileId = fileId
+            if (tooLarge) {
+                savedFileId?.let { fileStorage.deleteFile(it) }
+                return@post call.respond(HttpStatusCode.PayloadTooLarge, ErrorResponse("Image exceeds size limit"))
+            }
+            if (notImage) {
+                savedFileId?.let { fileStorage.deleteFile(it) }
+                return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Only image uploads are accepted"))
+            }
             if (tooManyParts || savedFileId == null) {
                 savedFileId?.let { fileStorage.deleteFile(it) }
                 return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Exactly one file is required"))
@@ -219,7 +244,7 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             if (fileStream != null) {
                 val bytes = fileStream.readBytes()
                 fileStream.close()
-                call.respondBytes(bytes)
+                call.respondBytes(bytes, contentTypeFor(iconName))
             } else {
                 call.respond(HttpStatusCode.NotFound)
             }
@@ -249,3 +274,12 @@ fun Chore.toDto(): ChoreDto = ChoreDto(
     dueDate = dueDate,
     proofFileId = proofFileId
 )
+
+internal fun contentTypeFor(fileName: String): ContentType =
+    when (fileName.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg" -> ContentType.Image.JPEG
+        "png" -> ContentType.Image.PNG
+        "gif" -> ContentType.Image.GIF
+        "webp" -> ContentType("image", "webp")
+        else -> ContentType.Application.OctetStream
+    }

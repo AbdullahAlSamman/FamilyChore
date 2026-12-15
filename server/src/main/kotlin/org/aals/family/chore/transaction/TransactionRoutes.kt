@@ -7,6 +7,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.domain.repository.TransactionRepository
 
@@ -26,7 +27,11 @@ fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
         }
         
         post {
+            val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val transaction = call.receive<Transaction>()
+            if (transaction.familyId != familyId) {
+                return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("familyId in body does not match path"))
+            }
             transactionRepository.addTransaction(transaction)
             call.respond(HttpStatusCode.Created)
         }

@@ -1,5 +1,6 @@
 package org.aals.family.chore.feature.auth.presentation.pin_entry
 
+import org.aals.family.chore.core.domain.model.UserRole
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun PinEntryRoot(
-    onPinVerified: () -> Unit,
+    onPinVerified: (UserRole) -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: PinEntryViewModel = koinViewModel(),
 ) {
@@ -50,7 +51,7 @@ fun PinEntryRoot(
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
-            PinEntryEvent.PinVerified -> onPinVerified()
+            is PinEntryEvent.PinVerified -> onPinVerified(event.role)
             PinEntryEvent.NavigateBack -> onNavigateBack()
         }
     }

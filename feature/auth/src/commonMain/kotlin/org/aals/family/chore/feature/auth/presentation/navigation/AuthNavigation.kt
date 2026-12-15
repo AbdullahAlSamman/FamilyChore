@@ -5,6 +5,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.navigation
 import kotlinx.serialization.Serializable
+import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.feature.auth.presentation.create_family.CreateFamilyRoot
 import org.aals.family.chore.feature.auth.presentation.discovery.ServerDiscoveryRoot
 import org.aals.family.chore.feature.auth.presentation.mode_selection.ModeSelectionRoot
@@ -37,7 +38,7 @@ import org.aals.family.chore.feature.auth.presentation.welcome.WelcomeRoot
 fun NavGraphBuilder.authGraph(
     navController: NavController,
     startDestination: Any = ModeSelectionRoute,
-    onOnboardingComplete: () -> Unit
+    onOnboardingComplete: (UserRole?) -> Unit
 ) {
     navigation<AuthGraph>(
         startDestination = startDestination
@@ -93,8 +94,8 @@ fun NavGraphBuilder.authGraph(
         composable<QrScannerRoute> {
             QrScannerRoot(
                 onNavigateBack = { navController.popBackStack() },
-                onQrCodeDetected = { _, _ ->
-                    onOnboardingComplete()
+                onQrCodeDetected = { _, _, role ->
+                    onOnboardingComplete(role)
                 }
             )
         }

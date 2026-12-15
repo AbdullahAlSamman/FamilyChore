@@ -10,11 +10,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.aals.family.chore.core.domain.model.AppLanguage
-import org.aals.family.chore.core.domain.repository.TokenStorage
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 
 class ModeSelectionViewModel(
-    private val tokenStorage: TokenStorage
+    private val appPreferences: AppPreferencesRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<ModeSelectionState>(ModeSelectionState.Content())
@@ -31,28 +30,27 @@ class ModeSelectionViewModel(
         when (action) {
             ModeSelectionAction.OnSingleDeviceClick -> {
                 viewModelScope.launch {
-                    tokenStorage.setOfflineMode(true)
+                    appPreferences.setOfflineMode(true)
                     _events.send(ModeSelectionEvent.NavigateToWelcome)
                 }
             }
             ModeSelectionAction.OnMultipleDevicesClick -> {
                 viewModelScope.launch {
-                    tokenStorage.setOfflineMode(false)
+                    appPreferences.setOfflineMode(false)
                     _events.send(ModeSelectionEvent.NavigateToDiscovery)
                 }
             }
             is ModeSelectionAction.OnChangeLanguage -> {
                 viewModelScope.launch {
-                    tokenStorage.saveLanguage(action.language.isoCode)
+                    appPreferences.setLanguage(action.language)
                 }
             }
         }
     }
 
     private fun observeLanguage() {
-        tokenStorage.language
-            .onEach { langCode ->
-                val currentLang = AppLanguage.entries.find { it.isoCode == langCode } ?: AppLanguage.ENGLISH
+        appPreferences.language
+            .onEach { currentLang ->
                 _state.update { currentState ->
                     when (currentState) {
                         is ModeSelectionState.Content -> currentState.copy(currentLanguage = currentLang)

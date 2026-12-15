@@ -5,15 +5,16 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.repository.AuthRepository
-import org.aals.family.chore.core.domain.repository.TokenStorage
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
+import org.aals.family.chore.core.domain.repository.SessionRepository
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
@@ -21,20 +22,21 @@ import org.aals.family.chore.core.presentation.toUiText
 
 class WelcomeViewModel(
     private val authRepository: AuthRepository,
-    private val tokenStorage: TokenStorage,
+    private val appPreferences: AppPreferencesRepository,
+    private val sessionRepository: SessionRepository,
     private val observeConnectivityUseCase: ObserveConnectivityUseCase,
     private val logger: Logger,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(WelcomeState())
-    val state = _state.asStateFlow()
+    private val _state = MutableStateFlow(WelcomeState.Content())
+    val state: StateFlow<WelcomeState> = _state.asStateFlow()
 
     private val _events = Channel<WelcomeEvent>()
     val events = _events.receiveAsFlow()
 
     init {
         viewModelScope.launch {
-            val name = tokenStorage.getServerName()
+            val name = appPreferences.getServerName()
             _state.update { it.copy(serverName = name) }
         }
         observeConnectivity()
@@ -71,29 +73,28 @@ class WelcomeViewModel(
             }
             WelcomeAction.OnBackClick -> {
                 viewModelScope.launch {
-                    tokenStorage.setOfflineMode(null)
+                    appPreferences.setOfflineMode(null)
                     _events.send(WelcomeEvent.NavigateToModeSelection)
                 }
             }
             is WelcomeAction.OnFamilyClick -> {
                 logger.d { "User clicked family: ${action.family.name}" }
                 viewModelScope.launch {
-                    tokenStorage.saveFamilyId(action.family.id)
+                    sessionRepository.saveFamilyId(action.family.id)
                     _events.send(WelcomeEvent.NavigateToUserSelection(action.family.id))
                 }
             }
             is WelcomeAction.OnChangeLanguage -> {
                 viewModelScope.launch {
-                    tokenStorage.saveLanguage(action.language.isoCode)
+                    appPreferences.setLanguage(action.language)
                 }
             }
         }
     }
 
     private fun observeLanguage() {
-        tokenStorage.language
-            .onEach { langCode ->
-                val currentLang = AppLanguage.entries.find { it.isoCode == langCode } ?: AppLanguage.ENGLISH
+        appPreferences.language
+            .onEach { currentLang ->
                 _state.update { it.copy(currentLanguage = currentLang) }
             }
             .launchIn(viewModelScope)
@@ -101,13 +102,13 @@ class WelcomeViewModel(
 
     private fun loadFamilies() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
+            _state.update { it.copy(families = FamiliesState.Loading) }
             authRepository.getFamilies()
                 .onSuccess { families ->
-                    _state.update { it.copy(families = families, isLoading = false) }
+                    _state.update { it.copy(families = FamiliesState.Loaded(families)) }
                 }
                 .onFailure { error ->
-                    _state.update { it.copy(isLoading = false, error = error.toUiText()) }
+                    _state.update { it.copy(families = FamiliesState.Error(error.toUiText())) }
                 }
         }
     }

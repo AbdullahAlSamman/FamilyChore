@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -20,8 +21,8 @@ class CreateFamilyViewModel(
     private val logger: Logger
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(CreateFamilyState())
-    val state = _state.asStateFlow()
+    private val _state = MutableStateFlow(CreateFamilyState.Content())
+    val state: StateFlow<CreateFamilyState> = _state.asStateFlow()
 
     private val _events = Channel<CreateFamilyEvent>()
     val events = _events.receiveAsFlow()

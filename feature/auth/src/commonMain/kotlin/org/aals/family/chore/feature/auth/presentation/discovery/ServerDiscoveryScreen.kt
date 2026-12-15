@@ -66,15 +66,17 @@ fun ServerDiscoveryRoot(
         }
     }
 
-    ServerDiscoveryScreen(
-        state = state,
-        onAction = viewModel::onAction
-    )
+    when (val current = state) {
+        is ServerDiscoveryState.Content -> ServerDiscoveryScreen(
+            state = current,
+            onAction = viewModel::onAction
+        )
+    }
 }
 
 @Composable
 fun ServerDiscoveryScreen(
-    state: ServerDiscoveryState,
+    state: ServerDiscoveryState.Content,
     onAction: (ServerDiscoveryAction) -> Unit
 ) {
     Scaffold(

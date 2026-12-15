@@ -63,5 +63,5 @@ composeApp/build/
 
 # Local Data & Test Artifacts
 *.preferences_pb
-data/
+/data/
 server/data/

@@ -1,0 +1,119 @@
+package org.aals.family.chore.core.data.local
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import app.cash.turbine.test
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.test.runTest
+import org.aals.family.chore.core.data.local.entity.ChoreEntity
+import org.aals.family.chore.core.data.local.entity.FamilyEntity
+import org.aals.family.chore.core.data.local.entity.TransactionEntity
+import org.aals.family.chore.core.data.local.entity.UserEntity
+import org.aals.family.chore.core.domain.model.TransactionType
+import java.io.File
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+
+class FamilyDatabaseTest {
+
+    private lateinit var dbFile: File
+    private lateinit var database: FamilyDatabase
+
+    @BeforeTest
+    fun setup() {
+        dbFile = File.createTempFile("test_family_db_", ".db")
+        database = Room.databaseBuilder<FamilyDatabase>(
+            name = dbFile.absolutePath,
+            factory = { FamilyDatabaseConstructor.initialize() }
+        )
+            .setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+    }
+
+    @AfterTest
+    fun tearDown() {
+        database.close()
+        dbFile.delete()
+    }
+
+    @Test
+    fun `test FamilyDao insert and query`() = runTest {
+        val familyDao = database.familyDao()
+        val family = FamilyEntity(id = "f1", name = "The Smiths")
+        familyDao.upsertFamily(family)
+
+        val retrieved = familyDao.getFamilyById("f1")
+        assertThat(retrieved).isNotNull()
+        assertThat(retrieved?.name).isEqualTo("The Smiths")
+    }
+
+    @Test
+    fun `test UserDao insert and query`() = runTest {
+        val userDao = database.userDao()
+        val user = UserEntity(
+            id = "u1",
+            familyId = "f1",
+            name = "John",
+            role = "PARENT",
+            pin = "1234",
+            requiresPin = true
+        )
+        userDao.upsertUser(user)
+
+        val retrieved = userDao.getUserById("u1")
+        assertThat(retrieved).isNotNull()
+        assertThat(retrieved?.name).isEqualTo("John")
+    }
+
+    @Test
+    fun `test ChoreDao insert and query`() = runTest {
+        val choreDao = database.choreDao()
+        val chore = ChoreEntity(
+            id = "c1",
+            familyId = "f1",
+            name = "Wash Dishes",
+            description = "Clean all dirty dishes",
+            points = 10,
+            status = "PENDING",
+            assignedTo = "u1",
+            createdBy = "u2",
+            createdAt = 1000L,
+            updatedAt = 1000L
+        )
+        choreDao.upsertChore(chore)
+
+        val retrieved = choreDao.getChoreById("c1", "f1")
+        assertThat(retrieved).isNotNull()
+        assertThat(retrieved?.name).isEqualTo("Wash Dishes")
+    }
+
+    @Test
+    fun `test TransactionDao insert and query with TransactionTypeConverters`() = runTest {
+        val transactionDao = database.transactionDao()
+        val transaction = TransactionEntity(
+            id = "t1",
+            familyId = "f1",
+            userId = "u1",
+            adminId = null,
+            amount = 50,
+            type = TransactionType.BONUS,
+            timestamp = 2000L,
+            note = "Bought toy"
+        )
+        transactionDao.insertTransaction(transaction)
+
+        transactionDao.getTransactionsForUser("u1").test {
+            val list = awaitItem()
+            assertThat(list.size).isEqualTo(1)
+            assertThat(list[0].type).isEqualTo(TransactionType.BONUS)
+            assertThat(list[0].amount).isEqualTo(50)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+}

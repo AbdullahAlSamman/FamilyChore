@@ -45,8 +45,15 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
         }
         
         post {
+            val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val request = call.receive<CreateChoreRequest>()
-            
+            if (request.familyId != familyId) {
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse("familyId in body does not match path")
+                )
+            }
+
             val nameError = ChoreValidator.validateName(request.name)
             val pointsError = ChoreValidator.validatePoints(request.points)
             val assigneeError = ChoreValidator.validateAssignee(request.assignedTo)
@@ -63,9 +70,15 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
                 )
             }
 
+            val chosenId = request.id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+            // Idempotent create: a retried request with the same client id returns the existing chore.
+            choreRepository.getChoresByFamily(familyId).find { it.id == chosenId }?.let {
+                return@post call.respond(HttpStatusCode.OK, it.toDto())
+            }
+
             val now = System.currentTimeMillis()
             val chore = Chore(
-                id = UUID.randomUUID().toString(),
+                id = chosenId,
                 familyId = request.familyId,
                 name = request.name,
                 description = request.description,
@@ -87,7 +100,7 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             )
             val createdChore = choreRepository.createChore(chore)
             val choreDto = createdChore.toDto()
-            sessionManager.broadcastChoreUpdate(request.familyId, choreDto)
+            sessionManager.broadcastChoreUpdate(familyId, choreDto)
             call.respond(HttpStatusCode.Created, choreDto)
         }
 
@@ -96,11 +109,24 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             val choreId = call.parameters["choreId"] ?: return@patch call.respond(HttpStatusCode.BadRequest)
             val request = call.receive<UpdateChoreStatusRequest>()
             
-            val familyChores = choreRepository.getChoresByFamily(familyId)
-            val existingChore = familyChores.find { it.id == choreId }
-            if (existingChore != null && (request.newStatus == ChoreStatus.COMPLETED || request.newStatus == ChoreStatus.PENDING_APPROVAL)) {
-                val nowMinutes = java.time.LocalTime.now().run { hour * 60 + minute }
-                if (!isWithinActiveWindow(nowMinutes, existingChore.activeWindowStart, existingChore.activeWindowEnd)) {
+            val existingChore = choreRepository.getChoresByFamily(familyId).find { it.id == choreId }
+                ?: return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
+
+            if (!isValidTransition(existingChore.status, request.newStatus)) {
+                return@patch call.respond(
+                    HttpStatusCode.Conflict,
+                    ErrorResponse("Cannot change chore from ${existingChore.status} to ${request.newStatus}")
+                )
+            }
+
+            if (isChildSubmission(existingChore.status, request.newStatus)) {
+                if (existingChore.requiresPhotoProof && existingChore.proofFileId.isNullOrBlank()) {
+                    return@patch call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErrorResponse("Photo proof is required for this chore")
+                    )
+                }
+                if (!isChoreActiveNow(existingChore, request.clientMinutesOfDay, request.clientIsoDayOfWeek)) {
                     return@patch call.respond(
                         HttpStatusCode.BadRequest,
                         ErrorResponse("Chore is outside of its active time window")
@@ -139,28 +165,39 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             }
 
             val oldIconName = chore.iconName
-            val multipart = call.receiveMultipart()
             var fileId: String? = null
+            var tooManyParts = false
 
-            multipart.forEachPart { part ->
+            call.receiveMultipart().forEachPart { part ->
                 if (part is PartData.FileItem) {
-                    val fileName = part.originalFileName ?: "image.jpg"
-                    val inputStream = part.streamProvider()
-                    fileId = fileStorage.saveFile(familyId, choreId, fileName, inputStream)
+                    if (fileId != null) {
+                        tooManyParts = true
+                    } else {
+                        val fileName = part.originalFileName ?: "image.jpg"
+                        fileId = fileStorage.saveFile(familyId, choreId, fileName, part.streamProvider())
+                    }
                 }
                 part.dispose()
             }
 
             val savedFileId = fileId
-            if (savedFileId != null) {
-                val newIconName = File(savedFileId).name
-                if (!oldIconName.isNullOrBlank() && !oldIconName.startsWith("bundled:") && oldIconName != newIconName) {
-                    fileStorage.deleteFile("$familyId/$choreId/$oldIconName")
-                }
-                call.respond(HttpStatusCode.OK)
-            } else {
-                call.respond(HttpStatusCode.BadRequest, "No file found")
+            if (tooManyParts || savedFileId == null) {
+                savedFileId?.let { fileStorage.deleteFile(it) }
+                return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Exactly one file is required"))
             }
+
+            val newIconName = File(savedFileId).name
+            if (!choreRepository.updateChoreIcon(choreId, familyId, newIconName)) {
+                fileStorage.deleteFile(savedFileId)
+                return@post call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
+            }
+            if (!oldIconName.isNullOrBlank() && !oldIconName.startsWith("bundled:") && oldIconName != newIconName) {
+                fileStorage.deleteFile("$familyId/$choreId/${File(oldIconName).name}")
+            }
+            choreRepository.getChoresByFamily(familyId).find { it.id == choreId }?.let {
+                sessionManager.broadcastChoreUpdate(familyId, it.toDto())
+            }
+            call.respond(HttpStatusCode.OK)
         }
 
         get("/{choreId}/image") {
@@ -175,11 +212,8 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
                 return@get call.respond(HttpStatusCode.NotFound)
             }
             
-            // The fileId convention in LocalDiskFileStorage is familyId/choreId/uuid_filename
-            // but the client uploads a unique filename via remoteDataSource.uploadTaskImage and it gets saved under family/chore/file.
-            // Wait, we need to map iconName to the actual file ID, or just search the folder.
-            // Let's just assume the file ID is familyId/choreId/iconName
-            val fileId = "$familyId/$choreId/$iconName"
+            // Stored file id convention: familyId/choreId/<iconName>
+            val fileId = "$familyId/$choreId/${File(iconName).name}"
             val fileStream = fileStorage.getFile(fileId)
             
             if (fileStream != null) {
@@ -215,14 +249,3 @@ fun Chore.toDto(): ChoreDto = ChoreDto(
     dueDate = dueDate,
     proofFileId = proofFileId
 )
-
-internal fun isWithinActiveWindow(nowMinutes: Int, windowStart: Int?, windowEnd: Int?): Boolean {
-    if (windowStart == null && windowEnd == null) return true
-    val start = windowStart ?: 0
-    val end = windowEnd ?: 1439
-    return if (start <= end) {
-        nowMinutes in start..end
-    } else {
-        nowMinutes >= start || nowMinutes <= end
-    }
-}

@@ -30,6 +30,7 @@ data class ChoreDto(
 
 @Serializable
 data class CreateChoreRequest(
+    val id: String? = null,
     val familyId: String,
     val name: String,
     val description: String?,
@@ -52,7 +53,9 @@ data class UpdateChoreStatusRequest(
     val choreId: String,
     val familyId: String,
     val newStatus: ChoreStatus,
-    val adminId: String? = null
+    val adminId: String? = null,
+    val clientMinutesOfDay: Int? = null,
+    val clientIsoDayOfWeek: Int? = null
 )
 
 @Serializable

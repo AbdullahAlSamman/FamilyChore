@@ -164,7 +164,10 @@ fun Route.pairingRoutes(
                 return@post
             }
 
-            pairingManager.consumeToken(request.pairingToken)
+            if (!pairingManager.consumeToken(request.pairingToken)) {
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse("Invalid or expired pairing token"))
+                return@post
+            }
 
             call.respond(
                 ConfirmPairingResponse(

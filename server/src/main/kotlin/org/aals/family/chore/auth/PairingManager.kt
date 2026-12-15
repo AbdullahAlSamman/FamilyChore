@@ -28,7 +28,6 @@ class PairingManager {
         return session.familyId
     }
 
-    fun consumeToken(token: String) {
-        tokens.remove(token)
-    }
+    /** Atomically consumes the token; returns true only for the single caller that removed it. */
+    fun consumeToken(token: String): Boolean = tokens.remove(token) != null
 }

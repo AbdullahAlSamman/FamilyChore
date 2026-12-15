@@ -16,6 +16,22 @@ import org.aals.family.chore.domain.repository.ChoreRepository
 import org.aals.family.chore.storage.FileStorage
 import java.io.File
 import co.touchlab.kermit.Logger
+import org.aals.family.chore.core.data.remote.dto.ErrorResponse
+import org.aals.family.chore.core.domain.model.ChoreStatus
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+
+private const val MAX_PROOF_BYTES = 10L * 1024 * 1024
+
+private class FileTooLargeException : IOException("File too large")
+
+private class SizeLimitedInputStream(source: InputStream, private val limit: Long) : FilterInputStream(source) {
+    private var count = 0L
+    private fun add(n: Int) { if (n > 0) { count += n; if (count > limit) throw FileTooLargeException() } }
+    override fun read(): Int = super.read().also { if (it >= 0) add(1) }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { add(it) }
+}
 
 fun Route.photoProofRoutes(
     choreRepository: ChoreRepository,
@@ -33,32 +49,63 @@ fun Route.photoProofRoutes(
             if (chore == null) {
                 return@post call.respond(
                     HttpStatusCode.NotFound,
-                    org.aals.family.chore.core.data.remote.dto.ErrorResponse("Chore not found")
+                    ErrorResponse("Chore not found")
                 )
             }
 
-            val nowMinutes = java.time.LocalTime.now().run { hour * 60 + minute }
-            if (!isWithinActiveWindow(nowMinutes, chore.activeWindowStart, chore.activeWindowEnd)) {
+            if (chore.status != ChoreStatus.PENDING && chore.status != ChoreStatus.IN_PROGRESS) {
+                return@post call.respond(
+                    HttpStatusCode.Conflict,
+                    ErrorResponse("Chore is ${chore.status}; proof can no longer be uploaded")
+                )
+            }
+            if (!chore.requiresPhotoProof) {
+                return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Chore does not accept photo proof"))
+            }
+            val minutes = call.request.queryParameters["minutesOfDay"]?.toIntOrNull()
+            val isoDay = call.request.queryParameters["isoDay"]?.toIntOrNull()
+            if (!isChoreActiveNow(chore, minutes, isoDay)) {
                 return@post call.respond(
                     HttpStatusCode.BadRequest,
-                    org.aals.family.chore.core.data.remote.dto.ErrorResponse("Chore is outside of its active time window")
+                    ErrorResponse("Chore is outside of its active time window")
                 )
             }
 
             var fileId: String? = null
+            var invalid: String? = null
 
-            val multipartData = call.receiveMultipart()
-            multipartData.forEachPart { part ->
+            call.receiveMultipart().forEachPart { part ->
                 if (part is PartData.FileItem) {
-                    val fileName = part.originalFileName ?: "proof.jpg"
-                    fileId = fileStorage.saveFile(
-                        familyId = familyId,
-                        choreId = choreId,
-                        fileName = fileName,
-                        inputStream = part.streamProvider()
-                    )
+                    val contentType = part.contentType
+                    when {
+                        fileId != null -> invalid = "Exactly one file is required"
+                        contentType != null && contentType.contentType != "image" ->
+                            invalid = "Only image uploads are accepted"
+                        else -> {
+                            val limited = SizeLimitedInputStream(part.streamProvider(), MAX_PROOF_BYTES)
+                            try {
+                                fileId = fileStorage.saveFile(
+                                    familyId = familyId,
+                                    choreId = choreId,
+                                    fileName = part.originalFileName ?: "proof.jpg",
+                                    inputStream = limited
+                                )
+                            } catch (e: FileTooLargeException) {
+                                invalid = "File exceeds ${MAX_PROOF_BYTES / (1024 * 1024)} MB limit"
+                            }
+                        }
+                    }
                 }
                 part.dispose()
+            }
+
+            val rejection = invalid
+            if (rejection != null) {
+                fileId?.let { fileStorage.deleteFile(it) }
+                return@post call.respond(
+                    if (rejection.contains("limit")) HttpStatusCode.PayloadTooLarge else HttpStatusCode.BadRequest,
+                    ErrorResponse(rejection)
+                )
             }
 
             val oldProofFileId = chore.proofFileId
@@ -68,8 +115,8 @@ fun Route.photoProofRoutes(
                 if (!updated) {
                     fileStorage.deleteFile(savedFileId)
                     return@post call.respond(
-                        HttpStatusCode.InternalServerError,
-                        org.aals.family.chore.core.data.remote.dto.ErrorResponse("Failed to update chore proof")
+                        HttpStatusCode.Conflict,
+                        ErrorResponse("Chore changed while uploading; proof was not saved")
                     )
                 }
                 if (!oldProofFileId.isNullOrBlank() && oldProofFileId != savedFileId) {
@@ -93,6 +140,9 @@ fun Route.photoProofRoutes(
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
 
+            if (fileIdParams.any { it.isBlank() || it == "." || it == ".." || it.contains('\\') }) {
+                return@get call.respond(HttpStatusCode.BadRequest)
+            }
             val fileId = "$familyId/$choreId/${fileIdParams.joinToString("/")}"
 
             val inputStream = fileStorage.getFile(fileId)

@@ -129,7 +129,7 @@ fun Route.photoProofRoutes(
                 }
                 call.respond(HttpStatusCode.Created, mapOf("fileId" to savedFileId))
             } else {
-                call.respond(HttpStatusCode.BadRequest, "No file uploaded")
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse("No file uploaded"))
             }
         }
 

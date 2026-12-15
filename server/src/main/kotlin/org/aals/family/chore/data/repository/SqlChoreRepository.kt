@@ -68,6 +68,10 @@ class SqlChoreRepository : ChoreRepository {
                 (if (expectedStatus != null) ChoresTable.status eq expectedStatus.name else Op.TRUE)
         }) {
             it[status] = newStatus.name
+            if (newStatus == ChoreStatus.PENDING || newStatus == ChoreStatus.IN_PROGRESS) {
+                // Proof must be a fresh live photo for each submission.
+                it[proofFileId] = null
+            }
             it[updatedAt] = System.currentTimeMillis()
         } > 0
     }

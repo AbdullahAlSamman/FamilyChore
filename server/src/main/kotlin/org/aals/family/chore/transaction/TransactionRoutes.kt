@@ -18,7 +18,7 @@ fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
             val userId = call.request.queryParameters["userId"]
             
             val transactions = if (userId != null) {
-                transactionRepository.getTransactionsForUser(userId)
+                transactionRepository.getTransactionsForUser(userId, familyId)
             } else {
                 transactionRepository.getTransactionsForFamily(familyId)
             }

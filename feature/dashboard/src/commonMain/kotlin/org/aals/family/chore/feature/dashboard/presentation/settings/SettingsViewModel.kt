@@ -8,37 +8,31 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.AppLanguage
-import org.aals.family.chore.core.domain.repository.TokenStorage
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 
 class SettingsViewModel(
-    private val tokenStorage: TokenStorage
+    private val appPreferences: AppPreferencesRepository
 ) : ViewModel() {
 
-    val state: StateFlow<SettingsState> = tokenStorage.language
-        .map { languageCode ->
-            val language = AppLanguage.entries.find { it.isoCode == languageCode } ?: AppLanguage.ENGLISH
-            SettingsState(language = language)
-        }
+    val state: StateFlow<SettingsState> = appPreferences.language
+        .map { language -> SettingsState.Content(language = language) as SettingsState }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = SettingsState()
+            initialValue = SettingsState.Loading
         )
 
     fun onAction(action: SettingsAction) {
         when (action) {
             is SettingsAction.ChangeLanguage -> {
                 viewModelScope.launch {
-                    tokenStorage.saveLanguage(action.language.isoCode)
+                    appPreferences.setLanguage(action.language)
                 }
             }
         }
     }
 }
 
-data class SettingsState(
-    val language: AppLanguage = AppLanguage.ENGLISH
-)
 
 sealed interface SettingsAction {
     data class ChangeLanguage(val language: AppLanguage) : SettingsAction

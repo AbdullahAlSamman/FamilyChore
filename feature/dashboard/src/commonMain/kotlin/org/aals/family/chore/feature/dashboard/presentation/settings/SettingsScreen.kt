@@ -1,6 +1,7 @@
 package org.aals.family.chore.feature.dashboard.presentation.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,17 +45,25 @@ fun SettingsRoot(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    SettingsScreen(
-        state = state,
-        onAction = viewModel::onAction,
-        onNavigateBack = onNavigateBack
-    )
+    when (val current = state) {
+        SettingsState.Loading -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+        is SettingsState.Content -> SettingsScreen(
+            state = current,
+            onAction = viewModel::onAction,
+            onNavigateBack = onNavigateBack
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    state: SettingsState,
+    state: SettingsState.Content,
     onAction: (SettingsAction) -> Unit,
     onNavigateBack: () -> Unit
 ) {

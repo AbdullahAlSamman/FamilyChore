@@ -10,6 +10,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.camera_error_unsupported_ios
+import familychore.core.generated.resources.cancel
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,7 +29,7 @@ actual fun CameraCaptureView(
         modifier = modifier.fillMaxSize().background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        Text("Camera not supported on iOS yet", color = Color.White)
+        Text(stringResource(Res.string.camera_error_unsupported_ios), color = Color.White)
 
         IconButton(
             onClick = onCancel,
@@ -33,7 +37,7 @@ actual fun CameraCaptureView(
                 .align(Alignment.TopStart)
                 .padding(16.dp)
         ) {
-            Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color.White)
+            Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.cancel), tint = Color.White)
         }
     }
 }

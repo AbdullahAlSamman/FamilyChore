@@ -23,13 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import co.touchlab.kermit.Logger
+import android.os.Handler
+import android.os.Looper
 import java.nio.ByteBuffer
+import java.util.concurrent.Executor
 
 @Composable
 actual fun CameraCaptureView(
@@ -37,16 +38,16 @@ actual fun CameraCaptureView(
     onCancel: () -> Unit,
     modifier: Modifier
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
+    val mainExecutor = remember { Executor { command -> Handler(Looper.getMainLooper()).post(command) } }
     val imageCapture = remember { ImageCapture.Builder().build() }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
                 val previewView = PreviewView(ctx)
-                val executor = ContextCompat.getMainExecutor(ctx)
+                // Context comes from the AndroidView factory, not LocalContext.
+                val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 cameraProviderFuture.addListener({
                     val cameraProvider = cameraProviderFuture.get()
                     val preview = Preview.Builder().build().also {
@@ -70,7 +71,7 @@ actual fun CameraCaptureView(
                     } catch (exc: Exception) {
                         Logger.e(exc) { "Error binding camera to lifecycle" }
                     }
-                }, executor)
+                }, mainExecutor)
                 previewView
             },
             modifier = Modifier.fillMaxSize()
@@ -87,8 +88,7 @@ actual fun CameraCaptureView(
 
         IconButton(
             onClick = {
-                val executor = ContextCompat.getMainExecutor(context)
-                imageCapture.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
+                imageCapture.takePicture(mainExecutor, object : ImageCapture.OnImageCapturedCallback() {
                     override fun onCaptureSuccess(image: ImageProxy) {
                         val buffer: ByteBuffer = image.planes[0].buffer
                         val bytes = ByteArray(buffer.remaining())

@@ -107,6 +107,7 @@ class FakeChoreRepository : ChoreRepository {
     override suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun downloadChoreImage(familyId: String, choreId: String): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun downloadPhotoProof(familyId: String, choreId: String, proofFileId: String): Result<ByteArray, DataError> = Result.Success(ByteArray(0))
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> = Result.Success("/temp/fake.jpg")
     override suspend fun clearTempChoreImage(filePath: String) {}
     override suspend fun saveChoreImageFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> = Result.Success(Unit)

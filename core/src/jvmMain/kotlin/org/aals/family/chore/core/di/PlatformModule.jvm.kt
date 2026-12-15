@@ -12,6 +12,8 @@ import org.aals.family.chore.core.data.repository.JvmHardwareAvailabilityReposit
 import org.aals.family.chore.core.domain.discovery.JvmServerDiscovery
 import org.aals.family.chore.core.domain.discovery.ServerDiscovery
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
+import org.aals.family.chore.core.data.locale.JvmAppLocaleApplier
+import org.aals.family.chore.core.domain.locale.AppLocaleApplier
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
@@ -19,6 +21,7 @@ import org.koin.dsl.module
 import java.io.File
 
 actual val platformModule: Module = module {
+    singleOf(::JvmAppLocaleApplier) { bind<AppLocaleApplier>() }
     single { OkHttp.create() }
     singleOf(::JvmServerDiscovery) { bind<ServerDiscovery>() }
     singleOf(::JvmHardwareAvailabilityRepository) { bind<HardwareAvailabilityRepository>() }

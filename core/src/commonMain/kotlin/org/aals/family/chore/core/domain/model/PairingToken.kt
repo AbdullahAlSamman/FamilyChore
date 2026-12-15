@@ -8,5 +8,7 @@ data class PairingToken(
     val serverIp: String,
     val familyId: String? = null,
     val userId: String? = null,
-    val familyName: String? = null
+    val familyName: String? = null,
+    /** Role of the invited user when the invite targets a specific user; null for generic invites. */
+    val role: UserRole? = null
 )

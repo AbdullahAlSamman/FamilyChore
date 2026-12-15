@@ -10,9 +10,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import okio.Path.Companion.toPath
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
+import okio.FileSystem
 import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -25,8 +25,8 @@ class DataStoreTokenStorageTest {
     @BeforeTest
     fun setUp() {
         testScope = CoroutineScope(UnconfinedTestDispatcher() + Job())
-        // Use a unique absolute path in /tmp for the test
-        testPath = "/tmp/test_${kotlin.random.Random.nextInt()}.preferences_pb".toPath()
+        // Unique file in the platform temp dir (never the working directory)
+        testPath = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "familychore_test_${kotlin.random.Random.nextInt()}.preferences_pb"
         
         val dataStore = PreferenceDataStoreFactory.createWithPath(
             produceFile = { testPath },
@@ -38,8 +38,7 @@ class DataStoreTokenStorageTest {
     @AfterTest
     fun tearDown() {
         testScope.cancel()
-        // We don't strictly need to delete it here if we use unique names,
-        // but it's good practice if we can resolve FileSystem.SYSTEM
+        FileSystem.SYSTEM.delete(testPath, mustExist = false)
     }
 
     @Test

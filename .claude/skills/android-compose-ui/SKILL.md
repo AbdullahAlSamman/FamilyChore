@@ -16,23 +16,29 @@ The UI is dumb. Composables render state and forward user actions — nothing mo
 
 Strong skipping mode is enabled by default in modern Compose — no explicit opt-in needed.
 
-Only annotate a state data class with `@Stable` when it contains fields the Compose compiler considers unstable (e.g., `List`, `Map`, `Set`, interfaces, or abstract types). If all fields are primitive types, `String`, or other stable types, no annotation is needed.
+Do not add `@Stable` or `@Immutable` by default. With strong skipping, composables with unstable parameters still skip when the instance is `===` the previous one, and flat classes of primitives/`String` are already inferred stable. Skipping is not free: every parameter is compared and stored in the slot table.
+
+- **Never** add `@Stable` / `@Immutable` to models that contain collections (`List`, `Set`, `Map`), and never swap `kotlin.collections.List` for `ImmutableList`. The annotation makes Compose call `.equals()` on the whole collection graph, which is O(N) per recomposition and hurts large lazy lists.
+- **Leave** existing annotations on small, bounded models alone. Remove them only when the model feeds a lazy layout with a large dataset and a deep collection hierarchy.
+- **Do** fix real recomposition cost instead: defer fast-changing state reads into lambdas (`Modifier.offset { }`, `Modifier.graphicsLayer { }`), pass lambda providers, and keep composables cheap.
+- For anything beyond these basics, use the `jetpack-compose-performance` skill and read its `references/state-and-stability.md` before flagging or editing.
 
 ```kotlin
-// Needs @Stable — contains a List (unstable by default)
-@Stable
+// No annotation: List field is fine under strong skipping
 data class NoteListState(
     val notes: List<NoteUi> = emptyList(),
     val isLoading: Boolean = false
 )
 
-// No annotation needed — all fields are stable
+// No annotation: all fields stable
 data class NoteDetailState(
     val title: String = "",
     val body: String = "",
     val isSaving: Boolean = false
 )
 ```
+
+Project note: screen state is a sealed interface/class (see `android-presentation-mvi`); the same rule applies to its subtypes.
 
 ---
 

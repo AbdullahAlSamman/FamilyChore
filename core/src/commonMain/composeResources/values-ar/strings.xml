@@ -217,4 +217,8 @@
     <string name="proof_verification_desc">مراجعة إثبات الصورة المقدم لهذه المهمة قبل القبول أو الرفض.</string>
     <string name="view_proof">عرض الإثبات</string>
     <string name="no_proof_submitted">لم يتم تقديم إثبات بصورة بعد.</string>
+    <string name="camera_error_unsupported_ios">الكاميرا غير مدعومة على iOS حاليًا</string>
+    <string name="camera_error_unsupported_desktop">الكاميرا غير مدعومة على سطح المكتب</string>
+    <string name="qr_error_unsupported_ios">ماسح رمز QR غير مدعوم على iOS حاليًا</string>
+    <string name="qr_error_unsupported_desktop">ماسح رمز QR غير مدعوم على سطح المكتب</string>
 </resources>

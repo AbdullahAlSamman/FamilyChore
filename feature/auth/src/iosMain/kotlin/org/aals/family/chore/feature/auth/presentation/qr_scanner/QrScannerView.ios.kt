@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.qr_error_unsupported_ios
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,6 +20,6 @@ actual fun QrScannerView(
         modifier = modifier.background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        Text("QR Scanner not supported on iOS yet", color = Color.White)
+        Text(stringResource(Res.string.qr_error_unsupported_ios), color = Color.White)
     }
 }

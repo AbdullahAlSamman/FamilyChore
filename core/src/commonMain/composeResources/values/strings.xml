@@ -217,4 +217,8 @@
     <string name="proof_verification_desc">Review the photo proof submitted for this chore before approving or declining.</string>
     <string name="view_proof">View Proof</string>
     <string name="no_proof_submitted">No photo proof submitted yet.</string>
+    <string name="camera_error_unsupported_ios">Camera is not supported on iOS yet</string>
+    <string name="camera_error_unsupported_desktop">Camera is not supported on desktop</string>
+    <string name="qr_error_unsupported_ios">QR scanner is not supported on iOS yet</string>
+    <string name="qr_error_unsupported_desktop">QR scanner is not supported on desktop</string>
 </resources>

@@ -9,13 +9,14 @@ import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import co.touchlab.kermit.Logger
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 @OptIn(ExperimentalGetImage::class)
@@ -25,16 +26,16 @@ actual fun QrScannerView(
     onQrCodeScanned: (String) -> Unit,
     modifier: Modifier
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
+    val mainExecutor = remember { Executor { command -> Handler(Looper.getMainLooper()).post(command) } }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember { BarcodeScanning.getClient() }
 
     AndroidView(
         factory = { ctx ->
             val previewView = PreviewView(ctx)
-            val executor = ContextCompat.getMainExecutor(ctx)
+            // Context comes from the AndroidView factory, not LocalContext.
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener({
                 val cameraProvider = cameraProviderFuture.get()
                 val preview = Preview.Builder().build().also {
@@ -77,7 +78,7 @@ actual fun QrScannerView(
                 } catch (exc: Exception) {
                     Logger.e(exc) { "Error binding camera to lifecycle" }
                 }
-            }, executor)
+            }, mainExecutor)
             previewView
         },
         modifier = modifier

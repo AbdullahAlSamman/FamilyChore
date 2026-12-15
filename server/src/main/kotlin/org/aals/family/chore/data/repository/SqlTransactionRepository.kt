@@ -9,6 +9,7 @@ import org.aals.family.chore.data.local.UsersTable
 import org.aals.family.chore.domain.repository.TransactionRepository
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -17,8 +18,8 @@ import org.jetbrains.exposed.v1.jdbc.update
 
 class SqlTransactionRepository : TransactionRepository {
 
-    override suspend fun getTransactionsForUser(userId: String): List<Transaction> = dbQuery {
-        TransactionsTable.selectAll().where { TransactionsTable.userId eq userId }
+    override suspend fun getTransactionsForUser(userId: String, familyId: String): List<Transaction> = dbQuery {
+        TransactionsTable.selectAll().where { (TransactionsTable.userId eq userId) and (TransactionsTable.familyId eq familyId) }
             .orderBy(TransactionsTable.timestamp to SortOrder.DESC)
             .map { it.toTransaction() }
     }

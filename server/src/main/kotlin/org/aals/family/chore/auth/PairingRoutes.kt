@@ -112,17 +112,12 @@ fun Route.pairingRoutes(
         post("/pair/generate") {
             val request = call.receive<GeneratePairingTokenRequest>()
             Logger.d { "API: Generating pairing token for ${request.familyId}" }
-            // In a real app, we'd verify the requester is a parent in that family
-            val family = familyRepository.getFamily(request.familyId)
+            // TODO(auth ticket): verify the requester is a parent of this family once real auth exists.
+            if (familyRepository.getFamily(request.familyId) == null) {
+                return@post call.respond(HttpStatusCode.NotFound, ErrorResponse("Family not found"))
+            }
             val token = pairingManager.generateToken(request.familyId)
-            call.respond(
-                GeneratePairingTokenResponse(token).let { 
-                    // We can't easily change GeneratePairingTokenResponse without affecting client, 
-                    // but we might want to include familyName in the QR data constructed on client.
-                    // Wait, the client constructs the QR. So server just gives token.
-                    it
-                }
-            )
+            call.respond(GeneratePairingTokenResponse(token))
         }
 
         get("/pair/users") {

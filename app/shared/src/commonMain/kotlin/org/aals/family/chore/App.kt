@@ -11,13 +11,15 @@ import androidx.navigation.compose.rememberNavController
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.AppLanguage
-import org.aals.family.chore.core.domain.repository.TokenStorage
+import org.aals.family.chore.core.presentation.ObserveAsEvents
 import org.aals.family.chore.feature.auth.presentation.navigation.AuthGraph
 import org.aals.family.chore.feature.auth.presentation.navigation.ServerDiscoveryRoute
 import org.aals.family.chore.feature.auth.presentation.navigation.UserSelectionRoute
 import org.aals.family.chore.feature.auth.presentation.navigation.authGraph
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardGraph
 import org.aals.family.chore.feature.dashboard.presentation.navigation.dashboardGraph
+import org.aals.family.chore.feature.dashboard.presentation.navigation.navigateToDashboardFor
+import org.aals.family.chore.presentation.MainEvent
 import org.aals.family.chore.presentation.MainState
 import org.aals.family.chore.presentation.MainViewModel
 import org.aals.family.chore.presentation.util.LanguageProvider
@@ -30,13 +32,29 @@ import org.koin.core.parameter.parametersOf
 @Preview
 fun App(
     viewModel: MainViewModel = koinViewModel(),
-    tokenStorage: TokenStorage = koinInject(),
     logger: Logger = koinInject { parametersOf("App") }
 ) {
     val navController = rememberNavController()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
+
+    ObserveAsEvents(viewModel.events) { event ->
+        when (event) {
+            is MainEvent.NavigateToUserSelection -> {
+                logger.d { "Logging out to UserSelection for family: ${event.familyId}" }
+                navController.navigate(UserSelectionRoute(familyId = event.familyId)) {
+                    popUpTo(DashboardGraph) { inclusive = true }
+                }
+            }
+            MainEvent.NavigateToAuth -> {
+                logger.d { "Logging out to AuthGraph (no familyId)" }
+                navController.navigate(AuthGraph) {
+                    popUpTo(DashboardGraph) { inclusive = true }
+                }
+            }
+        }
+    }
 
     val currentState = state
     val language = (currentState as? MainState.Success)?.language ?: AppLanguage.ENGLISH
@@ -57,36 +75,17 @@ fun App(
                             authGraph(
                                 navController = navController,
                                 startDestination = if (authStartDestination is DashboardGraph) ServerDiscoveryRoute() else authStartDestination,
-                                onOnboardingComplete = {
+                                onOnboardingComplete = { role ->
                                     scope.launch {
-                                        logger.d { "Onboarding complete, navigating to Dashboard" }
-                                        navController.navigate(DashboardGraph) {
-                                            popUpTo(AuthGraph) { inclusive = true }
-                                        }
+                                        logger.d { "Onboarding complete (role=$role), navigating to Dashboard" }
+                                        navController.navigateToDashboardFor(role, popUp = AuthGraph)
                                     }
                                 }
                             )
 
                             dashboardGraph(
                                 navController = navController,
-                                onLogout = { _, familyId ->
-                                    scope.launch {
-                                        tokenStorage.clearAuth()
-                                        val targetFamilyId = familyId ?: tokenStorage.getFamilyId()
-                                        if (targetFamilyId != null) {
-                                            logger.d { "Logging out to UserSelection for family: \$targetFamilyId" }
-                                            navController.navigate(UserSelectionRoute(familyId = targetFamilyId)) {
-                                                popUpTo(DashboardGraph) { inclusive = true }
-                                            }
-                                        } else {
-                                            logger.d { "Logging out to AuthGraph (no familyId)" }
-                                            tokenStorage.clear()
-                                            navController.navigate(AuthGraph) {
-                                                popUpTo(DashboardGraph) { inclusive = true }
-                                            }
-                                        }
-                                    }
-                                }
+                                onLogout = { _, familyId -> viewModel.onLogout(familyId) }
                             )
                         }
                     }

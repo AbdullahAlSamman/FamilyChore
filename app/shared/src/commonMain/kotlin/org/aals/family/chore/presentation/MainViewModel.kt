@@ -2,7 +2,9 @@ package org.aals.family.chore.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -10,7 +12,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
-import org.aals.family.chore.core.domain.repository.TokenStorage
+import org.aals.family.chore.core.domain.locale.AppLocaleApplier
+import org.aals.family.chore.core.domain.sync.BackgroundSyncScheduler
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
+import org.aals.family.chore.core.domain.repository.SessionRepository
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.feature.auth.presentation.navigation.ModeSelectionRoute
 import org.aals.family.chore.feature.auth.presentation.navigation.ServerDiscoveryRoute
@@ -18,12 +23,18 @@ import org.aals.family.chore.feature.auth.presentation.navigation.UserSelectionR
 import org.aals.family.chore.feature.auth.presentation.navigation.WelcomeRoute
 
 class MainViewModel(
-    private val tokenStorage: TokenStorage,
+    private val appPreferences: AppPreferencesRepository,
+    private val sessionRepository: SessionRepository,
+    private val localeApplier: AppLocaleApplier,
+    private val syncScheduler: BackgroundSyncScheduler,
     private val connectivityRepository: ConnectivityRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<MainState>(MainState.Loading)
     val state = _state.asStateFlow()
+
+    private val _events = Channel<MainEvent>()
+    val events = _events.receiveAsFlow()
 
     init {
         checkInitialState()
@@ -32,22 +43,36 @@ class MainViewModel(
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
-            tokenStorage.saveLanguage(language.isoCode)
+            appPreferences.setLanguage(language)
+        }
+    }
+
+    /** Clears the session and emits where to navigate: user selection if a family is known, else the auth graph. */
+    fun onLogout(familyId: String?) {
+        viewModelScope.launch {
+            sessionRepository.clearAuth()
+            val targetFamilyId = familyId ?: sessionRepository.getFamilyId()
+            if (targetFamilyId != null) {
+                _events.send(MainEvent.NavigateToUserSelection(targetFamilyId))
+            } else {
+                sessionRepository.clear()
+                _events.send(MainEvent.NavigateToAuth)
+            }
         }
     }
 
     private fun checkInitialState() {
         viewModelScope.launch {
-            val isOffline = tokenStorage.getOfflineMode()
-            val serverUrl = tokenStorage.getServerUrl()
-            val familyId = tokenStorage.getFamilyId()
-            val token = tokenStorage.getToken()
+            val isOffline = appPreferences.getOfflineMode()
+            val serverUrl = appPreferences.getServerUrl()
+            val familyId = sessionRepository.getFamilyId()
+            val token = sessionRepository.getToken()
 
             val destination = when {
                 token != null || familyId != null -> {
                     // Schedule background sync if configured
                     if (isOffline != true && familyId != null) {
-                        org.aals.family.chore.core.data.worker.ChoreSyncScheduler.schedule(familyId)
+                        syncScheduler.schedule(familyId)
                     }
                     UserSelectionRoute(familyId = familyId)
                 }
@@ -59,7 +84,7 @@ class MainViewModel(
 
             _state.value = MainState.Success(
                 startDestination = destination,
-                language = AppLanguage.entries.find { it.isoCode == tokenStorage.getLanguage() } ?: AppLanguage.ENGLISH
+                language = appPreferences.getLanguage().also(localeApplier::apply)
             )
         }
     }
@@ -74,9 +99,9 @@ class MainViewModel(
     }
 
     private fun observeLanguage() {
-        tokenStorage.language
-            .onEach { languageCode ->
-                val newLang = AppLanguage.entries.find { it.isoCode == languageCode } ?: AppLanguage.ENGLISH
+        appPreferences.language
+            .onEach { newLang ->
+                localeApplier.apply(newLang)
                 _state.update { currentState ->
                     if (currentState is MainState.Success) {
                         currentState.copy(language = newLang)

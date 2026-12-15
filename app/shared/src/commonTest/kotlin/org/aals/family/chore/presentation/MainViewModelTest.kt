@@ -1,5 +1,7 @@
 package org.aals.family.chore.presentation
 
+import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
+import org.aals.family.chore.core.data.repository.SessionRepositoryImpl
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -25,6 +27,17 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
+class RecordingLocaleApplier : org.aals.family.chore.core.domain.locale.AppLocaleApplier {
+    val applied = mutableListOf<org.aals.family.chore.core.domain.model.AppLanguage>()
+    override fun apply(language: org.aals.family.chore.core.domain.model.AppLanguage) { applied += language }
+}
+
+class RecordingSyncScheduler : org.aals.family.chore.core.domain.sync.BackgroundSyncScheduler {
+    val scheduled = mutableListOf<String>()
+    override fun schedule(familyId: String) { scheduled += familyId }
+    override fun cancel() = Unit
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
 
@@ -32,6 +45,8 @@ class MainViewModelTest {
     private lateinit var viewModel: MainViewModel
     private lateinit var tokenStorage: FakeTokenStorage
     private lateinit var connectivityRepository: FakeConnectivityRepository
+    private val localeApplier = RecordingLocaleApplier()
+    private val syncScheduler = RecordingSyncScheduler()
 
     @BeforeTest
     fun setUp() {
@@ -46,7 +61,7 @@ class MainViewModelTest {
     }
 
     private fun createViewModel() {
-        viewModel = MainViewModel(tokenStorage, connectivityRepository)
+        viewModel = MainViewModel(AppPreferencesRepositoryImpl(tokenStorage), SessionRepositoryImpl(tokenStorage), localeApplier, syncScheduler, connectivityRepository)
     }
 
     @Test
@@ -156,5 +171,54 @@ class MainViewModelTest {
         var healthResult: Result<Unit, DataError.Network> = Result.Success(Unit)
         override val isServerReachable: Flow<Boolean> = MutableStateFlow(true)
         override suspend fun checkHealth(): Result<Unit, DataError.Network> = healthResult
+    }
+
+    @Test
+    fun `token present schedules background sync`() = runTest {
+        tokenStorage.saveToken("valid_token")
+        tokenStorage.saveFamilyId("family_123")
+
+        createViewModel()
+        advanceUntilIdle()
+
+        assertThat(syncScheduler.scheduled).isEqualTo(listOf("family_123"))
+    }
+
+    @Test
+    fun `logout with known family clears auth and navigates to user selection`() = runTest {
+        tokenStorage.saveToken("valid_token")
+        tokenStorage.saveFamilyId("family_123")
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.onLogout(familyId = null)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToUserSelection("family_123"))
+        }
+        assertThat(tokenStorage.getToken()).isEqualTo(null)
+    }
+
+    @Test
+    fun `logout without family clears everything and navigates to auth`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.onLogout(familyId = null)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToAuth)
+        }
+    }
+
+    @Test
+    fun `language change is applied through locale applier`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.setLanguage(org.aals.family.chore.core.domain.model.AppLanguage.ARABIC)
+        advanceUntilIdle()
+
+        assertThat(localeApplier.applied.last()).isEqualTo(org.aals.family.chore.core.domain.model.AppLanguage.ARABIC)
     }
 }

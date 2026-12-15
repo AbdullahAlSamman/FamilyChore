@@ -34,4 +34,15 @@ class LocalDiskFileStorageTest {
         File(root, "storage-evil/x.txt").writeText("evil")
         assertNull(storage.getFile("../storage-evil/x.txt"))
     } }
+
+    @Test
+    fun failedWriteLeavesNoPartialFile() { runBlocking {
+        val failing = object : java.io.InputStream() {
+            var n = 0
+            override fun read(): Int = if (n++ < 3) 1 else throw java.io.IOException("boom")
+        }
+        runCatching { storage.saveFile("fam", "chore", "a.jpg", failing) }
+        val dir = File(File(root, "storage"), "fam/chore")
+        assertEquals(0, dir.listFiles()?.size ?: 0)
+    } }
 }

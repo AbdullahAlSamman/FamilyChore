@@ -5,6 +5,7 @@ import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
 import org.aals.family.chore.domain.repository.ChoreRepository
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -20,9 +21,13 @@ class SqlChoreRepository : ChoreRepository {
             .map { it.toChore() }
     }
 
-    override suspend fun getChoresByUser(userId: String): List<Chore> = dbQuery {
-        ChoresTable.selectAll().where { ChoresTable.assignedTo eq userId }
+    override suspend fun getChoresByUser(userId: String, familyId: String): List<Chore> = dbQuery {
+        ChoresTable.selectAll().where { (ChoresTable.assignedTo eq userId) and (ChoresTable.familyId eq familyId) }
             .map { it.toChore() }
+    }
+
+    override suspend fun getChoreById(choreId: String): Chore? = dbQuery {
+        ChoresTable.selectAll().where { ChoresTable.id eq choreId }.map { it.toChore() }.singleOrNull()
     }
 
     override suspend fun createChore(chore: Chore): Chore = dbQuery {
@@ -55,9 +60,13 @@ class SqlChoreRepository : ChoreRepository {
         choreId: String,
         familyId: String,
         newStatus: ChoreStatus,
-        adminId: String?
+        adminId: String?,
+        expectedStatus: ChoreStatus?
     ): Boolean = dbQuery {
-        ChoresTable.update({ (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }) {
+        ChoresTable.update({
+            (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) and
+                (if (expectedStatus != null) ChoresTable.status eq expectedStatus.name else Op.TRUE)
+        }) {
             it[status] = newStatus.name
             it[updatedAt] = System.currentTimeMillis()
         } > 0

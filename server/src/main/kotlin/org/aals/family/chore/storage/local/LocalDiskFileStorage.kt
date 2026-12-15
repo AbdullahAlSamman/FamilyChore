@@ -40,10 +40,15 @@ class LocalDiskFileStorage(baseDirectory: File) : FileStorage {
             if (!isInsideBase(destination)) {
                 throw IllegalArgumentException("Invalid destination file path")
             }
-            inputStream.use { input ->
-                destination.outputStream().use { output ->
-                    input.copyTo(output)
+            try {
+                inputStream.use { input ->
+                    destination.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
                 }
+            } catch (e: Throwable) {
+                destination.delete()
+                throw e
             }
             "${File(familyId).name}/${File(choreId).name}/$fileIdName"
         }

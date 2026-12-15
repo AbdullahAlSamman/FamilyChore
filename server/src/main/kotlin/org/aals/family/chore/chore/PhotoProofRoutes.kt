@@ -23,10 +23,11 @@ import java.io.IOException
 import java.io.InputStream
 
 private const val MAX_PROOF_BYTES = 10L * 1024 * 1024
+internal const val MAX_IMAGE_BYTES = MAX_PROOF_BYTES
 
-private class FileTooLargeException : IOException("File too large")
+internal class FileTooLargeException : IOException("File too large")
 
-private class SizeLimitedInputStream(source: InputStream, private val limit: Long) : FilterInputStream(source) {
+internal class SizeLimitedInputStream(source: InputStream, private val limit: Long) : FilterInputStream(source) {
     private var count = 0L
     private fun add(n: Int) { if (n > 0) { count += n; if (count > limit) throw FileTooLargeException() } }
     override fun read(): Int = super.read().also { if (it >= 0) add(1) }
@@ -147,7 +148,7 @@ fun Route.photoProofRoutes(
 
             val inputStream = fileStorage.getFile(fileId)
             if (inputStream != null) {
-                call.respondOutputStream {
+                call.respondOutputStream(contentTypeFor(fileId)) {
                     inputStream.use { input ->
                         input.copyTo(this)
                     }

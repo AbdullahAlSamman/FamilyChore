@@ -18,6 +18,15 @@ class LocalDiskFileStorage(baseDirectory: File) : FileStorage {
         }
     }
 
+    private fun isInsideBase(file: File): Boolean = file.toPath().startsWith(canonicalBase.toPath())
+
+    /** Splits a file id into segments, rejecting empty, "." and ".." segments. */
+    private fun safeParts(fileId: String): List<String>? {
+        val parts = fileId.split("/").filter { it.isNotEmpty() }
+        if (parts.isEmpty() || parts.any { it == "." || it == ".." || it != File(it).name }) return null
+        return parts
+    }
+
     override suspend fun saveFile(familyId: String, choreId: String, fileName: String, inputStream: InputStream): String {
         return withContext(Dispatchers.IO) {
             val safeFileName = File(fileName).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -28,7 +37,7 @@ class LocalDiskFileStorage(baseDirectory: File) : FileStorage {
                 choreDir.mkdirs()
             }
             val destination = File(choreDir, fileIdName).canonicalFile
-            if (!destination.path.startsWith(canonicalBase.path)) {
+            if (!isInsideBase(destination)) {
                 throw IllegalArgumentException("Invalid destination file path")
             }
             inputStream.use { input ->
@@ -42,10 +51,10 @@ class LocalDiskFileStorage(baseDirectory: File) : FileStorage {
 
     override suspend fun getFile(fileId: String): InputStream? {
         return withContext(Dispatchers.IO) {
-            val parts = fileId.split("/").map { File(it).name }
+            val parts = safeParts(fileId) ?: return@withContext null
             val safePath = parts.joinToString(File.separator)
             val targetFile = File(canonicalBase, safePath).canonicalFile
-            if (targetFile.exists() && targetFile.isFile && targetFile.path.startsWith(canonicalBase.path)) {
+            if (targetFile.exists() && targetFile.isFile && isInsideBase(targetFile)) {
                 targetFile.inputStream()
             } else {
                 null
@@ -55,10 +64,10 @@ class LocalDiskFileStorage(baseDirectory: File) : FileStorage {
 
     override suspend fun deleteFile(fileId: String): Boolean {
         return withContext(Dispatchers.IO) {
-            val parts = fileId.split("/").map { File(it).name }
+            val parts = safeParts(fileId) ?: return@withContext false
             val safePath = parts.joinToString(File.separator)
             val targetFile = File(canonicalBase, safePath).canonicalFile
-            if (targetFile.exists() && targetFile.isFile && targetFile.path.startsWith(canonicalBase.path)) {
+            if (targetFile.exists() && targetFile.isFile && isInsideBase(targetFile)) {
                 targetFile.delete()
             } else {
                 false

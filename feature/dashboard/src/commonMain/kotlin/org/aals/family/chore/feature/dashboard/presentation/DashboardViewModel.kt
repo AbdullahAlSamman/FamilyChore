@@ -44,6 +44,8 @@ import org.aals.family.chore.core.domain.util.getOrElse
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.util.isDateInPast
+import org.aals.family.chore.core.domain.util.isWithinActiveWindow
+import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.parseDateToEpochMillis
 import org.aals.family.chore.core.domain.util.startOfTodayEpochMillis
 import org.aals.family.chore.core.domain.util.toMinutesOfDay
@@ -801,12 +803,14 @@ class DashboardViewModel(
         viewModelScope.launch {
             val chore = currentState.chores.find { it.id == choreId } ?: return@launch
             
-            // Check time window. If passed, REJECTED. Else PENDING.
+            // Declined inside the active window: back to PENDING so the child can retry.
+            // Declined after the window ended (or the due day passed): REJECTED with penalty.
             val now = timeProvider.now()
-            // Simplified check: if it has an activeWindowEnd, we'd check it. For now, we revert to PENDING.
-            // A more complex check requires mapping now to minutes from midnight.
-            val isWindowPassed = false // TODO: implement precise window check
-            
+            val windowStart = chore.activeWindowStart
+            val windowEnd = chore.activeWindowEnd
+            val isWindowPassed = (windowStart != null || windowEnd != null) &&
+                !isWithinActiveWindow(localMinutesOfDay(now), windowStart, windowEnd)
+
             val newStatus = if (isWindowPassed) ChoreStatus.REJECTED else ChoreStatus.PENDING
             
             choreRepository.updateChoreStatus(

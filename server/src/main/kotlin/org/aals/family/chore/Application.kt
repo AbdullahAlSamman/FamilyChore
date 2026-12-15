@@ -49,7 +49,7 @@ fun Application.module() {
     install(WebSockets) {
         pingPeriod = 15.seconds
         timeout = 15.seconds
-        maxFrameSize = Long.MAX_VALUE
+        maxFrameSize = 64 * 1024L
         masking = false
     }
 

@@ -63,6 +63,13 @@ class SqlChoreRepository : ChoreRepository {
         } > 0
     }
 
+    override suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String): Boolean = dbQuery {
+        ChoresTable.update({ (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }) {
+            it[this.iconName] = iconName
+            it[updatedAt] = System.currentTimeMillis()
+        } > 0
+    }
+
     override suspend fun updateChoreProof(
         choreId: String,
         familyId: String,

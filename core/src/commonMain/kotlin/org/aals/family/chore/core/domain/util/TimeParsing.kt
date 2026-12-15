@@ -56,13 +56,23 @@ fun parseTimeString(timeStr: String): Pair<Int, Int> {
     return (mins / 60) to (mins % 60)
 }
 
+/** Minutes since local midnight for [nowMillis] in [timeZone]. */
+fun localMinutesOfDay(nowMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Int {
+    val dt = kotlinx.datetime.Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(timeZone)
+    return dt.hour * 60 + dt.minute
+}
+
+/** ISO day of week (1=Monday .. 7=Sunday) for [nowMillis] in [timeZone]. */
+fun localIsoDayOfWeek(nowMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Int =
+    kotlinx.datetime.Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(timeZone).dayOfWeek.ordinal + 1
+
 /**
  * Returns epoch millis for 00:00:00 of today in the given timezone.
  */
 fun startOfTodayEpochMillis(nowMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Long {
     val instant = kotlinx.datetime.Instant.fromEpochMilliseconds(nowMillis)
     val dt = instant.toLocalDateTime(timeZone)
-    return LocalDateTime(dt.year, dt.month.ordinal + 1, dt.day, 0, 0, 0).toInstant(timeZone).toEpochMilliseconds()
+    return LocalDateTime(dt.year, dt.month, dt.dayOfMonth, 0, 0, 0).toInstant(timeZone).toEpochMilliseconds()
 }
 
 /**
@@ -72,4 +82,19 @@ fun isDateInPast(dateStr: String, nowMillis: Long, timeZone: TimeZone = TimeZone
     val dateMillis = parseDateToEpochMillis(dateStr) ?: return false
     val todayStartMillis = startOfTodayEpochMillis(nowMillis, timeZone)
     return dateMillis < todayStartMillis
+}
+
+/**
+ * True when [nowMinutes] (minutes since local midnight) lies inside the window.
+ * A null bound is open-ended; a window whose start is after its end wraps past midnight.
+ */
+fun isWithinActiveWindow(nowMinutes: Int, windowStart: Int?, windowEnd: Int?): Boolean {
+    if (windowStart == null && windowEnd == null) return true
+    val start = windowStart ?: 0
+    val end = windowEnd ?: 1439
+    return if (start <= end) {
+        nowMinutes in start..end
+    } else {
+        nowMinutes >= start || nowMinutes <= end
+    }
 }

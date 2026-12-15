@@ -1,0 +1,50 @@
+package org.aals.family.chore.chore
+
+import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.domain.model.ChoreStatus
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ChoreRulesTest {
+
+    private fun chore(days: List<Int> = emptyList(), start: Int? = null, end: Int? = null) = Chore(
+        id = "c", familyId = "f", name = "n", description = null, points = 1,
+        status = ChoreStatus.PENDING, assignedTo = "u", createdBy = "p",
+        createdAt = 0, updatedAt = 0, activeDays = days,
+        activeWindowStart = start, activeWindowEnd = end
+    )
+
+    @Test
+    fun childCanSubmitButNotSelfApprove() {
+        assertTrue(isValidTransition(ChoreStatus.PENDING, ChoreStatus.PENDING_APPROVAL))
+        assertFalse(isValidTransition(ChoreStatus.PENDING, ChoreStatus.APPROVED))
+    }
+
+    @Test
+    fun terminalStatusesCannotChange() {
+        assertFalse(isValidTransition(ChoreStatus.APPROVED, ChoreStatus.PENDING))
+        assertFalse(isValidTransition(ChoreStatus.REJECTED, ChoreStatus.PENDING_APPROVAL))
+    }
+
+    @Test
+    fun parentCanApproveDeclineOrRejectPendingApproval() {
+        assertTrue(isValidTransition(ChoreStatus.PENDING_APPROVAL, ChoreStatus.APPROVED))
+        assertTrue(isValidTransition(ChoreStatus.PENDING_APPROVAL, ChoreStatus.PENDING))
+        assertTrue(isValidTransition(ChoreStatus.PENDING_APPROVAL, ChoreStatus.REJECTED))
+    }
+
+    @Test
+    fun onlySubmissionFromOpenStatusIsChildSubmission() {
+        assertTrue(isChildSubmission(ChoreStatus.PENDING, ChoreStatus.PENDING_APPROVAL))
+        assertFalse(isChildSubmission(ChoreStatus.PENDING_APPROVAL, ChoreStatus.APPROVED))
+    }
+
+    @Test
+    fun clientTimeDecidesWindowAndDays() {
+        val c = chore(days = listOf(1), start = 8 * 60, end = 10 * 60)
+        assertTrue(isChoreActiveNow(c, 9 * 60, 1))
+        assertFalse(isChoreActiveNow(c, 11 * 60, 1))
+        assertFalse(isChoreActiveNow(c, 9 * 60, 2))
+    }
+}

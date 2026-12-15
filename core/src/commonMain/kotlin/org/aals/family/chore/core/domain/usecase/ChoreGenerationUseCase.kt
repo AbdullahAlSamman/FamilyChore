@@ -37,9 +37,9 @@ class ChoreGenerationUseCase(
         val templates = chores.filter { it.parentChoreId == null && it.recurrence != Recurrence.NONE && it.recurrence != Recurrence.CUSTOM }
         val instances = chores.filter { it.parentChoreId != null }
 
-        // 1. Mark past pending/in-progress instances as REJECTED and apply penalty
+        // 1. Mark past pending/in-progress instances as REJECTED (PENDING_APPROVAL awaits parent review)
         instances.filter {
-            (it.status == ChoreStatus.PENDING || it.status == ChoreStatus.IN_PROGRESS || it.status == ChoreStatus.PENDING_APPROVAL) &&
+            (it.status == ChoreStatus.PENDING || it.status == ChoreStatus.IN_PROGRESS) &&
             (it.dueDate ?: 0L) < startOfDayMillis
         }.forEach { missedInstance ->
             choreRepository.updateChoreStatus(

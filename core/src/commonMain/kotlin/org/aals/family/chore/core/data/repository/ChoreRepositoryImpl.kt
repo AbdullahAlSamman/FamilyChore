@@ -17,6 +17,8 @@ import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.TimeProvider
+import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
+import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.map
 import org.aals.family.chore.core.domain.util.onSuccess
 import kotlinx.coroutines.flow.map as flowMap
@@ -51,6 +53,7 @@ class ChoreRepositoryImpl(
         }
 
         val request = CreateChoreRequest(
+            id = chore.id,
             familyId = chore.familyId,
             name = chore.name,
             description = chore.description,
@@ -98,7 +101,9 @@ class ChoreRepositoryImpl(
             choreId = choreId,
             familyId = familyId,
             newStatus = newStatus,
-            adminId = adminId
+            adminId = adminId,
+            clientMinutesOfDay = localMinutesOfDay(timeProvider.now()),
+            clientIsoDayOfWeek = localIsoDayOfWeek(timeProvider.now())
         )
 
         return choreDataSource.updateChoreStatus(request).map { Unit }
@@ -111,15 +116,28 @@ class ChoreRepositoryImpl(
         }
         return choreDataSource.getChores(familyId)
             .onSuccess { dtos ->
-                dtos.forEach { choreDao.upsertChore(it.toEntity()) }
+                dtos.forEach { upsertRemote(familyId, it) }
             }
             .map { Unit }
     }
 
     override fun observeRemoteChanges(familyId: String): Flow<Unit> {
         return choreDataSource.observeChoreSync(familyId).flowMap { choreDto ->
-            choreDao.upsertChore(choreDto.toEntity())
+            upsertRemote(choreDto.familyId, choreDto)
         }
+    }
+
+    /**
+     * Upserts a server DTO but keeps a locally saved custom picture path: the server only
+     * knows the uploaded file name, which must not overwrite the device-local file path.
+     */
+    private suspend fun upsertRemote(familyId: String, dto: ChoreDto) {
+        val local = choreDao.getChoreById(dto.id, familyId)?.iconName
+        val remote = dto.iconName
+        val keepLocal = local != null && !local.startsWith("bundled:") && local.contains("/") &&
+            (remote == null || (!remote.startsWith("bundled:") && !remote.contains("/")))
+        val entity = dto.toEntity()
+        choreDao.upsertChore(if (keepLocal) entity.copy(iconName = local) else entity)
     }
 
     override suspend fun uploadPhotoProof(
@@ -128,7 +146,11 @@ class ChoreRepositoryImpl(
         fileName: String,
         photoBytes: ByteArray
     ): Result<String, DataError> {
-        return choreDataSource.uploadPhotoProof(familyId, choreId, fileName, photoBytes)
+        return choreDataSource.uploadPhotoProof(
+            familyId, choreId, fileName, photoBytes,
+            clientMinutesOfDay = localMinutesOfDay(timeProvider.now()),
+            clientIsoDayOfWeek = localIsoDayOfWeek(timeProvider.now())
+        )
     }
 
     override suspend fun downloadPhotoProof(

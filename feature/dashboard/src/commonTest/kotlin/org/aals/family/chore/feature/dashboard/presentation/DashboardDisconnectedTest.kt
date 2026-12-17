@@ -12,6 +12,7 @@ import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.connectivity_action_blocked
 import familychore.core.generated.resources.connectivity_back_online
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
@@ -27,6 +28,7 @@ import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.formatSyncTime
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
@@ -223,6 +225,7 @@ class DashboardDisconnectedTest {
         connectivityRepository.isServerReachable.value = false
         val choreSyncs = choreRepository.syncCount
         val transactionSyncs = transactionRepository.syncCount
+        val userLoads = authRepository.getCurrentUserCalls
 
         viewModel.events.test {
             connectivityRepository.isServerReachable.value = true
@@ -230,7 +233,78 @@ class DashboardDisconnectedTest {
         }
         assertThat(choreRepository.syncCount).isEqualTo(choreSyncs + 1)
         assertThat(transactionRepository.syncCount).isEqualTo(transactionSyncs + 1)
+        // The user and members are reloaded: the dashboard may have opened from saved data.
+        assertThat(authRepository.getCurrentUserCalls).isEqualTo(userLoads + 1)
         assertThat(viewModel.success().shared.canModify).isTrue()
+        assertThat(viewModel.success().shared.isRefreshing).isFalse()
+    }
+
+    @Test
+    fun `a refresh while disconnected keeps the banner, the change block and the last sync time`() = runTest {
+        timeProvider.staticTime = 1_000_000L
+        tokenStorage.lastSyncedAt.value = 900_000L
+        val viewModel = parentViewModel()
+        connectivityRepository.isServerReachable.value = false
+
+        viewModel.onAction(DashboardAction.Refresh)
+
+        val shared = viewModel.success().shared
+        assertThat(shared.isDisconnected).isTrue()
+        assertThat(shared.canModify).isFalse()
+        assertThat(shared.lastSyncedLabel)
+            .isEqualTo(formatSyncTime(900_000L, 1_000_000L, TimeZone.currentSystemDefault()))
+    }
+
+    @Test
+    fun `a server drop while the dashboard is loading is shown once it has loaded`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        authRepository.currentUserGate = gate
+        val viewModel = parentViewModel()
+        assertThat(viewModel.state.value).isEqualTo(DashboardState.Loading)
+
+        connectivityRepository.isServerReachable.value = false
+        gate.complete(Unit)
+
+        val shared = viewModel.success().shared
+        assertThat(shared.isDisconnected).isTrue()
+        assertThat(shared.canModify).isFalse()
+    }
+
+    @Test
+    fun `opening with the server down shows the saved dashboard with the banner`() = runTest {
+        connectivityRepository.isServerReachable.value = false
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING))
+
+        val viewModel = childViewModel()
+
+        val shared = viewModel.success().shared
+        assertThat(shared.isDisconnected).isTrue()
+        assertThat(shared.chores.map { it.id }).isEqualTo(listOf("c1"))
+    }
+
+    @Test
+    fun `a failed load is retried when the server comes back`() = runTest {
+        connectivityRepository.isServerReachable.value = false
+        authRepository.currentUserError = DataError.Network.NO_INTERNET
+        val viewModel = parentViewModel()
+        assertThat(viewModel.state.value).isInstanceOf<DashboardState.Error>()
+
+        authRepository.currentUserError = null
+        connectivityRepository.isServerReachable.value = true
+
+        assertThat(viewModel.success().shared.isDisconnected).isFalse()
+    }
+
+    @Test
+    fun `retry on the error screen loads the dashboard again`() = runTest {
+        authRepository.currentUserError = DataError.Network.NO_INTERNET
+        val viewModel = parentViewModel()
+        assertThat(viewModel.state.value).isInstanceOf<DashboardState.Error>()
+
+        authRepository.currentUserError = null
+        viewModel.onAction(DashboardAction.Refresh)
+
+        assertThat(viewModel.success().shared.user).isEqualTo(parent)
     }
 
     @Test

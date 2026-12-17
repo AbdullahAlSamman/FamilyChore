@@ -3,6 +3,10 @@ package org.aals.family.chore.feature.dashboard.presentation
 import org.aals.family.chore.feature.dashboard.presentation.components.ProofViewerDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.isReviewable
 import androidx.compose.animation.AnimatedContent
+import familychore.core.generated.resources.connectivity_btn_retry
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -287,7 +291,16 @@ private fun <R> DashboardShell(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 is DashboardState.Error -> {
-                    Text(state.message.asString(), modifier = Modifier.align(Alignment.Center))
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(state.message.asString())
+                        Button(onClick = { onAction(DashboardAction.Refresh) }) {
+                            Text(stringResource(Res.string.connectivity_btn_retry))
+                        }
+                    }
                 }
                 is DashboardState.Success -> content(state)
             }

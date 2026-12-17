@@ -60,6 +60,15 @@ Kover measures unit-test coverage and merges it across `:core`, `:feature:auth`,
 
 Exclusion rules live in `familychore.kover`; see `build-logic/README.md`.
 
+### CI
+
+`.github/workflows/unit_tests.yml` runs on pull requests to `main`/`develop` and on pushes to `develop`.
+
+- Only `develop` pushes write the Gradle cache (`setup-gradle` keeps PR runs read-only), so PR runs reuse what `develop` saved.
+- A new push to the same PR cancels its running build.
+- Changes touching only `**.md`, `.claude/**` or `artifacts/**` skip CI.
+- The job times out after 20 minutes.
+
 ---
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…

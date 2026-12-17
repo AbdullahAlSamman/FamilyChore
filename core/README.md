@@ -33,7 +33,8 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
 
 ## Networking notes
 - `HttpClientFactory` resolves relative URLs against `BaseUrlProvider` in a suspend `HttpSend` interceptor (no `runBlocking`).
-- No token refresh: the server currently issues non-expiring placeholder tokens (`dummy-jwt-<id>`). Add `refreshTokens` to the `Auth` plugin when real expiring JWTs land.
+- Bearer token: `sessionBearerAuth` (in `HttpClientFactory`) reads the token from `TokenStorage` on every request. Ktor's `Auth` bearer provider was removed because it cached the first token and kept sending the previous user's token after logout or re-pairing. No refresh: the server issues non-expiring placeholder tokens (`dummy-jwt-<id>`); revisit when real expiring tokens land (#40).
+- HTTP logging: bodies (PIN hashes, pairing tokens, photos) are logged only in debug builds (`LogLevel.ALL`), release uses `LogLevel.INFO`; the `Authorization` header is always sanitized. Debug comes from `AppBuildInfo` (domain `config`), bound per platform in `platformModule`: Android `FLAG_DEBUGGABLE`, JVM system property `familychore.debug` (set by the desktop `run`/`hotRun` tasks), iOS `Platform.isDebugBinary`.
 - `camera_error_unsupported_*` / `qr_error_unsupported_*` strings back the iOS/desktop fallback views for `CameraCaptureView` and `QrScannerView`.
 
 ## Preferences, session and locale

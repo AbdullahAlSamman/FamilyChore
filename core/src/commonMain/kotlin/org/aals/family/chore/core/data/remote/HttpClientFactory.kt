@@ -2,9 +2,8 @@ package org.aals.family.chore.core.data.remote
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.providers.BearerTokens
-import io.ktor.client.plugins.auth.providers.bearer
+import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.http.HttpHeaders
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.HttpClientPlugin
@@ -28,7 +27,8 @@ object HttpClientFactory {
         engine: HttpClientEngine,
         baseUrlProvider: BaseUrlProvider,
         tokenStorage: TokenStorage,
-        kermitLogger: KermitLogger
+        kermitLogger: KermitLogger,
+        isDebug: Boolean = false
     ): HttpClient {
         return HttpClient(engine) {
             install(ContentNegotiation) {
@@ -46,16 +46,11 @@ object HttpClientFactory {
                         kermitLogger.d { message }
                     }
                 }
-                level = LogLevel.ALL
+                // Bodies carry PIN hashes, pairing tokens and photos: only log them in debug builds.
+                level = if (isDebug) LogLevel.ALL else LogLevel.INFO
+                sanitizeHeader { header -> header == HttpHeaders.Authorization }
             }
-            install(Auth) {
-                bearer {
-                    loadTokens {
-                        tokenStorage.getToken()?.let { BearerTokens(it, "") }
-                    }
-                    // No refreshTokens: server issues non-expiring placeholder tokens (see core/README.md).
-                }
-            }
+            install(sessionBearerAuth(tokenStorage))
             // Must be installed before defaultRequest so relative URLs are still unresolved here.
             install(BaseUrlPlugin) { provider = baseUrlProvider }
             defaultRequest {
@@ -96,4 +91,17 @@ private class BaseUrlPlugin(private val baseUrlProvider: BaseUrlProvider) {
 
 private class BaseUrlProviderConfig {
     lateinit var provider: BaseUrlProvider
+}
+
+/**
+ * Adds `Authorization: Bearer <token>` from [TokenStorage] on every request. Replaces Ktor's `Auth`
+ * bearer provider, which caches the first loaded token and kept sending the previous user's token
+ * after logout or re-pairing. The server issues non-expiring tokens, so there is nothing to refresh.
+ */
+internal fun sessionBearerAuth(tokenStorage: TokenStorage) = createClientPlugin("SessionBearerAuth") {
+    onRequest { request, _ ->
+        if (request.headers[HttpHeaders.Authorization] == null) {
+            tokenStorage.getToken()?.let { request.headers.append(HttpHeaders.Authorization, "Bearer $it") }
+        }
+    }
 }

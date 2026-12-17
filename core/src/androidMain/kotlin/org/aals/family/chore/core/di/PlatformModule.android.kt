@@ -15,6 +15,8 @@ import org.aals.family.chore.core.domain.repository.HardwareAvailabilityReposito
 import org.koin.android.ext.koin.androidContext
 import org.aals.family.chore.core.data.locale.AndroidAppLocaleApplier
 import org.aals.family.chore.core.domain.locale.AppLocaleApplier
+import org.aals.family.chore.core.domain.config.AppBuildInfo
+import android.content.pm.ApplicationInfo
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
@@ -22,6 +24,7 @@ import org.koin.dsl.module
 import java.io.File
 
 actual val platformModule: Module = module {
+    single { AppBuildInfo(isDebug = androidContext().applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) }
     singleOf(::AndroidAppLocaleApplier) { bind<AppLocaleApplier>() }
     single { OkHttp.create() }
     singleOf(::AndroidServerDiscovery) { bind<ServerDiscovery>() }

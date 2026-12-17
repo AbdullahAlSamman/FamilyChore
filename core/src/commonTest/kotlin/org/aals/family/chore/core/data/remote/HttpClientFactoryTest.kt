@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
+import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.repository.FakeTokenStorage
 import kotlin.test.Test
@@ -42,5 +43,28 @@ class HttpClientFactoryTest {
         val client = HttpClientFactory.create(engine, baseUrlProvider, FakeTokenStorage(), Logger.withTag("Test"))
 
         client.get("https://other-server.com/test")
+    }
+
+    @Test
+    fun `sends the current stored token on every request, not a cached one`() = runTest {
+        val seen = mutableListOf<String?>()
+        val engine = MockEngine { request ->
+            seen += request.headers[HttpHeaders.Authorization]
+            respond("OK")
+        }
+        val baseUrlProvider = object : BaseUrlProvider {
+            override suspend fun getBaseUrl(): String = "http://localhost:8080/"
+        }
+        val tokenStorage = FakeTokenStorage()
+        val client = HttpClientFactory.create(engine, baseUrlProvider, tokenStorage, Logger.withTag("Test"))
+
+        tokenStorage.saveToken("parent-token")
+        client.get("a")
+        tokenStorage.clearAuth()
+        client.get("b")
+        tokenStorage.saveToken("child-token")
+        client.get("c")
+
+        assertEquals(listOf("Bearer parent-token", null, "Bearer child-token"), seen)
     }
 }

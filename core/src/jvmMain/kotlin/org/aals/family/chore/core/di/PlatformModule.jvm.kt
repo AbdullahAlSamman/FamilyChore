@@ -14,6 +14,7 @@ import org.aals.family.chore.core.domain.discovery.ServerDiscovery
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
 import org.aals.family.chore.core.data.locale.JvmAppLocaleApplier
 import org.aals.family.chore.core.domain.locale.AppLocaleApplier
+import org.aals.family.chore.core.domain.config.AppBuildInfo
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
@@ -21,6 +22,8 @@ import org.koin.dsl.module
 import java.io.File
 
 actual val platformModule: Module = module {
+    // Set by the desktop `run`/`hotRun` tasks only (app/desktopApp/build.gradle.kts); packaged builds are release.
+    single { AppBuildInfo(isDebug = System.getProperty("familychore.debug") == "true") }
     singleOf(::JvmAppLocaleApplier) { bind<AppLocaleApplier>() }
     single { OkHttp.create() }
     singleOf(::JvmServerDiscovery) { bind<ServerDiscovery>() }

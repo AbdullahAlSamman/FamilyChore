@@ -21,8 +21,17 @@ import org.aals.family.chore.core.domain.repository.TokenStorage
 import co.touchlab.kermit.Logger as KermitLogger
 
 import io.ktor.client.plugins.websocket.WebSockets
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 object HttpClientFactory {
+    /**
+     * WebSocket heartbeat, matching the server's `pingPeriod`. A ping without a pong fails the socket,
+     * so a server that vanished without closing TCP is noticed. The OkHttp engine ignores the plugin
+     * setting and needs it on its own config (Android and JVM `platformModule`).
+     */
+    val WEBSOCKET_PING_INTERVAL: Duration = 15.seconds
+
     fun create(
         engine: HttpClientEngine,
         baseUrlProvider: BaseUrlProvider,
@@ -39,6 +48,7 @@ object HttpClientFactory {
                 )
             }
             install(WebSockets) {
+                pingIntervalMillis = WEBSOCKET_PING_INTERVAL.inWholeMilliseconds
             }
             install(Logging) {
                 logger = object : Logger {

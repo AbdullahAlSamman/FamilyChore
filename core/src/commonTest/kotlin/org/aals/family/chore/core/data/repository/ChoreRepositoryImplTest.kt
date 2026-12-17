@@ -137,6 +137,44 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
+    fun `a silent dead socket is closed when the server becomes unreachable and reopened when it is back`() = runTest {
+        // The server vanished without closing TCP: the socket neither emits nor fails.
+        dataSource.sessions += flow { awaitCancellation() }
+        dataSource.sessions += liveSession
+        connectivity.healthy = false
+        backgroundScope.launch {
+            delay(100)
+            connectivity.reachable.value = false // health poll notices the outage
+            delay(500)
+            connectivity.reachable.value = true // server is back
+        }
+
+        repository.observeRemoteChanges("family1").test {
+            awaitItem()
+            assertThat(currentTime).isEqualTo(600L)
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(dataSource.connectAttempts).isEqualTo(2)
+        assertThat(dataSource.getChoresCalls).isEqualTo(1) // catch-up sync before reconnecting
+    }
+
+    @Test
+    fun `a stale unreachable status does not close a newly opened socket`() = runTest {
+        connectivity.reachable.value = false
+        dataSource.sessions += liveSession
+
+        repository.observeRemoteChanges("family1").test {
+            awaitItem()
+            advanceTimeBy(60.seconds)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(dataSource.connectAttempts).isEqualTo(1)
+    }
+
+    @Test
     fun `cancelling the collector stops reconnecting`() = runTest {
         // Every attempt fails; without cancellation the loop would retry forever.
         dataSource.fallback = flow { throw IllegalStateException("down") }

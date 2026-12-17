@@ -2,6 +2,8 @@ package org.aals.family.chore.core.di
 
 import androidx.room.Room
 import io.ktor.client.engine.okhttp.OkHttp
+import org.aals.family.chore.core.data.remote.HttpClientFactory
+import java.util.concurrent.TimeUnit
 import org.aals.family.chore.core.data.local.DataStoreFactory
 import org.aals.family.chore.core.data.local.DatabaseFactory
 import org.aals.family.chore.core.data.local.FamilyDatabase
@@ -26,7 +28,12 @@ import java.io.File
 actual val platformModule: Module = module {
     single { AppBuildInfo(isDebug = androidContext().applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) }
     singleOf(::AndroidAppLocaleApplier) { bind<AppLocaleApplier>() }
-    single { OkHttp.create() }
+    single {
+        OkHttp.create {
+            // The OkHttp engine ignores the WebSockets plugin's pingInterval; set the heartbeat here.
+            config { pingInterval(HttpClientFactory.WEBSOCKET_PING_INTERVAL.inWholeMilliseconds, TimeUnit.MILLISECONDS) }
+        }
+    }
     singleOf(::AndroidServerDiscovery) { bind<ServerDiscovery>() }
     singleOf(::AndroidHardwareAvailabilityRepository) { bind<HardwareAvailabilityRepository>() }
     single {

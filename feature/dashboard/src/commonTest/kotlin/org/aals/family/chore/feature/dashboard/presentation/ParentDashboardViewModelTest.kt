@@ -388,6 +388,8 @@ class ParentDashboardViewModelTest {
             assertThat(newParent!!.role).isEqualTo(UserRole.PARENT)
             assertThat(newParent.requiresPin).isEqualTo(true)
             assertThat(stateAfterAdd.role.inviteQrContent != null).isEqualTo(true)
+            // Role comes from the created user, not the (still stale) member list.
+            assertThat(stateAfterAdd.role.inviteQrContent!!.contains("\"role\":\"PARENT\"")).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
     }

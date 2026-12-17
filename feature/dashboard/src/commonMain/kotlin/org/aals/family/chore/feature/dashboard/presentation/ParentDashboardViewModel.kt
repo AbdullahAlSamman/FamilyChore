@@ -227,7 +227,11 @@ class ParentDashboardViewModel(
                     isPinChangeMode = false
                 )
             }
-            is DashboardAction.ShowInviteQr -> showInviteQr(action.userId)
+            is DashboardAction.ShowInviteQr -> showInviteQr(
+                userId = action.userId,
+                role = (_state.value as? DashboardState.Success)?.shared?.familyMembers
+                    ?.find { it.id == action.userId }?.role
+            )
             DashboardAction.DismissInviteQr -> updateRole { it.copy(inviteQrContent = null) }
             is DashboardAction.ShowPictureSourceDialog -> openPictureSourceDialog(action.userId)
             DashboardAction.DismissPictureSourceDialog -> updateRole {
@@ -494,7 +498,7 @@ class ParentDashboardViewModel(
                     updateRole { it.copy(addMemberForm = it.addMemberForm.copy(isAdding = false, nickname = "", pin = "", pinError = null, nicknameError = null)) }
                     loadDashboardData(isRefreshing = true) // Refresh members
                     if (!currentState.shared.isOfflineMode) {
-                        showInviteQr(newUser.id)
+                        showInviteQr(newUser.id, newUser.role) // member list is still stale here
                     }
                 }
                 .onFailure { e ->
@@ -599,7 +603,7 @@ class ParentDashboardViewModel(
         }
     }
 
-    private fun showInviteQr(userId: String?) {
+    private fun showInviteQr(userId: String?, role: UserRole?) {
         val currentState = _state.value as? DashboardState.Success ?: return
         if (currentState.shared.isOfflineMode || !currentState.shared.isServerReachable) return
         
@@ -613,7 +617,7 @@ class ParentDashboardViewModel(
                         familyId = currentState.shared.user.familyId,
                         userId = userId,
                         familyName = "", // Set in pairing token generation on server or handled by UI
-                        role = currentState.shared.familyMembers.find { it.id == userId }?.role
+                        role = role
                     )
                     val json = Json.encodeToString(pairingToken)
                     updateRole { it.copy(inviteQrContent = json) }

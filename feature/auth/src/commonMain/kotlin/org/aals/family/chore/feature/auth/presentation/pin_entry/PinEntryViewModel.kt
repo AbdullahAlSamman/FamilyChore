@@ -38,11 +38,12 @@ class PinEntryViewModel(
     private val _events = Channel<PinEntryEvent>()
     val events = _events.receiveAsFlow()
 
+    // Declared before init: initializers run in source order, so a later `= null` would wipe the role init loaded.
+    private var userRole: UserRole? = null
+
     init {
         loadUserAndCheckRequirement()
     }
-
-    private var userRole: UserRole? = null
 
     /** Setup mode only ever happens for the parent who just created the family; otherwise use the loaded or fetched role. */
     private suspend fun resolveRole(): Result<UserRole, DataError.Network> {

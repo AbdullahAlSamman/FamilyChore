@@ -64,7 +64,10 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
 
+    var getUserCalls = 0
+
     override suspend fun getUser(userId: String): Result<User, DataError.Network> {
+        getUserCalls++
         val user = users.find { it.id == userId } ?: User(userId, "family1", "User", org.aals.family.chore.core.domain.model.UserRole.CHILD, 0)
         return error?.let { Result.Error(it) } ?: Result.Success(user)
     }

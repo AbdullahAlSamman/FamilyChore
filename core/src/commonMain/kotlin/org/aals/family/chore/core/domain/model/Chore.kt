@@ -32,7 +32,8 @@ data class Chore(
     val iconName: String? = null,
     val parentChoreId: String? = null, // null if this is a template
     val dueDate: Long? = null, // timestamp for the specific instance
-    val proofFileId: String? = null
+    val proofFileId: String? = null, // current submission under review; null once declined
+    val proofs: List<ChoreProof> = emptyList() // every submission, kept for comparison and audit
 )
 
 @Serializable
@@ -44,25 +45,3 @@ enum class ChoreStatus {
     APPROVED,
     REJECTED
 }
-
-fun Chore.toEntity(): org.aals.family.chore.core.data.local.entity.ChoreEntity = org.aals.family.chore.core.data.local.entity.ChoreEntity(
-    id = id,
-    familyId = familyId,
-    name = name,
-    description = description,
-    points = points,
-    status = status.name,
-    assignedTo = assignedTo,
-    createdBy = createdBy,
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-    recurrence = recurrence.name,
-    activeDays = activeDays.joinToString(","),
-    activeWindowStart = activeWindowStart,
-    activeWindowEnd = activeWindowEnd,
-    penalty = penalty,
-    requiresPhotoProof = requiresPhotoProof,
-    iconName = iconName,
-    parentChoreId = parentChoreId,
-    dueDate = dueDate
-)

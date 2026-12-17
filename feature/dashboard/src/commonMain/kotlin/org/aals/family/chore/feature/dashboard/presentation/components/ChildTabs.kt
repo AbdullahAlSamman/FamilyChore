@@ -1,5 +1,7 @@
 package org.aals.family.chore.feature.dashboard.presentation.components
 
+import org.aals.family.chore.core.domain.model.proofSubmissions
+import familychore.core.generated.resources.proof_btn_previous
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -82,6 +84,13 @@ fun ChildTodayContent(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(chore.name, style = MaterialTheme.typography.titleMedium)
                                 Text(chore.status.name, style = MaterialTheme.typography.labelSmall)
+                                if (chore.proofSubmissions().isNotEmpty()) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = { onAction(DashboardAction.ViewPhotoProof(chore)) }
+                                    ) {
+                                        Text(stringResource(Res.string.proof_btn_previous))
+                                    }
+                                }
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(stringResource(Res.string.pts_count, chore.points), color = MaterialTheme.colorScheme.primary)

@@ -16,6 +16,7 @@ import org.aals.family.chore.core.data.local.entity.UserEntity
 
 @Database(
     entities = [ChoreEntity::class, UserEntity::class, TransactionEntity::class, FamilyEntity::class],
+    // Pre-release: schema stays at version 1 and is edited in place; existing local data must be purged (see core/README.md).
     version = 1
 )
 @TypeConverters(TransactionTypeConverters::class)

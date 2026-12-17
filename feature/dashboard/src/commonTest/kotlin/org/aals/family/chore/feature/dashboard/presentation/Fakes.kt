@@ -120,7 +120,13 @@ class FakeChoreRepository : ChoreRepository {
         uploadGate?.await()
         return Result.Success("fileId")
     }
-    override suspend fun downloadPhotoProof(familyId: String, choreId: String, proofFileId: String): Result<ByteArray, DataError> = Result.Success(byteArrayOf(1, 2, 3))
+    val downloadedProofs = mutableListOf<String>()
+    /** File ids whose download fails. */
+    val failingProofs = mutableSetOf<String>()
+    override suspend fun downloadPhotoProof(familyId: String, choreId: String, proofFileId: String): Result<ByteArray, DataError> {
+        downloadedProofs += proofFileId
+        return if (proofFileId in failingProofs) Result.Error(DataError.Network.NOT_FOUND) else Result.Success(byteArrayOf(1, 2, 3))
+    }
 
     override suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> {
         val updated = chores.value.map { if (it.id == choreId) it.copy(iconName = "/fake/path/for/$choreId.jpg") else it }

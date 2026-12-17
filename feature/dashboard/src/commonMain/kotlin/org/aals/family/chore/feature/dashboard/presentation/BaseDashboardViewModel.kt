@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.User
+import org.aals.family.chore.core.domain.model.proofSubmissions
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 import org.aals.family.chore.core.domain.repository.AuthRepository
@@ -26,6 +28,9 @@ import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.getOrElse
+import org.aals.family.chore.core.domain.util.map
+import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.presentation.UiText
@@ -62,6 +67,7 @@ abstract class BaseDashboardViewModel<R : Any>(
     val events = _events.receiveAsFlow()
 
     private var observationsJob: Job? = null
+    private var proofDownloadJob: Job? = null
     private var loadJob: Job? = null
 
     protected fun startDashboard() {
@@ -99,6 +105,13 @@ abstract class BaseDashboardViewModel<R : Any>(
             DashboardAction.CancelCameraCapture -> {
                 updateShared { it.copy(showCameraCapture = false) }
                 onCameraCancelled()
+            }
+            is DashboardAction.ViewPhotoProof -> openProofViewer(action.chore)
+            is DashboardAction.SelectProof -> selectProof(action.index)
+            DashboardAction.DismissPhotoProofViewer -> {
+                proofDownloadJob?.cancel()
+                proofDownloadJob = null
+                updateShared { it.copy(proofViewer = null) }
             }
             is ParentDashboardAction -> handleParentAction(action)
             is ChildDashboardAction -> handleChildAction(action)
@@ -264,6 +277,44 @@ abstract class BaseDashboardViewModel<R : Any>(
     protected fun updateRole(update: (R) -> R) {
         _state.update { currentState ->
             if (currentState is DashboardState.Success) currentState.copy(role = update(currentState.role)) else currentState
+        }
+    }
+
+    private fun openProofViewer(chore: Chore) {
+        val submissions = chore.proofSubmissions()
+        updateShared { it.copy(proofViewer = ProofViewerState(chore = chore, submissions = submissions)) }
+        loadProof(0)
+    }
+
+    private fun selectProof(index: Int) {
+        val viewer = currentSuccess()?.shared?.proofViewer ?: return
+        if (index !in viewer.submissions.indices || index == viewer.selectedIndex) return
+        updateShared { it.copy(proofViewer = viewer.copy(selectedIndex = index, image = ProofImage.Loading)) }
+        loadProof(index)
+    }
+
+    private fun loadProof(index: Int) {
+        proofDownloadJob?.cancel()
+        val viewer = currentSuccess()?.shared?.proofViewer ?: return
+        val proof = viewer.submissions.getOrNull(index)
+        if (proof == null) {
+            updateShared { it.copy(proofViewer = it.proofViewer?.copy(image = ProofImage.Unavailable)) }
+            return
+        }
+        proofDownloadJob = viewModelScope.launch {
+            val downloaded: Result<ProofImage, DataError> =
+                choreRepository.downloadPhotoProof(viewer.chore.familyId, viewer.chore.id, proof.fileId)
+                    .map { ProofImage.Loaded(it) }
+            val image = downloaded.getOrElse { error ->
+                logger.e { "Failed to download proof ${proof.fileId}: $error" }
+                ProofImage.Unavailable
+            }
+            updateShared { shared ->
+                val current = shared.proofViewer
+                // Ignore a late result for a page the user already left.
+                if (current == null || current.selectedIndex != index) shared
+                else shared.copy(proofViewer = current.copy(image = image))
+            }
         }
     }
 

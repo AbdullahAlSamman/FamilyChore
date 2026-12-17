@@ -79,9 +79,10 @@ sealed interface DashboardAction {
     data class OnChoreImagePicked(val choreId: String, val imageBytes: ByteArray) : ParentDashboardAction
     data class ClearChoreImage(val choreId: String) : ParentDashboardAction
 
-    // Photo Proof Viewing
-    data class ViewPhotoProof(val chore: org.aals.family.chore.core.domain.model.Chore) : ParentDashboardAction
-    data object DismissPhotoProofViewer : ParentDashboardAction
+    // Photo Proof Viewing (both roles: a child can look back at declined submissions)
+    data class ViewPhotoProof(val chore: org.aals.family.chore.core.domain.model.Chore) : DashboardAction
+    data class SelectProof(val index: Int) : DashboardAction
+    data object DismissPhotoProofViewer : DashboardAction
 }
 
 /** Actions only a parent dashboard handles. A child dashboard ignores them (fail closed). */

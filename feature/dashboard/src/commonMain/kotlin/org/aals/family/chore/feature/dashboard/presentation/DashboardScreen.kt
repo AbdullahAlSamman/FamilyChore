@@ -1,5 +1,7 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
+import org.aals.family.chore.feature.dashboard.presentation.components.ProofViewerDialog
+import org.aals.family.chore.feature.dashboard.presentation.components.isReviewable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -170,6 +172,10 @@ fun ParentDashboardScreen(
                 )
             }
 
+            success.shared.proofViewer?.let { viewer ->
+                ProofViewerDialog(viewer = viewer, canReview = viewer.isReviewable(), onAction = onAction)
+            }
+
             success.role.choreImageTarget?.let { choreId ->
                 if (success.role.showChorePresetPicker) {
                     ChorePresetPickerDialog(choreId = choreId, onAction = onAction)
@@ -211,6 +217,10 @@ fun ChildDashboardScreen(
                 permissionManager.requestPermission { granted ->
                     onAction(DashboardAction.OnCameraPermissionResult(granted))
                 }
+            }
+
+            success.shared.proofViewer?.let { viewer ->
+                ProofViewerDialog(viewer = viewer, canReview = false, onAction = onAction)
             }
 
             val proofChoreId = success.role.photoProofChoreId

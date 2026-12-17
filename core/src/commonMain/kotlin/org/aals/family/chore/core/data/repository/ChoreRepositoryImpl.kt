@@ -5,6 +5,10 @@ import kotlinx.coroutines.flow.Flow
 import org.aals.family.chore.core.data.local.dao.ChoreDao
 import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.remote.ChoreDataSource
+import org.aals.family.chore.core.data.mapper.decodeProofs
+import org.aals.family.chore.core.data.mapper.encodeProofs
+import org.aals.family.chore.core.data.mapper.toDomain
+import org.aals.family.chore.core.data.mapper.toDto
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
@@ -205,7 +209,8 @@ fun ChoreDto.toChore(): Chore = Chore(
     iconName = iconName,
     parentChoreId = parentChoreId,
     dueDate = dueDate,
-    proofFileId = proofFileId
+    proofFileId = proofFileId,
+    proofs = proofs.map { it.toDomain() }
 )
 
 fun ChoreDto.toEntity(): ChoreEntity = ChoreEntity(
@@ -228,7 +233,8 @@ fun ChoreDto.toEntity(): ChoreEntity = ChoreEntity(
     iconName = iconName,
     parentChoreId = parentChoreId,
     dueDate = dueDate,
-    proofFileId = proofFileId
+    proofFileId = proofFileId,
+    proofs = encodeProofs(proofs)
 )
 
 fun ChoreEntity.toChore(): Chore = Chore(
@@ -251,7 +257,8 @@ fun ChoreEntity.toChore(): Chore = Chore(
     iconName = iconName,
     parentChoreId = parentChoreId,
     dueDate = dueDate,
-    proofFileId = proofFileId
+    proofFileId = proofFileId,
+    proofs = decodeProofs(proofs).map { it.toDomain() }
 )
 
 fun Chore.toEntity(): ChoreEntity = ChoreEntity(
@@ -274,7 +281,8 @@ fun Chore.toEntity(): ChoreEntity = ChoreEntity(
     iconName = iconName,
     parentChoreId = parentChoreId,
     dueDate = dueDate,
-    proofFileId = proofFileId
+    proofFileId = proofFileId,
+    proofs = encodeProofs(proofs.map { it.toDto() })
 )
 
 private fun DataError.isServerRejection(): Boolean = this in setOf(

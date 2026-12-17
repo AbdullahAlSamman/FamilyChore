@@ -56,7 +56,18 @@ data class SharedDashboardData(
     val showCameraCapture: Boolean = false,
     val choreImages: Map<String, String> = emptyMap(), // choreId -> iconName/path
     val proofViewer: ProofViewerState? = null,
-)
+    /** Formatted time of the last successful server sync, shown in the disconnected banner; null if never synced. */
+    val lastSyncedLabel: String? = null,
+) {
+    /**
+     * Whether actions that change data are allowed: always in single-device offline mode (Room only),
+     * otherwise only while the paired server is reachable. See [changesServerData].
+     */
+    val canModify: Boolean get() = isOfflineMode || isServerReachable
+
+    /** Multi-device mode with the paired server down: show the disconnected banner. */
+    val isDisconnected: Boolean get() = !isOfflineMode && !isServerReachable
+}
 
 /** Photo-proof viewer shared by both roles: pages through every submission of [chore], newest first. */
 @Immutable

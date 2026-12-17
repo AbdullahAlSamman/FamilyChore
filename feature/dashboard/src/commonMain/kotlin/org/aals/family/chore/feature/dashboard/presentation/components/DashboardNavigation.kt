@@ -1,9 +1,5 @@
 package org.aals.family.chore.feature.dashboard.presentation.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.ExitToApp
@@ -17,21 +13,14 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.dashboard_logout
-import familychore.core.generated.resources.dashboard_offline_banner
 import familychore.core.generated.resources.dashboard_tab_behavior
 import familychore.core.generated.resources.dashboard_tab_family
 import familychore.core.generated.resources.dashboard_tab_history
@@ -78,26 +67,6 @@ fun DashboardTopBar(
             }
         }
     )
-}
-
-@Composable
-fun ConnectivityBanner(isReachable: Boolean) {
-    if (!isReachable) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color.Red.copy(alpha = 0.8f))
-                .padding(4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(Res.string.dashboard_offline_banner),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
 }
 
 @Composable

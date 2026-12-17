@@ -57,7 +57,7 @@ import familychore.core.generated.resources.welcome_title_to
 import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.presentation.ObserveAsEvents
-import org.aals.family.chore.feature.auth.presentation.components.ConnectivityBanner
+import org.aals.family.chore.core.presentation.components.ConnectivityBanner
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
@@ -151,7 +151,7 @@ fun WelcomeScreen(
                     }
                 }
                 if (!state.isOfflineMode) {
-                    ConnectivityBanner(isReachable = state.isServerReachable)
+                    ConnectivityBanner(visible = !state.isServerReachable)
                 }
             }
         }

@@ -59,7 +59,9 @@ import org.jetbrains.compose.resources.stringResource
 fun ProofViewerDialog(
     viewer: ProofViewerState,
     canReview: Boolean,
-    onAction: (DashboardAction) -> Unit
+    onAction: (DashboardAction) -> Unit,
+    /** False while the server is disconnected: Approve/Decline are paused. */
+    canModify: Boolean = true,
 ) {
     val dismiss = { onAction(DashboardAction.DismissPhotoProofViewer) }
     Dialog(onDismissRequest = dismiss) {
@@ -121,11 +123,11 @@ fun ProofViewerDialog(
                     OutlinedButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) }
                     if (canReview) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
+                            Button(enabled = canModify, onClick = {
                                 onAction(DashboardAction.DeclineChore(viewer.chore.id, viewer.chore.assignedTo))
                                 dismiss()
                             }) { Text(stringResource(Res.string.decline)) }
-                            Button(onClick = {
+                            Button(enabled = canModify, onClick = {
                                 onAction(DashboardAction.ApproveChore(viewer.chore.id, viewer.chore.assignedTo))
                                 dismiss()
                             }) { Text(stringResource(Res.string.approve)) }

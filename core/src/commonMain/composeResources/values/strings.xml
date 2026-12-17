@@ -95,10 +95,17 @@
     <string name="pin_mandatory">Mandatory</string>
     <string name="pin_optional">Optional</string>
 
+    <!-- Connectivity (multi-device: paired server unreachable) -->
+    <string name="connectivity_banner_title">Server disconnected</string>
+    <string name="connectivity_banner_body">Showing saved data. Changes are paused until the connection is back.</string>
+    <string name="connectivity_banner_last_synced">Last synced %1$s</string>
+    <string name="connectivity_btn_retry">Retry</string>
+    <string name="connectivity_back_online">Back online. Data is up to date.</string>
+    <string name="connectivity_action_blocked">Not available while the server is disconnected</string>
+
     <!-- Dashboard -->
     <string name="dashboard_title">Dashboard</string>
     <string name="dashboard_logout">Logout</string>
-    <string name="dashboard_offline_banner">Server Unreachable - Offline Mode</string>
     <string name="dashboard_overview_title">Family Overview</string>
 
     <!-- Dashboard Tabs -->

@@ -49,7 +49,9 @@ fun ChildPinSetupDialog(
     onPinChange: (String) -> Unit,
     onPinVisibleToggle: () -> Unit,
     onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** False while the server is disconnected: saving is paused. */
+    canSave: Boolean = true,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -115,7 +117,7 @@ fun ChildPinSetupDialog(
                     }
                     Button(
                         onClick = { onConfirm(pin) },
-                        enabled = pin.length in 4..8 && !isSaving
+                        enabled = pin.length in 4..8 && !isSaving && canSave
                     ) {
                         if (isSaving) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp))

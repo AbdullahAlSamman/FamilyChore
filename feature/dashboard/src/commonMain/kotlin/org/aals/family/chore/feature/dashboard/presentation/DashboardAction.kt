@@ -8,6 +8,8 @@ import org.aals.family.chore.feature.dashboard.presentation.navigation.Dashboard
 sealed interface DashboardAction {
     data object Refresh : DashboardAction
     data object Logout : DashboardAction
+    /** Disconnected banner: check the server health now instead of waiting for the next poll. */
+    data object RetryConnection : DashboardAction
     data class ChangeTab(val tab: DashboardTabRoute) : DashboardAction
     data class AwardPoints(val targetUserId: String, val item: BehaviorItem) : ParentDashboardAction
     data class SelectAssignee(val userId: String) : ParentDashboardAction
@@ -90,3 +92,35 @@ sealed interface ParentDashboardAction : DashboardAction
 
 /** Actions only a child dashboard handles. A parent dashboard ignores them. */
 sealed interface ChildDashboardAction : DashboardAction
+
+/** Chore id the add-chore form uses for its draft picture; that picture stays local until the chore is created. */
+internal const val NEW_CHORE_ID = "NEW_CHORE"
+
+/**
+ * True for actions that change family data on the server (or start a flow that ends in such a change).
+ * They are paused while the paired server is unreachable in multi-device mode; reading, refreshing, tab
+ * switching, language and logout always work. A new action that writes to the server must be listed here.
+ */
+val DashboardAction.changesServerData: Boolean
+    get() = when (this) {
+        is DashboardAction.AwardPoints,
+        is DashboardAction.CreateChore,
+        is DashboardAction.ApproveChore,
+        is DashboardAction.DeclineChore,
+        is DashboardAction.RequestApproval,
+        is DashboardAction.StartPhotoProofCapture,
+        is DashboardAction.OnPhotoProofCaptured,
+        is DashboardAction.AddMember,
+        is DashboardAction.UpdateUserPinRequirement,
+        is DashboardAction.ChangeMemberPin,
+        is DashboardAction.ConfirmChildPinSetup,
+        is DashboardAction.ShowInviteQr,
+        is DashboardAction.ShowPictureSourceDialog,
+        is DashboardAction.SelectPresetAvatar,
+        is DashboardAction.OnPickedImage -> true
+        is DashboardAction.ShowChoreImageSourceDialog -> choreId != NEW_CHORE_ID
+        is DashboardAction.SelectChorePreset -> choreId != NEW_CHORE_ID
+        is DashboardAction.OnChoreImagePicked -> choreId != NEW_CHORE_ID
+        is DashboardAction.ClearChoreImage -> choreId != NEW_CHORE_ID
+        else -> false
+    }

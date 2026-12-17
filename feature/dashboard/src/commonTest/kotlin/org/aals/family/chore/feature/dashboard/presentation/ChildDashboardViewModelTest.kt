@@ -40,6 +40,7 @@ class ChildDashboardViewModelTest {
     private lateinit var tokenStorage: FakeTokenStorage
     private lateinit var timeProvider: FakeTimeProvider
     private lateinit var observeConnectivityUseCase: ObserveConnectivityUseCase
+    private lateinit var connectivityRepository: FakeConnectivityRepository
 
     @BeforeTest
     fun setUp() {
@@ -49,7 +50,8 @@ class ChildDashboardViewModelTest {
         choreRepository = FakeChoreRepository()
         tokenStorage = FakeTokenStorage()
         timeProvider = FakeTimeProvider()
-        observeConnectivityUseCase = ObserveConnectivityUseCase(tokenStorage, FakeConnectivityRepository())
+        connectivityRepository = FakeConnectivityRepository()
+        observeConnectivityUseCase = ObserveConnectivityUseCase(tokenStorage, connectivityRepository)
         authRepository.currentUser = User("child2", "family1", "Bob", UserRole.CHILD, 50)
         authRepository.familyMembers.addAll(
             listOf(
@@ -69,6 +71,7 @@ class ChildDashboardViewModelTest {
         transactionRepository = transactionRepository,
         choreRepository = choreRepository,
         observeConnectivityUseCase = observeConnectivityUseCase,
+        connectivityRepository = connectivityRepository,
         choreGenerationUseCase = ChoreGenerationUseCase(choreRepository, timeProvider),
         appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
         hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),

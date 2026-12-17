@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.aals.family.chore.core.presentation.UiText
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.connectivity_banner_body
+import familychore.core.generated.resources.connectivity_banner_last_synced
 import familychore.core.generated.resources.dashboard_tab_rewards
 import familychore.core.generated.resources.dashboard_tab_store
 import familychore.core.generated.resources.error_unknown
@@ -36,7 +38,7 @@ import org.aals.family.chore.feature.dashboard.presentation.components.ChildToda
 import org.aals.family.chore.feature.dashboard.presentation.components.ChildPinSetupDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.ChoreImageSourceDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.ChorePresetPickerDialog
-import org.aals.family.chore.feature.dashboard.presentation.components.ConnectivityBanner
+import org.aals.family.chore.core.presentation.components.ConnectivityBanner
 import org.aals.family.chore.feature.dashboard.presentation.components.DashboardBottomBar
 import org.aals.family.chore.feature.dashboard.presentation.components.DashboardTopBar
 import org.aals.family.chore.feature.dashboard.presentation.components.FamilyManagementContent
@@ -168,12 +170,18 @@ fun ParentDashboardScreen(
                             )
                         )
                     },
-                    onDismiss = { onAction(DashboardAction.DismissChildPinSetup) }
+                    onDismiss = { onAction(DashboardAction.DismissChildPinSetup) },
+                    canSave = success.shared.canModify,
                 )
             }
 
             success.shared.proofViewer?.let { viewer ->
-                ProofViewerDialog(viewer = viewer, canReview = viewer.isReviewable(), onAction = onAction)
+                ProofViewerDialog(
+                    viewer = viewer,
+                    canReview = viewer.isReviewable(),
+                    onAction = onAction,
+                    canModify = success.shared.canModify,
+                )
             }
 
             success.role.choreImageTarget?.let { choreId ->
@@ -253,7 +261,7 @@ private fun <R> DashboardShell(
             Column {
                 DashboardTopBar(onAction)
                 if (state is DashboardState.Success) {
-                    ConnectivityBanner(state.shared.isServerReachable)
+                    DisconnectedBanner(state.shared, onAction)
                 }
             }
         },
@@ -311,4 +319,18 @@ private fun ChildDashboardScreenPreview() {
         role = ChildRoleState(),
     )
     ChildDashboardScreen(state = state, onAction = {})
+}
+
+/** Disconnected banner for both roles: saved data is shown, changes are paused, last sync time and Retry. */
+@Composable
+private fun DisconnectedBanner(shared: SharedDashboardData, onAction: (DashboardAction) -> Unit) {
+    val pausedHint = stringResource(Res.string.connectivity_banner_body)
+    val body = shared.lastSyncedLabel
+        ?.let { "$pausedHint\n${stringResource(Res.string.connectivity_banner_last_synced, it)}" }
+        ?: pausedHint
+    ConnectivityBanner(
+        visible = shared.isDisconnected,
+        body = body,
+        onRetry = { onAction(DashboardAction.RetryConnection) },
+    )
 }

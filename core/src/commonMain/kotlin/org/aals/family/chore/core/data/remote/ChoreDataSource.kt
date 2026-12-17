@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.data.remote
 
+import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.data.remote.dto.ChoresResponse
@@ -27,7 +28,8 @@ import io.ktor.http.HttpHeaders
 
 open class ChoreDataSource(
     private val httpClient: HttpClient,
-    private val baseUrlProvider: BaseUrlProvider
+    private val baseUrlProvider: BaseUrlProvider,
+    private val logger: Logger,
 ) {
     open suspend fun uploadPhotoProof(
         familyId: String,
@@ -62,23 +64,35 @@ open class ChoreDataSource(
         val relativePath = proofFileId.removePrefix("$familyId/$choreId/").removePrefix("/")
         return httpClient.get<ByteArray>("family/$familyId/chores/$choreId/proof/$relativePath")
     }
+    /**
+     * Streams chore changes pushed by the server over its WebSocket.
+     *
+     * Throws when the socket cannot be opened or drops (for example `EOFException` when the server stops)
+     * and completes normally when the server closes it. Callers must treat both as a disconnect;
+     * [org.aals.family.chore.core.data.repository.ChoreRepositoryImpl.observeRemoteChanges] reconnects.
+     * Malformed frames are logged and skipped. Emits outside any `try` so downstream errors and
+     * cancellation are never swallowed here.
+     */
     open fun observeChoreSync(familyId: String): Flow<ChoreDto> = flow {
         val baseUrl = baseUrlProvider.getBaseUrl() ?: return@flow
         val wsUrl = baseUrl.replace("http://", "ws://").replace("https://", "wss://").trimEnd('/') + "/family/$familyId/chores/ws"
         httpClient.webSocket(wsUrl) {
             for (frame in incoming) {
-                if (frame is Frame.Text) {
-                    val text = frame.readText()
-                    try {
-                        val choreDto = Json.decodeFromString<ChoreDto>(text)
-                        emit(choreDto)
-                    } catch (e: Exception) {
-                        // ignore malformed messages
-                    }
-                }
+                if (frame !is Frame.Text) continue
+                val choreDto = decodeChoreFrame(frame.readText()) ?: continue
+                emit(choreDto)
             }
         }
     }
+
+    internal fun decodeChoreFrame(text: String): ChoreDto? = try {
+        Json.decodeFromString<ChoreDto>(text)
+    } catch (e: IllegalArgumentException) {
+        // SerializationException is an IllegalArgumentException.
+        logger.w(e) { "Skipping malformed chore sync frame" }
+        null
+    }
+
     open suspend fun getChores(
         familyId: String,
         userId: String? = null

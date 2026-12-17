@@ -10,6 +10,8 @@ interface TokenStorage {
     val serverUrl: Flow<String?>
     val serverName: Flow<String?>
     val language: Flow<String?>
+    /** Epoch millis of the last successful data sync with the server; null if never synced. */
+    val lastSyncedAt: Flow<Long?>
 
     suspend fun setOfflineMode(enabled: Boolean?)
     suspend fun getOfflineMode(): Boolean?
@@ -25,6 +27,7 @@ interface TokenStorage {
     suspend fun getServerName(): String?
     suspend fun saveLanguage(languageCode: String)
     suspend fun getLanguage(): String?
+    suspend fun saveLastSyncedAt(epochMillis: Long)
     suspend fun clear()
     suspend fun clearAuth()
 }

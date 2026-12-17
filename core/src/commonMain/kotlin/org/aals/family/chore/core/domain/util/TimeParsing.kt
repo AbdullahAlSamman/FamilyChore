@@ -35,6 +35,17 @@ fun formatEpochMillisToDate(millis: Long, timeZone: TimeZone = TimeZone.currentS
 }
 
 /**
+ * Format a sync timestamp for display: `HH:mm` when it is on the same local day as [nowMillis],
+ * otherwise `yyyy-MM-dd HH:mm`.
+ */
+fun formatSyncTime(millis: Long, nowMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): String {
+    val dt = kotlinx.datetime.Instant.fromEpochMilliseconds(millis).toLocalDateTime(timeZone)
+    val time = "${dt.hour.toString().padStart(2, '0')}:${dt.minute.toString().padStart(2, '0')}"
+    val sameDay = startOfTodayEpochMillis(millis, timeZone) == startOfTodayEpochMillis(nowMillis, timeZone)
+    return if (sameDay) time else "${formatEpochMillisToDate(millis, timeZone)} $time"
+}
+
+/**
  * Parse `HH:mm` (e.g. `14:00`) to minutes since midnight.
  * Returns null on malformed input.
  */

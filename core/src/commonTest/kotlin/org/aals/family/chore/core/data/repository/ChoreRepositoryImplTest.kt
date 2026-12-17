@@ -1,0 +1,253 @@
+package org.aals.family.chore.core.data.repository
+
+import app.cash.turbine.test
+import assertk.assertFailure
+import assertk.assertThat
+import assertk.assertions.hasMessage
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
+import assertk.assertions.isNull
+import co.touchlab.kermit.Logger
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respondOk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.aals.family.chore.core.data.local.dao.ChoreDao
+import org.aals.family.chore.core.data.local.entity.ChoreEntity
+import org.aals.family.chore.core.data.remote.BaseUrlProvider
+import org.aals.family.chore.core.data.remote.ChoreDataSource
+import org.aals.family.chore.core.data.remote.dto.ChoreDto
+import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.repository.ChoreImageRepository
+import org.aals.family.chore.core.domain.repository.ConnectivityRepository
+import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.core.domain.util.EmptyResult
+import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.util.TimeProvider
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChoreRepositoryImplTest {
+
+    private lateinit var dao: FakeChoreDao
+    private lateinit var dataSource: ScriptedChoreDataSource
+    private lateinit var connectivity: FakeReachability
+    private lateinit var tokenStorage: FakeTokenStorage
+    private lateinit var repository: ChoreRepositoryImpl
+
+    private val dto = ChoreDto(
+        id = "c1", familyId = "family1", name = "Dishes", description = null, points = 10,
+        status = ChoreStatus.PENDING, assignedTo = "child1", createdBy = "parent1", createdAt = 1L, updatedAt = 1L,
+    )
+
+    /** A socket that delivers [dto] and then stays open. */
+    private val liveSession: Flow<ChoreDto> = flow {
+        emit(dto)
+        awaitCancellation()
+    }
+
+    @BeforeTest
+    fun setUp() {
+        dao = FakeChoreDao()
+        dataSource = ScriptedChoreDataSource()
+        connectivity = FakeReachability()
+        tokenStorage = FakeTokenStorage()
+        repository = ChoreRepositoryImpl(
+            choreDao = dao,
+            choreDataSource = dataSource,
+            choreImageRepository = NoOpChoreImageRepository(),
+            tokenStorage = tokenStorage,
+            connectivityRepository = connectivity,
+            timeProvider = object : TimeProvider { override fun now() = 42L },
+            logger = Logger.withTag("ChoreRepositoryImplTest"),
+        )
+    }
+
+    @Test
+    fun `a dropped socket is recovered, re-checks health, catches up and reconnects`() = runTest {
+        dataSource.sessions += flow { throw IllegalStateException("EOFException") }
+        dataSource.sessions += liveSession
+
+        repository.observeRemoteChanges("family1").test {
+            awaitItem()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(dataSource.connectAttempts).isEqualTo(2)
+        assertThat(connectivity.healthChecks).isEqualTo(1)
+        assertThat(dataSource.getChoresCalls).isEqualTo(1) // catch-up sync before reconnecting
+        assertThat(dao.chores["c1"]?.name).isEqualTo("Dishes")
+        assertThat(tokenStorage.lastSyncedAt.first()).isEqualTo(42L)
+    }
+
+    @Test
+    fun `a socket the server closes cleanly is reopened`() = runTest {
+        dataSource.sessions += emptyFlow()
+        dataSource.sessions += liveSession
+
+        repository.observeRemoteChanges("family1").test {
+            awaitItem()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(dataSource.connectAttempts).isEqualTo(2)
+    }
+
+    @Test
+    fun `reconnects back off exponentially while the server answers health checks`() = runTest {
+        dataSource.sessions += flow { throw IllegalStateException("drop 1") }
+        dataSource.sessions += flow { throw IllegalStateException("drop 2") }
+        dataSource.sessions += liveSession
+
+        repository.observeRemoteChanges("family1").test {
+            awaitItem()
+            assertThat(currentTime).isEqualTo(3_000L) // 1s + 2s
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `while the server is down the reconnect fires as soon as it is reachable again`() = runTest {
+        connectivity.healthy = false
+        dataSource.sessions += flow { throw IllegalStateException("server stopped") }
+        dataSource.sessions += liveSession
+        backgroundScope.launch {
+            delay(400)
+            connectivity.reachable.value = true
+        }
+
+        repository.observeRemoteChanges("family1").test {
+            awaitItem()
+            assertThat(currentTime).isEqualTo(400L) // not the full 1s backoff
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `cancelling the collector stops reconnecting`() = runTest {
+        // Every attempt fails; without cancellation the loop would retry forever.
+        dataSource.fallback = flow { throw IllegalStateException("down") }
+
+        repository.observeRemoteChanges("family1").test {
+            advanceTimeBy(10.seconds)
+            cancelAndIgnoreRemainingEvents()
+        }
+        val attempts = dataSource.connectAttempts
+        advanceTimeBy(60.seconds)
+
+        assertThat(attempts).isEqualTo(dataSource.connectAttempts)
+    }
+
+    @Test
+    fun `a collector failure is not swallowed or retried`() = runTest {
+        dataSource.sessions += liveSession
+
+        assertFailure {
+            repository.observeRemoteChanges("family1").collect { throw IllegalStateException("collector broke") }
+        }.hasMessage("collector broke")
+        assertThat(dataSource.connectAttempts).isEqualTo(1)
+    }
+
+    @Test
+    fun `offline mode never opens the socket`() = runTest {
+        tokenStorage.setOfflineMode(true)
+
+        repository.observeRemoteChanges("family1").test { awaitComplete() }
+
+        assertThat(dataSource.connectAttempts).isEqualTo(0)
+    }
+
+    @Test
+    fun `a successful sync records the last sync time`() = runTest {
+        assertThat(tokenStorage.lastSyncedAt.first()).isNull()
+
+        repository.syncChores("family1")
+
+        assertThat(tokenStorage.lastSyncedAt.first()).isNotNull()
+    }
+
+    @Test
+    fun `backoff doubles from 1s and is capped at 30s`() {
+        val delays = (1..8).map { ChoreRepositoryImpl.reconnectDelay(it).inWholeSeconds }
+        assertThat(delays).isEqualTo(listOf(1L, 2L, 4L, 8L, 16L, 30L, 30L, 30L))
+    }
+
+    @Test
+    fun `malformed frames are skipped and valid frames decode`() {
+        assertThat(dataSource.decodeChoreFrame("not json")).isNull()
+        assertThat(dataSource.decodeChoreFrame("""{"id":"c1"}""")).isNull()
+        val valid = """{"id":"c1","familyId":"family1","name":"Dishes","description":null,"points":10,""" +
+            """"status":"PENDING","assignedTo":"child1","createdBy":"parent1","createdAt":1,"updatedAt":1}"""
+        assertThat(dataSource.decodeChoreFrame(valid)).isEqualTo(dto)
+    }
+}
+
+/** Each [observeChoreSync] call opens the next scripted session; afterwards [fallback] (open forever by default). */
+private class ScriptedChoreDataSource : ChoreDataSource(
+    HttpClient(MockEngine { respondOk() }),
+    baseUrlProvider = object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
+    logger = Logger.withTag("ScriptedChoreDataSource"),
+) {
+    val sessions = ArrayDeque<Flow<ChoreDto>>()
+    var fallback: Flow<ChoreDto> = flow { awaitCancellation() }
+    var connectAttempts = 0
+    var getChoresCalls = 0
+
+    override fun observeChoreSync(familyId: String): Flow<ChoreDto> {
+        connectAttempts++
+        return sessions.removeFirstOrNull() ?: fallback
+    }
+
+    override suspend fun getChores(familyId: String, userId: String?): Result<List<ChoreDto>, DataError.Network> {
+        getChoresCalls++
+        return Result.Success(emptyList())
+    }
+}
+
+private class FakeReachability : ConnectivityRepository {
+    val reachable = MutableStateFlow(true)
+    var healthy = true
+    var healthChecks = 0
+    override val isServerReachable: Flow<Boolean> = reachable
+    override suspend fun checkHealth(): Result<Unit, DataError.Network> {
+        healthChecks++
+        reachable.value = healthy
+        return if (healthy) Result.Success(Unit) else Result.Error(DataError.Network.NO_INTERNET)
+    }
+}
+
+private class FakeChoreDao : ChoreDao {
+    val chores = mutableMapOf<String, ChoreEntity>()
+    override fun getChores(familyId: String): Flow<List<ChoreEntity>> = flow { emit(chores.values.toList()) }
+    override fun getChoresForUser(userId: String): Flow<List<ChoreEntity>> =
+        flow { emit(chores.values.filter { it.assignedTo == userId }) }
+    override suspend fun getChoreById(choreId: String, familyId: String): ChoreEntity? = chores[choreId]
+    override suspend fun upsertChore(chore: ChoreEntity) { chores[chore.id] = chore }
+    override suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String) {
+        chores[choreId]?.let { chores[choreId] = it.copy(iconName = iconName) }
+    }
+    override suspend fun getChoreIcon(choreId: String, familyId: String): String? = chores[choreId]?.iconName
+}
+
+private class NoOpChoreImageRepository : ChoreImageRepository {
+    override suspend fun getChoreImage(familyId: String, choreId: String): String? = null
+    override suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun downloadImage(familyId: String, choreId: String): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun saveTempImage(imageBytes: ByteArray): Result<String, DataError> = Result.Success("")
+    override suspend fun clearTempImage(filePath: String) = Unit
+    override suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> = Result.Success(Unit)
+}

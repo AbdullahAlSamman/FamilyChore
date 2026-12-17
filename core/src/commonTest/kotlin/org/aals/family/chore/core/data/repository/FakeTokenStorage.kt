@@ -11,6 +11,7 @@ class FakeTokenStorage : TokenStorage {
     private val _serverUrl = MutableStateFlow<String?>(null)
     private val _serverName = MutableStateFlow<String?>(null)
     private val _language = MutableStateFlow<String?>(null)
+    private val _lastSyncedAt = MutableStateFlow<Long?>(null)
     private val _isOfflineMode = MutableStateFlow<Boolean?>(null)
 
     override val token: Flow<String?> = _token
@@ -19,6 +20,7 @@ class FakeTokenStorage : TokenStorage {
     override val serverUrl: Flow<String?> = _serverUrl
     override val serverName: Flow<String?> = _serverName
     override val language: Flow<String?> = _language
+    override val lastSyncedAt: Flow<Long?> = _lastSyncedAt
     override val isOfflineMode: Flow<Boolean?> = _isOfflineMode
 
     override suspend fun setOfflineMode(enabled: Boolean?) {
@@ -62,6 +64,7 @@ class FakeTokenStorage : TokenStorage {
     }
 
     override suspend fun getLanguage(): String? = _language.value
+    override suspend fun saveLastSyncedAt(epochMillis: Long) { _lastSyncedAt.value = epochMillis }
 
     override suspend fun clear() {
         _token.value = null

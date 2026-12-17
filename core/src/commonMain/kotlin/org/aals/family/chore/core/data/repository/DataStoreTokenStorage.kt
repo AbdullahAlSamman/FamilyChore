@@ -3,6 +3,7 @@ package org.aals.family.chore.core.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -21,6 +22,7 @@ class DataStoreTokenStorage(
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
         val KEY_SERVER_NAME = stringPreferencesKey("server_name")
         val KEY_LANGUAGE = stringPreferencesKey("language")
+        val KEY_LAST_SYNCED_AT = longPreferencesKey("last_synced_at")
     }
 
     override val token: Flow<String?> = dataStore.data.map { it[KEY_TOKEN] }
@@ -30,6 +32,7 @@ class DataStoreTokenStorage(
     override val serverUrl: Flow<String?> = dataStore.data.map { it[KEY_SERVER_URL] }
     override val serverName: Flow<String?> = dataStore.data.map { it[KEY_SERVER_NAME] }
     override val language: Flow<String?> = dataStore.data.map { it[KEY_LANGUAGE] }
+    override val lastSyncedAt: Flow<Long?> = dataStore.data.map { it[KEY_LAST_SYNCED_AT] }
 
     override suspend fun setOfflineMode(enabled: Boolean?) {
         dataStore.edit { 
@@ -88,6 +91,10 @@ class DataStoreTokenStorage(
 
     override suspend fun getLanguage(): String? {
         return dataStore.data.map { it[KEY_LANGUAGE] }.first()
+    }
+
+    override suspend fun saveLastSyncedAt(epochMillis: Long) {
+        dataStore.edit { it[KEY_LAST_SYNCED_AT] = epochMillis }
     }
 
     override suspend fun clear() {

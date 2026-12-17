@@ -94,6 +94,42 @@ class UserSelectionViewModelTest {
             assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PairingConfirmed(user.id))
         }
     }
+
+    private fun familyViewModel() = UserSelectionViewModel(
+        authRepository,
+        FakeChoreRepository(),
+        observeConnectivityUseCase,
+        SavedStateHandle(mapOf("familyId" to "f1")),
+        profilePictureRepository,
+        Logger.withTag("Test")
+    )
+
+    @Test
+    fun `a child without a PIN opens the dashboard directly while the server is reachable`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        val child = User("1", "f1", "Child 1", UserRole.CHILD, 0, requiresPin = false)
+        authRepository.users.add(child)
+        viewModel = familyViewModel()
+
+        viewModel.events.test {
+            viewModel.onAction(UserSelectionAction.OnUserClick(child))
+            assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PinVerified(UserRole.CHILD))
+        }
+    }
+
+    @Test
+    fun `a saved child without a PIN still goes to the PIN screen while the server is down`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        connectivityRepository.isServerReachableFlow.value = false
+        val child = User("1", "f1", "Child 1", UserRole.CHILD, 0, requiresPin = false)
+        authRepository.users.add(child)
+        viewModel = familyViewModel()
+
+        viewModel.events.test {
+            viewModel.onAction(UserSelectionAction.OnUserClick(child))
+            assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PairingConfirmed(child.id))
+        }
+    }
 }
 
 class FakeChoreRepository : ChoreRepository {

@@ -5,6 +5,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import co.touchlab.kermit.Logger
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -13,6 +14,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.data.local.dao.FamilyDao
@@ -177,6 +179,127 @@ class AuthRepositoryImplTest {
         assertThat((result as Result.Success).data).isEqualTo(users)
     }
 
+    private fun jsonEngine(body: String) = MockEngine {
+        respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+    }
+
+    /** What OkHttp/Darwin throw when the server process is stopped; SafeCall maps it to NO_INTERNET. */
+    private val serverDownEngine = MockEngine { throw IOException("Connection refused") }
+
+    @Test
+    fun `getCurrentUser saves the server user in Room, keeping the local picture and PIN columns`() = runTest {
+        userDao.users["child1"] = UserEntity("child1", "family1", "Old", "CHILD", "local_hash", false, "/local/pic.png")
+        tokenStorage.saveUserId("child1")
+        tokenStorage.saveFamilyId("family1")
+        val serverUser = User("child1", "family1", "Alice", UserRole.CHILD, 30, requiresPin = true)
+        repository = createRepository(jsonEngine(Json.encodeToString(serverUser)))
+
+        val result = repository.getCurrentUser()
+
+        assertThat(result).isEqualTo(Result.Success(serverUser))
+        assertThat(userDao.users["child1"]).isEqualTo(
+            UserEntity("child1", "family1", "Alice", "CHILD", "local_hash", true, "/local/pic.png")
+        )
+    }
+
+    @Test
+    fun `getCurrentUser returns the saved user when the server cannot be reached`() = runTest {
+        userDao.users["child1"] = UserEntity("child1", "family1", "Alice", "CHILD", null, false)
+        tokenStorage.saveUserId("child1")
+        tokenStorage.saveFamilyId("family1")
+        repository = createRepository(serverDownEngine)
+
+        val result = repository.getCurrentUser()
+
+        assertThat(result).isEqualTo(Result.Success(User("child1", "family1", "Alice", UserRole.CHILD, requiresPin = false)))
+    }
+
+    @Test
+    fun `getCurrentUser falls back on a connect timeout`() = runTest {
+        userDao.users["child1"] = UserEntity("child1", "family1", "Alice", "CHILD", null, false)
+        tokenStorage.saveUserId("child1")
+        tokenStorage.saveFamilyId("family1")
+        repository = createRepository(MockEngine { throw ConnectTimeoutException("timed out") })
+
+        val result = repository.getCurrentUser()
+
+        assertThat(result).isInstanceOf(Result.Success::class)
+    }
+
+    @Test
+    fun `getCurrentUser keeps a server rejection even when the user is saved`() = runTest {
+        userDao.users["child1"] = UserEntity("child1", "family1", "Alice", "CHILD", null, false)
+        tokenStorage.saveUserId("child1")
+        tokenStorage.saveFamilyId("family1")
+        repository = createRepository(MockEngine { respond("", HttpStatusCode.Unauthorized) })
+
+        val result = repository.getCurrentUser()
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.UNAUTHORIZED))
+    }
+
+    @Test
+    fun `getCurrentUser does not fall back to a saved user of another family`() = runTest {
+        userDao.users["child1"] = UserEntity("child1", "otherFamily", "Alice", "CHILD", null, false)
+        tokenStorage.saveUserId("child1")
+        tokenStorage.saveFamilyId("family1")
+        repository = createRepository(serverDownEngine)
+
+        val result = repository.getCurrentUser()
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
+    }
+
+    @Test
+    fun `getCurrentUser returns the error when nothing is saved`() = runTest {
+        tokenStorage.saveUserId("child1")
+        tokenStorage.saveFamilyId("family1")
+        repository = createRepository(serverDownEngine)
+
+        val result = repository.getCurrentUser()
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
+    }
+
+    @Test
+    fun `getFamilyMembers replaces the saved members, dropping removed ones and keeping other families`() = runTest {
+        userDao.users["removed"] = UserEntity("removed", "family1", "Gone", "CHILD", null, false)
+        userDao.users["parent1"] = UserEntity("parent1", "family1", "Mum", "PARENT", null, false, "/local/mum.png")
+        userDao.users["stranger"] = UserEntity("stranger", "family2", "Other", "CHILD", null, false)
+        val members = listOf(
+            User("parent1", "family1", "Mum", UserRole.PARENT),
+            User("child1", "family1", "Alice", UserRole.CHILD, profilePicture = "server.png"),
+        )
+        repository = createRepository(jsonEngine(Json.encodeToString(PairingUsersResponse("Smiths", members))))
+
+        repository.getFamilyMembers("family1")
+
+        assertThat(userDao.users.keys).isEqualTo(setOf("parent1", "child1", "stranger"))
+        assertThat(userDao.users["parent1"]?.profilePicture).isEqualTo("/local/mum.png")
+        // The column is a device file path that gets loaded and deleted: a server value never goes in.
+        assertThat(userDao.users["child1"]?.profilePicture).isEqualTo(null)
+    }
+
+    @Test
+    fun `getFamilyMembers returns the saved members when the server cannot be reached`() = runTest {
+        userDao.users["parent1"] = UserEntity("parent1", "family1", "Mum", "PARENT", null, false)
+        userDao.users["stranger"] = UserEntity("stranger", "family2", "Other", "CHILD", null, false)
+        repository = createRepository(serverDownEngine)
+
+        val result = repository.getFamilyMembers("family1")
+
+        assertThat(result).isEqualTo(Result.Success(listOf(User("parent1", "family1", "Mum", UserRole.PARENT, requiresPin = false))))
+    }
+
+    @Test
+    fun `getFamilyMembers returns the error when no members are saved`() = runTest {
+        repository = createRepository(serverDownEngine)
+
+        val result = repository.getFamilyMembers("family1")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
+    }
+
     @Test
     fun `addFamilyMember adds user to local db in offline mode`() = runTest {
         tokenStorage.setOfflineMode(true)
@@ -272,6 +395,10 @@ class FakeUserDao : UserDao {
     }
 
     override suspend fun getUserById(userId: String): UserEntity? = users[userId]
+
+    override suspend fun deleteFamilyUsersExcept(familyId: String, keepIds: List<String>) {
+        users.values.removeAll { it.familyId == familyId && it.id !in keepIds }
+    }
 
     override suspend fun getProfilePicture(userId: String): String? = users[userId]?.profilePicture
 

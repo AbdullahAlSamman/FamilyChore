@@ -29,6 +29,7 @@ import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
+import org.aals.family.chore.core.domain.usecase.ConnectivityStatus
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.formatSyncTime
@@ -76,6 +77,12 @@ abstract class BaseDashboardViewModel<R : Any>(
     private var proofDownloadJob: Job? = null
     private var loadJob: Job? = null
 
+    /**
+     * Latest connectivity status. Kept here because the status flow only emits on change, and both a
+     * reload ([applyLoadedUser]) and a status arriving while [DashboardState.Loading] must not lose it.
+     */
+    private var lastConnectivity: ConnectivityStatus? = null
+
     protected fun startDashboard() {
         loadDashboardData()
         observeConnectivity()
@@ -88,7 +95,8 @@ abstract class BaseDashboardViewModel<R : Any>(
             return
         }
         when (action) {
-            DashboardAction.Refresh -> loadDashboardData(isRefreshing = true)
+            // From the error screen there is no content to keep, so show the full loading spinner.
+            DashboardAction.Refresh -> loadDashboardData(isRefreshing = currentSuccess() != null)
             DashboardAction.Logout -> {
                 val success = _state.value as? DashboardState.Success
                 val isOnline = success?.shared?.isServerReachable ?: false
@@ -205,7 +213,7 @@ abstract class BaseDashboardViewModel<R : Any>(
                 isRefreshing = false,
                 isCameraAvailable = hardwareAvailabilityRepository.hasCamera(),
                 choreImages = previousShared?.choreImages ?: emptyMap(),
-            ),
+            ).withConnectivity(lastConnectivity),
             role = initialRole(user, familyMembers, previous?.role),
         )
 
@@ -335,13 +343,8 @@ abstract class BaseDashboardViewModel<R : Any>(
         var wasReachable = true
         observeConnectivityUseCase()
             .onEach { status ->
-                updateShared {
-                    it.copy(
-                        isOfflineMode = status.isOfflineMode,
-                        isServerReachable = status.isServerReachable,
-                        lastSyncedLabel = status.lastSyncedAt?.let { at -> formatSyncTime(at, timeProvider.now()) },
-                    )
-                }
+                lastConnectivity = status
+                updateShared { it.withConnectivity(status) }
                 val reconnected = !wasReachable && status.isServerReachable
                 wasReachable = status.isServerReachable
                 if (reconnected && !status.isOfflineMode) onServerReconnected()
@@ -349,14 +352,39 @@ abstract class BaseDashboardViewModel<R : Any>(
             .launchIn(viewModelScope)
     }
 
-    /** The server is back: pull what changed during the outage into Room, then tell the user. */
+    /** Copies [status] onto the shared state; `null` (no status received yet) leaves it unchanged. */
+    private fun SharedDashboardData.withConnectivity(status: ConnectivityStatus?): SharedDashboardData {
+        if (status == null) return this
+        return copy(
+            isOfflineMode = status.isOfflineMode,
+            isServerReachable = status.isServerReachable,
+            // Formatted on every apply so a reload never shows a stale "x minutes ago".
+            lastSyncedLabel = status.lastSyncedAt?.let { at -> formatSyncTime(at, timeProvider.now()) },
+        )
+    }
+
+    /**
+     * The server is back. After a failed load, load again. Otherwise pull what changed during the
+     * outage into Room, reload the user and members (the dashboard may have opened from saved data),
+     * then tell the user. While loading, the running load already talks to the server.
+     */
     private fun onServerReconnected() {
-        val familyId = currentSuccess()?.shared?.user?.familyId ?: return
-        logger.i { "Server reachable again; re-syncing family $familyId" }
-        viewModelScope.launch {
-            choreRepository.syncChores(familyId).onFailure { logger.e { "Re-sync of chores failed: $it" } }
-            transactionRepository.syncTransactions(familyId).onFailure { logger.e { "Re-sync of transactions failed: $it" } }
-            _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.connectivity_back_online)))
+        when (val current = _state.value) {
+            is DashboardState.Error -> {
+                logger.i { "Server reachable again; retrying the dashboard load" }
+                loadDashboardData()
+            }
+            is DashboardState.Success -> {
+                val familyId = current.shared.user.familyId
+                logger.i { "Server reachable again; re-syncing family $familyId" }
+                viewModelScope.launch {
+                    choreRepository.syncChores(familyId).onFailure { logger.e { "Re-sync of chores failed: $it" } }
+                    transactionRepository.syncTransactions(familyId).onFailure { logger.e { "Re-sync of transactions failed: $it" } }
+                    loadDashboardData(isRefreshing = true)
+                    _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.connectivity_back_online)))
+                }
+            }
+            DashboardState.Loading -> Unit
         }
     }
 

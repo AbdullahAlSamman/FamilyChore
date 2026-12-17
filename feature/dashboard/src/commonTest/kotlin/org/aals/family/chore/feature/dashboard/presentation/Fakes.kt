@@ -1,5 +1,6 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -76,7 +77,16 @@ class FakeAuthRepository : AuthRepository {
         return Result.Success(user)
     }
 
+    /** When set, [getCurrentUser] fails with it (e.g. server down and nothing saved). */
+    var currentUserError: DataError.Network? = null
+    /** When set, [getCurrentUser] suspends until it completes, keeping the dashboard in Loading. */
+    var currentUserGate: CompletableDeferred<Unit>? = null
+    var getCurrentUserCalls = 0
+
     override suspend fun getCurrentUser(): Result<User, DataError.Network> {
+        getCurrentUserCalls++
+        currentUserGate?.await()
+        currentUserError?.let { return Result.Error(it) }
         return currentUser?.let { Result.Success(it) } ?: Result.Error(DataError.Network.UNKNOWN)
     }
 }

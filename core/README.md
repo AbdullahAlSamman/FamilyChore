@@ -31,11 +31,20 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
 - `ResultTest`: Tests functional operators.
 - `SafeCallTest`: Tests Ktor response mapping using `MockEngine`.
 - `UiTextTest`: Basic validation of string wrappers.
+- `ChoreRepositoryImplTest`: WebSocket reconnect loop (drop, clean close, backoff on virtual time, early reconnect when reachable, cancellation, collector errors not swallowed, offline mode, last sync time, malformed frames).
+- `ConnectivityRepositoryImplTest`: 30s/5s adaptive polling and waking the poller on an outside health failure.
+- `FormatSyncTimeTest`: "Last synced" formatting (same day vs earlier day).
 
 ## Networking notes
 - `HttpClientFactory` resolves relative URLs against `BaseUrlProvider` in a suspend `HttpSend` interceptor (no `runBlocking`).
 - Bearer token: `sessionBearerAuth` (in `HttpClientFactory`) reads the token from `TokenStorage` on every request. Ktor's `Auth` bearer provider was removed because it cached the first token and kept sending the previous user's token after logout or re-pairing. No refresh: the server issues non-expiring placeholder tokens (`dummy-jwt-<id>`); revisit when real expiring tokens land (#40).
 - HTTP logging: bodies (PIN hashes, pairing tokens, photos) are logged only in debug builds (`LogLevel.ALL`), release uses `LogLevel.INFO`; the `Authorization` header is always sanitized. Debug comes from `AppBuildInfo` (domain `config`), bound per platform in `platformModule`: Android `FLAG_DEBUGGABLE`, JVM system property `familychore.debug` (set by the desktop `run`/`hotRun` tasks), iOS `Platform.isDebugBinary`.
+- Server connectivity (#42, multi-device only):
+  - `ConnectivityRepositoryImpl` polls `/health` every 30s while the server is reachable and every 5s while it is not. Any `checkHealth()` call updates `isServerReachable` at once and wakes the poller, so the interval switches immediately.
+  - `ChoreDataSource.observeChoreSync` throws when the WebSocket fails or drops (for example `EOFException` when the server stops) and completes when the server closes it. Malformed frames are logged and skipped; `emit` sits outside any `try`.
+  - `ChoreRepositoryImpl.observeRemoteChanges` never throws. On a drop or close it logs (Kermit), calls `checkHealth()` so the UI learns about the outage, waits (backoff 1s, 2s, 4s ... capped at 30s, ended early when the server becomes reachable), re-syncs chores, then reopens the socket. It returns nothing in offline mode and rethrows cancellation and collector errors.
+  - `TokenStorage.lastSyncedAt` (DataStore `last_synced_at`) records each successful chore sync or pushed change; `ObserveConnectivityUseCase` exposes it on `ConnectivityStatus.lastSyncedAt` for the "Last synced" line.
+  - `presentation/components/ConnectivityBanner` is the shared "Server disconnected" banner (M3 `errorContainer`, `CloudOff` icon, optional body and Retry) used by the auth screens and the dashboard. Strings: `connectivity_*` (EN/AR).
 - `camera_error_unsupported_*` / `qr_error_unsupported_*` strings back the iOS/desktop fallback views for `CameraCaptureView` and `QrScannerView`.
 
 ## Preferences, session and locale

@@ -10,4 +10,14 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.ktor) apply false
+    alias(libs.plugins.familychore.kover)
+}
+
+// Merged unit-test coverage report over all modules with unit tests (see build-logic README).
+dependencies {
+    kover(projects.core)
+    kover(projects.feature.auth)
+    kover(projects.feature.dashboard)
+    kover(projects.server)
+    kover(projects.app.shared)
 }

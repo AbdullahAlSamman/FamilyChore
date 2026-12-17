@@ -39,6 +39,7 @@ coil = "3.6.3"
 filekit = "0.8.8"
 
 androidx-work = "2.9.0"
+kover = "0.9.11"
 
 [libraries]
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
@@ -125,6 +126,7 @@ compose-compiler-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compos
 room-gradlePlugin = { group = "androidx.room", name = "room-gradle-plugin", version.ref = "room" }
 ksp-gradlePlugin = { group = "com.google.devtools.ksp", name = "com.google.devtools.ksp.gradle.plugin", version.ref = "ksp" }
 kotlin-serialization-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-serialization", version.ref = "kotlin" }
+kover-gradlePlugin = { group = "org.jetbrains.kotlinx", name = "kover-gradle-plugin", version.ref = "kover" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
@@ -138,3 +140,14 @@ kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", versio
 ktor = { id = "io.ktor.plugin", version.ref = "ktor" }
 room = { id = "androidx.room", version.ref = "room" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+
+# Convention plugins from :build-logic (no version: provided by the included build)
+familychore-android-application = { id = "familychore.android.application" }
+familychore-android-library = { id = "familychore.android.library" }
+familychore-android-feature = { id = "familychore.android.feature" }
+familychore-kmp-library = { id = "familychore.kmp.library" }
+familychore-compose = { id = "familychore.compose" }
+familychore-room = { id = "familychore.room" }
+familychore-ktor = { id = "familychore.ktor" }
+familychore-koin = { id = "familychore.koin" }
+familychore-kover = { id = "familychore.kover" }

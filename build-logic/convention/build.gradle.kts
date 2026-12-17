@@ -21,6 +21,7 @@ dependencies {
     implementation(libs.ksp.gradlePlugin)
     implementation(libs.kotlin.gradlePlugin)
     implementation(libs.kotlin.serialization.gradlePlugin)
+    implementation(libs.kover.gradlePlugin)
 }
 
 gradlePlugin {
@@ -56,6 +57,10 @@ gradlePlugin {
         register("ktor") {
             id = "familychore.ktor"
             implementationClass = "org.aals.family.chore.convention.KtorConventionPlugin"
+        }
+        register("kover") {
+            id = "familychore.kover"
+            implementationClass = "org.aals.family.chore.convention.KoverConventionPlugin"
         }
     }
 }

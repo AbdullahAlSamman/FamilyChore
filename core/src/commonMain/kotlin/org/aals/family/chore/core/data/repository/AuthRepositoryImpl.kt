@@ -88,6 +88,10 @@ class AuthRepositoryImpl(
                 .first().let { Result.Success(it) }
         }
         return pairingDataSource.getFamilyMembers(familyId).map { it.users }
+            .onSuccess { members -> saveFamilyMembers(familyId, members) }
+            .orSaved("members of family $familyId") {
+                userDao.getUsers(familyId).first().map { it.toUser() }.ifEmpty { null }
+            }
     }
 
     override suspend fun addFamilyMember(
@@ -198,6 +202,55 @@ class AuthRepositoryImpl(
             return getUser(userId)
         }
         return pairingDataSource.getUser(userId)
+            .onSuccess { user -> userDao.upsertUser(user.toSavedEntity()) }
+            .orSaved("user $userId") {
+                val familyId = tokenStorage.getFamilyId()
+                userDao.getUserById(userId)?.takeIf { it.familyId == familyId }?.toUser()
+            }
+    }
+
+    /**
+     * Paired mode keeps a Room copy of the users so the dashboard can open from saved data while the
+     * server is down. The saved members of the family are replaced as a whole, so removed members go.
+     */
+    private suspend fun saveFamilyMembers(familyId: String, members: List<User>) {
+        val ownMembers = members.filter { it.familyId == familyId }
+        if (ownMembers.isEmpty()) return
+        userDao.replaceFamilyUsers(familyId, ownMembers.map { it.toSavedEntity() })
+    }
+
+    /**
+     * The server copy of a user, keeping the device-only columns of the saved row: the local PIN hash
+     * (offline mode) and the profile picture. That column is a device file path that
+     * `ProfilePictureRepositoryImpl` loads and deletes, so a server value is never written into it.
+     */
+    private suspend fun User.toSavedEntity(): UserEntity {
+        val saved = userDao.getUserById(id)?.takeIf { it.familyId == familyId }
+        return toEntity().copy(pin = saved?.pin, profilePicture = saved?.profilePicture)
+    }
+
+    /**
+     * When the server cannot be reached (connection refused, timeout, no network), returns the saved
+     * Room copy instead of the error. Other errors (e.g. UNAUTHORIZED, NOT_FOUND) and a missing saved
+     * copy keep the original error, so revoked sessions and first launches still fail.
+     */
+    private suspend fun <T> Result<T, DataError.Network>.orSaved(
+        what: String,
+        saved: suspend () -> T?,
+    ): Result<T, DataError.Network> {
+        val error = (this as? Result.Error)?.error ?: return this
+        if (error !in SERVER_UNREACHABLE_ERRORS) return this
+        val savedValue = saved() ?: return this
+        logger.w { "Server unreachable ($error); using saved $what" }
+        return Result.Success(savedValue)
+    }
+
+    private companion object {
+        val SERVER_UNREACHABLE_ERRORS = setOf(
+            DataError.Network.NO_INTERNET,
+            DataError.Network.REQUEST_TIMEOUT,
+            DataError.Network.SERVICE_UNAVAILABLE,
+        )
     }
 }
 

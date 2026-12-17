@@ -8,7 +8,7 @@ This module handles the onboarding and authentication flow for the FamilyChore a
 - **CreateFamilyScreen**: Allows parents to initialize a new family hub and parent profile.
 - **QrScannerScreen**: Handles scanning the pairing QR code from a parent device.
 - **UserSelectionScreen**: Fetches and displays available profiles in a paired family.
-- **PinEntryScreen**: Handles PIN setup (for new users) and verification (for existing users).
+- **PinEntryScreen**: Handles PIN setup (for new users) and verification (for existing users). `PinEntryViewModel` declares `userRole` before its `init` block (initializers run in source order), so the role loaded at init is reused on verify without a second `getUser` call.
 
 ## Architecture
 Follows the project's strict MVI pattern:

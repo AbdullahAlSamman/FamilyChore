@@ -165,4 +165,21 @@ class PinEntryViewModelTest {
             assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.PARENT))
         }
     }
+
+    @Test
+    fun `role loaded during init is reused on verify without refetching the user`() = runTest {
+        authRepository.users.add(User(userId, "f1", "Parent", UserRole.PARENT, 0, true))
+        viewModel = PinEntryViewModel(
+            authRepository,
+            SavedStateHandle(mapOf("userId" to userId)),
+            Logger.withTag("Test")
+        )
+
+        viewModel.events.test {
+            viewModel.onAction(PinEntryAction.OnPinChange("1234"))
+            viewModel.onAction(PinEntryAction.OnSubmit)
+            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.PARENT))
+        }
+        assertThat(authRepository.getUserCalls).isEqualTo(1)
+    }
 }

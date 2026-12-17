@@ -1,16 +1,35 @@
 name: CI Android & JVM Unit Tests
 
 on:
+  # Push to develop (default branch) is the only run that writes the Gradle cache;
+  # setup-gradle keeps PR runs read-only, so they reuse what develop saved.
+  push:
+    branches:
+      - develop
+    paths-ignore:
+      - '**.md'
+      - '.claude/**'
+      - 'artifacts/**'
   pull_request:
     branches:
       - main
       - develop
+    paths-ignore:
+      - '**.md'
+      - '.claude/**'
+      - 'artifacts/**'
+
+# A new push to the same PR cancels its running build; develop pushes always finish so the cache gets saved.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit-tests:
     name: Run Android & JVM Unit Tests
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 20
+
     steps:
       - name: Checkout Project
         uses: actions/checkout@v4

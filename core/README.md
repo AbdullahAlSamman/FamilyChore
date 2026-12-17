@@ -39,7 +39,7 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
 
 ## Preferences, session and locale
 - `AppPreferencesRepository` (language, offline mode, server URL/name) and `SessionRepository` (token, family, user, clear) wrap `TokenStorage`. Presentation (ViewModels, `App.kt`) must use these, never `TokenStorage` directly.
-- `AppLocaleApplier` (domain) applies the selected language per platform via `platformModule`: Android updates default locale + application resources, JVM sets the default locale.
+- `AppLocaleApplier` (domain) applies the selected language per platform via `platformModule`: Android updates default locale + application resources, JVM sets the default locale. Android also re-applies the last language from a `ComponentCallbacks` on every configuration change (the activity handles rotation/locale itself, so the system would otherwise reset `Locale.getDefault()` and app resources to the device language). Compose layout direction is driven separately by the chosen language.
 - TODO (iOS): `IosAppLocaleApplier` is a no-op until NSLocale/AppleLanguages handling is implemented and verified on a Mac.
 - Android `CameraCaptureView` gets its `Context` from the `AndroidView` factory (not `LocalContext`) and uses a main-looper executor. Not verified on a device in this change.
 - `BackgroundSyncScheduler` (domain) is implemented by `ChoreBackgroundSyncScheduler`, which delegates to the per-platform `ChoreSyncScheduler`; ViewModels depend only on the interface.

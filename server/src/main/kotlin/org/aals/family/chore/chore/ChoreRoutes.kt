@@ -1,5 +1,6 @@
 package org.aals.family.chore.chore
 
+import org.aals.family.chore.core.data.mapper.toDto
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -272,7 +273,8 @@ fun Chore.toDto(): ChoreDto = ChoreDto(
     iconName = iconName,
     parentChoreId = parentChoreId,
     dueDate = dueDate,
-    proofFileId = proofFileId
+    proofFileId = proofFileId,
+    proofs = proofs.map { it.toDto() }
 )
 
 internal fun contentTypeFor(fileName: String): ContentType =

@@ -30,7 +30,7 @@ object DatabaseFactory {
         Database.connect(dataSource)
 
         transaction {
-            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable)
+            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable)
         }
     }
 
@@ -109,4 +109,22 @@ object ChoresTable : Table("chores") {
     val proofFileId = varchar("proof_file_id", 255).nullable()
 
     override val primaryKey = PrimaryKey(id)
+}
+
+/** Every photo-proof submission. Rows are never deleted: parents compare attempts and the table is the proof audit trail. */
+object ChoreProofsTable : Table("chore_proofs") {
+    val id = varchar("id", 50)
+    val choreId = varchar("chore_id", 100)
+    val familyId = varchar("family_id", 50) references FamiliesTable.id
+    val fileId = varchar("file_id", 255)
+    val uploadedAt = long("uploaded_at")
+    val outcome = varchar("outcome", 20)
+    val decidedAt = long("decided_at").nullable()
+    val decidedBy = varchar("decided_by", 50).nullable()
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        index(isUnique = false, familyId, choreId)
+    }
 }

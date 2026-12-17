@@ -109,7 +109,6 @@ fun Route.photoProofRoutes(
                 )
             }
 
-            val oldProofFileId = chore.proofFileId
             val savedFileId = fileId
             if (savedFileId != null) {
                 val updated = choreRepository.updateChoreProof(choreId, familyId, savedFileId)
@@ -120,9 +119,7 @@ fun Route.photoProofRoutes(
                         ErrorResponse("Chore changed while uploading; proof was not saved")
                     )
                 }
-                if (!oldProofFileId.isNullOrBlank() && oldProofFileId != savedFileId) {
-                    fileStorage.deleteFile(oldProofFileId)
-                }
+                // Earlier submissions stay on disk: they are the chore's proof history (see chore_proofs).
                 val updatedChore = choreRepository.getChoresByFamily(familyId).find { it.id == choreId }
                 if (updatedChore != null) {
                     sessionManager.broadcastChoreUpdate(familyId, updatedChore.toDto())
@@ -145,6 +142,11 @@ fun Route.photoProofRoutes(
                 return@get call.respond(HttpStatusCode.BadRequest)
             }
             val fileId = "$familyId/$choreId/${fileIdParams.joinToString("/")}"
+            // Only files recorded as this chore's proofs; other files in the chore folder (e.g. its icon) are not served here.
+            if (!choreRepository.isProofOfChore(choreId, familyId, fileId)) {
+                Logger.w { "Proof download refused: $fileId is not a proof of chore $choreId" }
+                return@get call.respond(HttpStatusCode.NotFound, ErrorResponse("Proof not found"))
+            }
 
             val inputStream = fileStorage.getFile(fileId)
             if (inputStream != null) {

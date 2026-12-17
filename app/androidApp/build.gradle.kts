@@ -1,8 +1,8 @@
 import com.android.build.api.dsl.ApplicationExtension
 
 plugins {
-    id("familychore.android.application")
-    id("familychore.compose")
+    alias(libs.plugins.familychore.android.application)
+    alias(libs.plugins.familychore.compose)
 }
 
 dependencies {

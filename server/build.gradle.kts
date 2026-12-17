@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.kotlinJvm)
     application
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.familychore.kover)
 }
 
 group = "org.aals.family.chore"

@@ -43,6 +43,23 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Server tests: `./gradlew :server:test`
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
 
+### Unit test coverage
+
+Kover measures unit-test coverage and merges it across `:core`, `:feature:auth`, `:feature:dashboard`, `:server` and `:app:shared`:
+
+```shell
+./gradlew :koverHtmlReport :koverVerify
+```
+
+- The report is in `build/reports/kover/html/index.html` (XML: `build/reports/kover/report.xml`).
+- The target is 60% line coverage. It is report-only: below 60%, `koverVerify` and CI show a warning but do not fail.
+- UI composables are excluded. Screenshot tests will cover them instead (issue #48).
+- Baseline on 2026-12-17, after exclusions: 57.9% line, 38.1% branch.
+- Only JVM tests (`jvmTest`, `:server:test`) feed coverage. Android host tests are not enabled in the KMP library targets, so androidMain classes (e.g. `ChoreSyncWorker`, `AndroidServerDiscovery`) count as uncovered.
+- CI (`.github/workflows/unit_tests.yml`) runs coverage in the same job as the unit tests. It writes the numbers to the job summary and uploads the `coverage-report` artifact.
+
+Exclusion rules live in `familychore.kover`; see `build-logic/README.md`.
+
 ---
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…

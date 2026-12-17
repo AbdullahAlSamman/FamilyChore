@@ -1,6 +1,6 @@
 plugins {
-    id("familychore.kmp.library")
-    id("familychore.compose")
+    alias(libs.plugins.familychore.kmp.library)
+    alias(libs.plugins.familychore.compose)
     alias(libs.plugins.kotlinSerialization)
 }
 

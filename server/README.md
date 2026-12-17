@@ -26,3 +26,4 @@ The `:server` module contains the Ktor backend application. It serves as the loc
 ## Testing
 - Integration tests are located in `src/test`.
 - Uses `ktor-server-test-host` for endpoint verification (`PhotoProofRoutesTest`: proof history stays downloadable, non-proof files in a chore folder get 404).
+- Coverage: `./gradlew :server:koverHtmlReport` (report in `server/build/reports/kover/html/`). The server is also part of the merged root report (`./gradlew :koverHtmlReport`).

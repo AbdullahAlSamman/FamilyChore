@@ -20,7 +20,7 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
-          cache: 'gradle'
+          # No cache here: setup-gradle below caches Gradle; caching twice slows every run.
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -28,12 +28,54 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Android & JVM Unit Tests
+      - name: Run Android & JVM Unit Tests with Coverage
         env:
           # GitHub Actions runners have 7GB of RAM total.
           # Limit the Gradle Daemon to 3GB to prevent the OS from killing the process (OOM).
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g"
-        run: ./gradlew testDebugUnitTest jvmTest test --no-daemon --continue --stacktrace -Dksp.useKSP2=true -Dkotlin.compiler.execution.strategy=in-process
+        run: ./gradlew testDebugUnitTest jvmTest test :koverXmlReport :koverHtmlReport :koverVerify --no-daemon --continue --stacktrace -Dksp.useKSP2=true -Dkotlin.compiler.execution.strategy=in-process
+
+      # Coverage is report-only: below 60% line coverage shows a warning, it never fails the job.
+      # UI composables are excluded (see build-logic/README.md).
+      - name: Coverage Summary
+        if: always()
+        run: |
+          REPORT=build/reports/kover/report.xml
+          if [ ! -f "$REPORT" ]; then
+            echo "::warning::Coverage report not generated."
+            exit 0
+          fi
+          python3 - "$REPORT" <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+          MIN_LINE = 60.0
+          root = ET.parse(sys.argv[1]).getroot()
+          def pct(node, kind):
+              for c in node.findall("counter"):
+                  if c.get("type") == kind:
+                      missed, covered = int(c.get("missed")), int(c.get("covered"))
+                      total = missed + covered
+                      return (100.0 * covered / total if total else 0.0), covered, total
+              return 0.0, 0, 0
+          line, lc, lt = pct(root, "LINE")
+          branch, bc, bt = pct(root, "BRANCH")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("## Unit test coverage\n")
+              summary.write(f"- Line: **{line:.1f}%** ({lc}/{lt}), target {MIN_LINE:.0f}%\n")
+              summary.write(f"- Branch: **{branch:.1f}%** ({bc}/{bt})\n\n")
+              summary.write("Full HTML report: **coverage-report** artifact.\n")
+          print(f"Line coverage {line:.1f}%, branch coverage {branch:.1f}%")
+          if line < MIN_LINE:
+              print(f"::warning title=Coverage::Unit test line coverage {line:.1f}% is below {MIN_LINE:.0f}%")
+          PY
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          retention-days: 7
+          if-no-files-found: ignore
+          path: build/reports/kover/
 
       - name: Show JVM Crash Logs
         if: failure()

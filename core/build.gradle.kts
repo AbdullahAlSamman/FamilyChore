@@ -1,9 +1,9 @@
 plugins {
-    id("familychore.kmp.library")
-    id("familychore.compose")
-    id("familychore.room")
-    id("familychore.ktor")
-    id("familychore.koin")
+    alias(libs.plugins.familychore.kmp.library)
+    alias(libs.plugins.familychore.compose)
+    alias(libs.plugins.familychore.room)
+    alias(libs.plugins.familychore.ktor)
+    alias(libs.plugins.familychore.koin)
 }
 
 compose.resources {

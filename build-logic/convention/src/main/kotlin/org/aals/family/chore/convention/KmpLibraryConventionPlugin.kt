@@ -14,6 +14,7 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
             with(pluginManager) {
                 apply("org.jetbrains.kotlin.multiplatform")
                 apply("com.android.kotlin.multiplatform.library")
+                apply("familychore.kover")
             }
 
             val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")

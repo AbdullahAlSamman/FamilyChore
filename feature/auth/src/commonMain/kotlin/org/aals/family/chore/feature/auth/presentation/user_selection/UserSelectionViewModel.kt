@@ -76,6 +76,14 @@ class UserSelectionViewModel(
             .launchIn(viewModelScope)
     }
 
+    /**
+     * While the paired server is down the list comes from saved Room data, whose `requiresPin` may be
+     * stale (a PIN added since the last sync). Fail closed: only skip the PIN screen when the list is
+     * current, i.e. single-device offline mode or a reachable server.
+     */
+    private fun canTrustListedPinSetting(): Boolean =
+        currentConnectivityStatus.isOfflineMode || currentConnectivityStatus.isServerReachable
+
     fun onAction(action: UserSelectionAction) {
         when (action) {
             is UserSelectionAction.OnUserClick -> {
@@ -83,7 +91,7 @@ class UserSelectionViewModel(
                 if (pairingToken != null) {
                     confirmPairing(action.user.id)
                 } else {
-                    if (action.user.role == UserRole.CHILD && !action.user.requiresPin) {
+                    if (action.user.role == UserRole.CHILD && !action.user.requiresPin && canTrustListedPinSetting()) {
                         logger.d { "PIN not required for child, bypassing" }
                         viewModelScope.launch {
                             authRepository.selectUser(action.user.id)

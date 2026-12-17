@@ -9,6 +9,7 @@ import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
@@ -32,6 +33,7 @@ class ChildDashboardViewModel(
     transactionRepository: TransactionRepository,
     choreRepository: ChoreRepository,
     observeConnectivityUseCase: ObserveConnectivityUseCase,
+    connectivityRepository: ConnectivityRepository,
     choreGenerationUseCase: ChoreGenerationUseCase,
     appPreferences: AppPreferencesRepository,
     hardwareAvailabilityRepository: HardwareAvailabilityRepository,
@@ -45,6 +47,7 @@ class ChildDashboardViewModel(
     transactionRepository = transactionRepository,
     choreRepository = choreRepository,
     observeConnectivityUseCase = observeConnectivityUseCase,
+    connectivityRepository = connectivityRepository,
     choreGenerationUseCase = choreGenerationUseCase,
     appPreferences = appPreferences,
     hardwareAvailabilityRepository = hardwareAvailabilityRepository,

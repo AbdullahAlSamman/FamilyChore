@@ -97,7 +97,7 @@ fun ChildTodayContent(
                                 if (chore.status == org.aals.family.chore.core.domain.model.ChoreStatus.PENDING || 
                                     chore.status == org.aals.family.chore.core.domain.model.ChoreStatus.IN_PROGRESS) {
                                     androidx.compose.material3.Button(
-                                        enabled = !state.role.isUploadingProof,
+                                        enabled = !state.role.isUploadingProof && state.shared.canModify,
                                         onClick = {
                                             if (chore.requiresPhotoProof) {
                                                 onAction(DashboardAction.StartPhotoProofCapture(chore.id))

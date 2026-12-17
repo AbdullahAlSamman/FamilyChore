@@ -131,6 +131,7 @@ import org.aals.family.chore.core.presentation.components.MemberAvatar
 import org.aals.family.chore.core.presentation.permissions.rememberCameraPermissionManager
 import org.aals.family.chore.feature.dashboard.presentation.DashboardAction
 import org.aals.family.chore.feature.dashboard.presentation.DashboardState
+import org.aals.family.chore.feature.dashboard.presentation.NEW_CHORE_ID
 import org.aals.family.chore.feature.dashboard.presentation.ParentRoleState
 import org.jetbrains.compose.resources.stringResource
 
@@ -205,7 +206,7 @@ fun ParentTasksContent(
                 stringResource(Res.string.task_management_title),
                 style = MaterialTheme.typography.titleLarge
             )
-            Button(onClick = { showAddDialog = true }) {
+            Button(onClick = { showAddDialog = true }, enabled = state.shared.canModify) {
                 Icon(Icons.Default.AddCircle, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(Res.string.task_management_add_chore))
@@ -231,7 +232,9 @@ fun ParentTasksContent(
                                     size = 48.dp,
                                     modifier = Modifier
                                         .padding(end = 12.dp)
-                                        .clickable { onAction(DashboardAction.ShowChoreImageSourceDialog(chore.id)) }
+                                        .clickable(enabled = state.shared.canModify) {
+                                            onAction(DashboardAction.ShowChoreImageSourceDialog(chore.id))
+                                        }
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(chore.name, style = MaterialTheme.typography.titleMedium)
@@ -257,10 +260,16 @@ fun ParentTasksContent(
                                             Text(stringResource(Res.string.view_proof))
                                         }
                                     }
-                                    Button(onClick = { onAction(DashboardAction.ApproveChore(chore.id, chore.assignedTo)) }) {
+                                    Button(
+                                        onClick = { onAction(DashboardAction.ApproveChore(chore.id, chore.assignedTo)) },
+                                        enabled = state.shared.canModify,
+                                    ) {
                                         Text(stringResource(Res.string.approve))
                                     }
-                                    Button(onClick = { onAction(DashboardAction.DeclineChore(chore.id, chore.assignedTo)) }) {
+                                    Button(
+                                        onClick = { onAction(DashboardAction.DeclineChore(chore.id, chore.assignedTo)) },
+                                        enabled = state.shared.canModify,
+                                    ) {
                                         Text(stringResource(Res.string.decline))
                                     }
                                 }
@@ -290,7 +299,7 @@ fun ParentTasksContent(
                             size = 56.dp,
                             modifier = Modifier
                                 .padding(end = 12.dp)
-                                .clickable { onAction(DashboardAction.ShowChoreImageSourceDialog("NEW_CHORE")) }
+                                .clickable { onAction(DashboardAction.ShowChoreImageSourceDialog(NEW_CHORE_ID)) }
                         )
                         OutlinedTextField(
                             value = choreName,
@@ -473,7 +482,7 @@ fun ParentTasksContent(
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Button(onClick = {
+                        Button(enabled = state.shared.canModify, onClick = {
                             onAction(DashboardAction.CreateChore(
                                 name = choreName,
                                 points = points.toIntOrNull() ?: 0,
@@ -674,7 +683,7 @@ fun FamilyManagementContent(
                     enabled = !addMemberForm.isAdding && 
                         addMemberForm.nickname.isNotBlank() && 
                         (!isParent || addMemberForm.pin.isNotBlank()) &&
-                        (state.shared.isServerReachable || state.shared.isOfflineMode)
+                        state.shared.canModify
                 ) {
                     if (addMemberForm.isAdding) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp))
@@ -693,7 +702,7 @@ fun FamilyManagementContent(
                     user = member,
                     picturePath = state.role.memberPictures[member.id],
                     onAction = onAction,
-                    isOnline = state.shared.isServerReachable,
+                    canModify = state.shared.canModify,
                 )
             }
         }
@@ -732,7 +741,7 @@ fun FamilyMemberCard(
     user: User,
     picturePath: String?,
     onAction: (DashboardAction) -> Unit,
-    isOnline: Boolean
+    canModify: Boolean
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -761,12 +770,12 @@ fun FamilyMemberCard(
                         checked = user.requiresPin,
                         onCheckedChange = { onAction(DashboardAction.UpdateUserPinRequirement(user.id, it)) },
                         modifier = Modifier.layoutScale(0.7f),
-                        enabled = isOnline
+                        enabled = canModify
                     )
                 }
                 IconButton(
                     onClick = { onAction(DashboardAction.ChangeMemberPin(user.id)) },
-                    enabled = isOnline
+                    enabled = canModify
                 ) {
                     Icon(
                         Icons.Default.Password,
@@ -775,14 +784,14 @@ fun FamilyMemberCard(
                 }
                 IconButton(
                     onClick = { onAction(DashboardAction.ShowPictureSourceDialog(user.id)) },
-                    enabled = isOnline
+                    enabled = canModify
                 ) {
                     Icon(
                         Icons.Default.AddPhotoAlternate,
                         contentDescription = stringResource(Res.string.change_picture)
                     )
                 }
-                IconButton(onClick = { onAction(DashboardAction.ShowInviteQr(user.id)) }) {
+                IconButton(onClick = { onAction(DashboardAction.ShowInviteQr(user.id)) }, enabled = canModify) {
                     Icon(Icons.Default.QrCode, contentDescription = stringResource(Res.string.family_management_invite_member))
                 }
             }
@@ -832,7 +841,7 @@ fun BehaviorTabContent(
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
             items(state.role.behaviorItems) { item ->
-                BehaviorCard(item = item) {
+                BehaviorCard(item = item, enabled = state.shared.canModify) {
                     state.role.selectedAssigneeId?.let { userId ->
                         onAction(DashboardAction.AwardPoints(userId, item))
                     }
@@ -843,9 +852,10 @@ fun BehaviorTabContent(
 }
 
 @Composable
-fun BehaviorCard(item: BehaviorItem, onClick: () -> Unit) {
+fun BehaviorCard(item: BehaviorItem, enabled: Boolean = true, onClick: () -> Unit) {
     Card(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = if (item.points >= 0) 

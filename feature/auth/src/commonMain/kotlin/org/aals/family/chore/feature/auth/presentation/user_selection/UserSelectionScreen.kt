@@ -37,7 +37,7 @@ import familychore.core.generated.resources.user_selection_screen_title
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.presentation.ObserveAsEvents
 import org.aals.family.chore.core.presentation.components.MemberAvatar
-import org.aals.family.chore.feature.auth.presentation.components.ConnectivityBanner
+import org.aals.family.chore.core.presentation.components.ConnectivityBanner
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -87,7 +87,7 @@ fun UserSelectionScreen(
                     },
                 )
                 if (!state.isOfflineMode) {
-                    ConnectivityBanner(isReachable = state.isServerReachable)
+                    ConnectivityBanner(visible = !state.isServerReachable)
                 }
             }
         },

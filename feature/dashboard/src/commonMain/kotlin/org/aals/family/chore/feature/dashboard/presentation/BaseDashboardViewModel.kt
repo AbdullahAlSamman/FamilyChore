@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.connectivity_action_blocked
+import familychore.core.generated.resources.connectivity_back_online
 import familychore.core.generated.resources.dashboard_load_failed_error
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -22,11 +25,13 @@ import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.TimeProvider
+import org.aals.family.chore.core.domain.util.formatSyncTime
 import org.aals.family.chore.core.domain.util.getOrElse
 import org.aals.family.chore.core.domain.util.map
 import org.aals.family.chore.core.domain.util.DataError
@@ -51,6 +56,7 @@ abstract class BaseDashboardViewModel<R : Any>(
     protected val transactionRepository: TransactionRepository,
     protected val choreRepository: ChoreRepository,
     private val observeConnectivityUseCase: ObserveConnectivityUseCase,
+    private val connectivityRepository: ConnectivityRepository,
     private val choreGenerationUseCase: ChoreGenerationUseCase,
     protected val appPreferences: AppPreferencesRepository,
     private val hardwareAvailabilityRepository: HardwareAvailabilityRepository,
@@ -77,6 +83,10 @@ abstract class BaseDashboardViewModel<R : Any>(
     }
 
     fun onAction(action: DashboardAction) {
+        if (action.changesServerData && currentSuccess()?.shared?.canModify == false) {
+            rejectWhileDisconnected(action)
+            return
+        }
         when (action) {
             DashboardAction.Refresh -> loadDashboardData(isRefreshing = true)
             DashboardAction.Logout -> {
@@ -92,6 +102,7 @@ abstract class BaseDashboardViewModel<R : Any>(
                     logger.w { "Ignoring tab ${action.tab::class.simpleName} on $expectedRole dashboard" }
                 }
             }
+            DashboardAction.RetryConnection -> viewModelScope.launch { connectivityRepository.checkHealth() }
             is DashboardAction.ChangeLanguage -> viewModelScope.launch { appPreferences.setLanguage(action.language) }
             DashboardAction.NavigateToSettings -> viewModelScope.launch { _events.send(DashboardEvent.NavigateToSettings) }
             DashboardAction.StartCameraCapture -> {
@@ -247,10 +258,12 @@ abstract class BaseDashboardViewModel<R : Any>(
                 .launchIn(this)
 
             if (!isOffline) {
-                // Keep the websocket collection active; the remote data source upserts into Room,
-                // which re-emits through the chore flow above.
+                // Keep the websocket collection active; the repository upserts into Room (which re-emits
+                // through the chore flow above) and reconnects on its own. The catch is a safeguard: a
+                // failure here must never cancel the sibling Room collections or crash the app.
                 choreRepository.observeRemoteChanges(user.familyId)
                     .onEach { logger.d { "Received remote chore change" } }
+                    .catch { error -> logger.e(error) { "Remote chore sync stopped" } }
                     .launchIn(this)
             }
         }
@@ -319,16 +332,44 @@ abstract class BaseDashboardViewModel<R : Any>(
     }
 
     private fun observeConnectivity() {
+        var wasReachable = true
         observeConnectivityUseCase()
             .onEach { status ->
                 updateShared {
                     it.copy(
                         isOfflineMode = status.isOfflineMode,
                         isServerReachable = status.isServerReachable,
+                        lastSyncedLabel = status.lastSyncedAt?.let { at -> formatSyncTime(at, timeProvider.now()) },
                     )
                 }
+                val reconnected = !wasReachable && status.isServerReachable
+                wasReachable = status.isServerReachable
+                if (reconnected && !status.isOfflineMode) onServerReconnected()
             }
             .launchIn(viewModelScope)
+    }
+
+    /** The server is back: pull what changed during the outage into Room, then tell the user. */
+    private fun onServerReconnected() {
+        val familyId = currentSuccess()?.shared?.user?.familyId ?: return
+        logger.i { "Server reachable again; re-syncing family $familyId" }
+        viewModelScope.launch {
+            choreRepository.syncChores(familyId).onFailure { logger.e { "Re-sync of chores failed: $it" } }
+            transactionRepository.syncTransactions(familyId).onFailure { logger.e { "Re-sync of transactions failed: $it" } }
+            _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.connectivity_back_online)))
+        }
+    }
+
+    /** A data-changing action arrived while the server is down: drop it, close the camera if open, explain why. */
+    private fun rejectWhileDisconnected(action: DashboardAction) {
+        logger.w { "Ignoring ${action::class.simpleName}: server unreachable" }
+        if (currentSuccess()?.shared?.showCameraCapture == true) {
+            updateShared { it.copy(showCameraCapture = false) }
+            onCameraCancelled()
+        }
+        viewModelScope.launch {
+            _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.connectivity_action_blocked)))
+        }
     }
 
     private fun observeLanguage() {

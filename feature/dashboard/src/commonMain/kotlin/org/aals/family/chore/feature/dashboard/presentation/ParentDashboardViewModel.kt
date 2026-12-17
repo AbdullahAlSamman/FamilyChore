@@ -33,6 +33,7 @@ import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
 import org.aals.family.chore.core.domain.repository.ProfilePictureRepository
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
@@ -69,6 +70,7 @@ class ParentDashboardViewModel(
     transactionRepository: TransactionRepository,
     choreRepository: ChoreRepository,
     observeConnectivityUseCase: ObserveConnectivityUseCase,
+    connectivityRepository: ConnectivityRepository,
     choreGenerationUseCase: ChoreGenerationUseCase,
     appPreferences: AppPreferencesRepository,
     private val profilePictureRepository: ProfilePictureRepository,
@@ -83,6 +85,7 @@ class ParentDashboardViewModel(
     transactionRepository = transactionRepository,
     choreRepository = choreRepository,
     observeConnectivityUseCase = observeConnectivityUseCase,
+    connectivityRepository = connectivityRepository,
     choreGenerationUseCase = choreGenerationUseCase,
     appPreferences = appPreferences,
     hardwareAvailabilityRepository = hardwareAvailabilityRepository,
@@ -254,7 +257,7 @@ class ParentDashboardViewModel(
                 it.copy(showChorePresetPicker = false)
             }
             is DashboardAction.SelectChorePreset -> {
-                if (action.choreId == "NEW_CHORE") {
+                if (action.choreId == NEW_CHORE_ID) {
                     val currentTemp = (_state.value as? DashboardState.Success)?.role?.addChoreForm?.tempImagePath
                     if (currentTemp != null) {
                         viewModelScope.launch { choreRepository.clearTempChoreImage(currentTemp) }
@@ -272,7 +275,7 @@ class ParentDashboardViewModel(
                 }
             }
             is DashboardAction.OnChoreImagePicked -> {
-                if (action.choreId == "NEW_CHORE") {
+                if (action.choreId == NEW_CHORE_ID) {
                     viewModelScope.launch {
                         val currentTemp = (_state.value as? DashboardState.Success)?.role?.addChoreForm?.tempImagePath
                         if (currentTemp != null) {
@@ -296,7 +299,7 @@ class ParentDashboardViewModel(
                 }
             }
             is DashboardAction.ClearChoreImage -> {
-                if (action.choreId == "NEW_CHORE") {
+                if (action.choreId == NEW_CHORE_ID) {
                     val currentTemp = (_state.value as? DashboardState.Success)?.role?.addChoreForm?.tempImagePath
                     if (currentTemp != null) {
                         viewModelScope.launch { choreRepository.clearTempChoreImage(currentTemp) }
@@ -382,7 +385,7 @@ class ParentDashboardViewModel(
     }
 
     private fun openChoreImageSourceDialog(choreId: String) {
-        val exists = choreId == "NEW_CHORE" || ((_state.value as? DashboardState.Success)?.shared?.chores?.any { it.id == choreId } ?: false)
+        val exists = choreId == NEW_CHORE_ID || ((_state.value as? DashboardState.Success)?.shared?.chores?.any { it.id == choreId } ?: false)
         if (exists) {
             updateRole { it.copy(choreImageTarget = choreId, showChorePresetPicker = false, isSavingChoreImage = false) }
         }
@@ -434,9 +437,8 @@ class ParentDashboardViewModel(
     }
 
     private fun addMember(nickname: String, role: UserRole, pin: String?) {
+        // Reachability is enforced by the onAction gate (changesServerData).
         val currentState = _state.value as? DashboardState.Success ?: return
-        if (!currentState.shared.isServerReachable && !currentState.shared.isOfflineMode) return
-
         val error = AuthValidator.validateNickname(nickname)
         if (error != null) {
             updateRole { it.copy(addMemberForm = it.addMemberForm.copy(nicknameError = error.toUiText())) }
@@ -575,8 +577,9 @@ class ParentDashboardViewModel(
 
     private fun showInviteQr(userId: String?, role: UserRole?) {
         val currentState = _state.value as? DashboardState.Success ?: return
-        if (currentState.shared.isOfflineMode || !currentState.shared.isServerReachable) return
-        
+        // Single-device mode has no server to pair with. Reachability is enforced by the onAction gate.
+        if (currentState.shared.isOfflineMode) return
+
         viewModelScope.launch {
             authRepository.generatePairingToken(currentState.shared.user.familyId)
                 .onSuccess { token ->

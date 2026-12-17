@@ -35,4 +35,4 @@ The app supports English and Arabic with full RTL support.
 
 ## Language handling
 - `MainViewModel` applies the language through `AppLocaleApplier` (core) on startup and on every change; `LanguageProvider` (Android) only provides layout direction and a locale-adjusted `Configuration` and has no side effects in composition.
-- Logout is handled by `MainViewModel.onLogout(familyId)`, which clears the session and emits `MainEvent` (`NavigateToUserSelection` / `NavigateToAuth`); `App.kt` only navigates. Background sync is scheduled through the domain `BackgroundSyncScheduler`.
+- Logout is handled by `MainViewModel.onLogout(familyId)`, which clears the session and emits `MainEvent` (`NavigateToUserSelection` / `NavigateToAuth`); `App.kt` only navigates. Background sync is scheduled through the domain `BackgroundSyncScheduler`. A full logout (no family kept, `clear()`) also cancels it, so the old family's chores stop syncing into Room; logging out to user selection keeps it running for the same family.

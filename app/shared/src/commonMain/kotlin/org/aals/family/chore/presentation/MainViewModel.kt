@@ -56,6 +56,8 @@ class MainViewModel(
                 _events.send(MainEvent.NavigateToUserSelection(targetFamilyId))
             } else {
                 sessionRepository.clear()
+                // Device leaves the family: stop syncing the old family's data into Room.
+                syncScheduler.cancel()
                 _events.send(MainEvent.NavigateToAuth)
             }
         }

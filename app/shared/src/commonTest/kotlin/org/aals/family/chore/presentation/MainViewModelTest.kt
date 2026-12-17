@@ -35,7 +35,8 @@ class RecordingLocaleApplier : org.aals.family.chore.core.domain.locale.AppLocal
 class RecordingSyncScheduler : org.aals.family.chore.core.domain.sync.BackgroundSyncScheduler {
     val scheduled = mutableListOf<String>()
     override fun schedule(familyId: String) { scheduled += familyId }
-    override fun cancel() = Unit
+    var cancelCount = 0
+    override fun cancel() { cancelCount++ }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -197,6 +198,8 @@ class MainViewModelTest {
             assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToUserSelection("family_123"))
         }
         assertThat(tokenStorage.getToken()).isEqualTo(null)
+        // Family is kept, so its background sync keeps running.
+        assertThat(syncScheduler.cancelCount).isEqualTo(0)
     }
 
     @Test
@@ -209,6 +212,7 @@ class MainViewModelTest {
             advanceUntilIdle()
             assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToAuth)
         }
+        assertThat(syncScheduler.cancelCount).isEqualTo(1)
     }
 
     @Test

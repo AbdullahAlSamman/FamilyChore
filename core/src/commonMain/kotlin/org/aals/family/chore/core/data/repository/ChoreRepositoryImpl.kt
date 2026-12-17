@@ -29,6 +29,9 @@ import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -148,6 +151,11 @@ class ChoreRepositoryImpl(
      * and the socket is reopened after an exponential backoff ([RECONNECT_INITIAL_DELAY] doubling up to
      * [RECONNECT_MAX_DELAY]). The wait ends early when the server becomes reachable again. Each reconnect
      * first re-syncs chores so changes made during the outage reach Room. Does nothing in offline mode.
+     *
+     * A socket whose server vanished without closing TCP (sleep, power loss, Wi-Fi switch) can wait
+     * forever without an error, so the session is also closed when the health poll sees the server
+     * go from reachable to unreachable. The engine heartbeat ([org.aals.family.chore.core.data.remote.HttpClientFactory.WEBSOCKET_PING_INTERVAL])
+     * is a second guard on engines that support it.
      */
     override fun observeRemoteChanges(familyId: String): Flow<Unit> = flow {
         if (tokenStorage.getOfflineMode() == true) return@flow
@@ -159,6 +167,7 @@ class ChoreRepositoryImpl(
                 }
             }
             var failure: Throwable? = null
+            var serverLost = false
             emitAll(
                 choreDataSource.observeChoreSync(familyId)
                     .flowMap { choreDto ->
@@ -168,11 +177,15 @@ class ChoreRepositoryImpl(
                     }
                     // Only upstream errors: downstream errors and cancellation still propagate.
                     .catch { failure = it }
+                    .stopWhen(::serverLostSignal) { serverLost = true }
             )
             failures++
             val wait = reconnectDelay(failures)
-            failure?.let { logger.w(it) { "Chore sync socket for family $familyId failed; reconnecting in $wait" } }
-                ?: logger.w { "Chore sync socket for family $familyId closed; reconnecting in $wait" }
+            when {
+                serverLost -> logger.w { "Server unreachable; closed chore sync socket for family $familyId, reconnecting in $wait" }
+                failure != null -> logger.w(failure) { "Chore sync socket for family $familyId failed; reconnecting in $wait" }
+                else -> logger.w { "Chore sync socket for family $familyId closed; reconnecting in $wait" }
+            }
 
             val reachable = connectivityRepository.checkHealth() is Result.Success
             if (reachable) {
@@ -181,6 +194,14 @@ class ChoreRepositoryImpl(
                 withTimeoutOrNull(wait) { connectivityRepository.isServerReachable.first { it } }
             }
         }
+    }
+
+    /**
+     * Completes when the health poll sees the server go from reachable to unreachable. A stale
+     * `false` at subscription time is skipped, so a socket that just reconnected is not closed at once.
+     */
+    private suspend fun serverLostSignal() {
+        connectivityRepository.isServerReachable.dropWhile { !it }.first { !it }
     }
 
     /**
@@ -244,6 +265,24 @@ class ChoreRepositoryImpl(
             val exponent = (failures - 1).coerceIn(0, 5)
             return (RECONNECT_INITIAL_DELAY * (1 shl exponent)).coerceAtMost(RECONNECT_MAX_DELAY)
         }
+    }
+}
+
+/**
+ * Collects this flow until it ends or [signal] returns, whichever comes first. When [signal] wins,
+ * [onStopped] runs and the upstream collection is cancelled; the returned flow then completes normally.
+ */
+private fun <T> Flow<T>.stopWhen(signal: suspend () -> Unit, onStopped: () -> Unit): Flow<T> {
+    val upstream = this
+    return channelFlow {
+        val session = launch { upstream.collect { send(it) } }
+        val watcher = launch {
+            signal()
+            onStopped()
+            session.cancel()
+        }
+        session.join()
+        watcher.cancel()
     }
 }
 

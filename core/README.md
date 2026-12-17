@@ -31,7 +31,7 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
 - `ResultTest`: Tests functional operators.
 - `SafeCallTest`: Tests Ktor response mapping using `MockEngine`.
 - `UiTextTest`: Basic validation of string wrappers.
-- `ChoreRepositoryImplTest`: WebSocket reconnect loop (drop, clean close, backoff on virtual time, early reconnect when reachable, cancellation, collector errors not swallowed, offline mode, last sync time, malformed frames).
+- `ChoreRepositoryImplTest`: WebSocket reconnect loop (drop, clean close, backoff on virtual time, early reconnect when reachable, silent dead socket closed when the server goes unreachable, stale unreachable status ignored, cancellation, collector errors not swallowed, offline mode, last sync time, malformed frames).
 - `ConnectivityRepositoryImplTest`: 30s/5s adaptive polling and waking the poller on an outside health failure.
 - `FormatSyncTimeTest`: "Last synced" formatting (same day vs earlier day).
 
@@ -43,6 +43,7 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
   - `ConnectivityRepositoryImpl` polls `/health` every 30s while the server is reachable and every 5s while it is not. Any `checkHealth()` call updates `isServerReachable` at once and wakes the poller, so the interval switches immediately.
   - `ChoreDataSource.observeChoreSync` throws when the WebSocket fails or drops (for example `EOFException` when the server stops) and completes when the server closes it. Malformed frames are logged and skipped; `emit` sits outside any `try`.
   - `ChoreRepositoryImpl.observeRemoteChanges` never throws. On a drop or close it logs (Kermit), calls `checkHealth()` so the UI learns about the outage, waits (backoff 1s, 2s, 4s ... capped at 30s, ended early when the server becomes reachable), re-syncs chores, then reopens the socket. It returns nothing in offline mode and rethrows cancellation and collector errors.
+  - Dead sockets: a server that vanishes without closing TCP (sleep, power loss, Wi-Fi switch) leaves the socket waiting without an error. Two guards close it: (1) each socket session is cancelled when `isServerReachable` goes from true to false (a stale `false` at connect time is ignored), then the normal reconnect loop runs; (2) a 15s heartbeat (`HttpClientFactory.WEBSOCKET_PING_INTERVAL`, same as the server `pingPeriod`). The OkHttp engine ignores the WebSockets plugin's `pingIntervalMillis`, so Android and JVM `platformModule` also set `pingInterval` on the OkHttp config. iOS (Darwin) relies on guard (1); its heartbeat is unverified.
   - `TokenStorage.lastSyncedAt` (DataStore `last_synced_at`) records each successful chore sync or pushed change; `ObserveConnectivityUseCase` exposes it on `ConnectivityStatus.lastSyncedAt` for the "Last synced" line.
   - `presentation/components/ConnectivityBanner` is the shared "Server disconnected" banner (M3 `errorContainer`, `CloudOff` icon, optional body and Retry) used by the auth screens and the dashboard. Strings: `connectivity_*` (EN/AR).
 - `camera_error_unsupported_*` / `qr_error_unsupported_*` strings back the iOS/desktop fallback views for `CameraCaptureView` and `QrScannerView`.

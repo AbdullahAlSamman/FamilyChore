@@ -2,6 +2,7 @@ package org.aals.family.chore.core.data.remote.dto
 
 import kotlinx.serialization.Serializable
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.ProofOutcome
 import org.aals.family.chore.core.domain.model.Recurrence
 
 @Serializable
@@ -25,7 +26,16 @@ data class ChoreDto(
     val iconName: String? = null,
     val parentChoreId: String? = null,
     val dueDate: Long? = null,
-    val proofFileId: String? = null
+    val proofFileId: String? = null,
+    val proofs: List<ChoreProofDto> = emptyList()
+)
+
+@Serializable
+data class ChoreProofDto(
+    val fileId: String,
+    val uploadedAt: Long,
+    val outcome: ProofOutcome = ProofOutcome.SUBMITTED,
+    val decidedAt: Long? = null
 )
 
 @Serializable

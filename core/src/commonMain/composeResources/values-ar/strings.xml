@@ -217,6 +217,15 @@
     <string name="proof_verification_desc">مراجعة إثبات الصورة المقدم لهذه المهمة قبل القبول أو الرفض.</string>
     <string name="view_proof">عرض الإثبات</string>
     <string name="no_proof_submitted">لم يتم تقديم إثبات بصورة بعد.</string>
+    <string name="proof_submission_counter">المحاولة %1$d من %2$d</string>
+    <string name="proof_outcome_submitted">بانتظار المراجعة</string>
+    <string name="proof_outcome_approved">تمت الموافقة</string>
+    <string name="proof_outcome_declined">مرفوضة، مطلوب إعادة</string>
+    <string name="proof_outcome_rejected">مرفوضة نهائيًا</string>
+    <string name="proof_btn_newer">الأحدث</string>
+    <string name="proof_btn_older">الأقدم</string>
+    <string name="proof_load_failed">تعذر تحميل هذه الصورة.</string>
+    <string name="proof_btn_previous">الإثباتات السابقة</string>
     <string name="camera_error_unsupported_ios">الكاميرا غير مدعومة على iOS حاليًا</string>
     <string name="camera_error_unsupported_desktop">الكاميرا غير مدعومة على سطح المكتب</string>
     <string name="qr_error_unsupported_ios">ماسح رمز QR غير مدعوم على iOS حاليًا</string>

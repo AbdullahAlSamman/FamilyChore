@@ -840,6 +840,22 @@ class ParentDashboardViewModelTest {
         }
         assertThat(mismatched.state.value is DashboardState.Success).isEqualTo(false)
     }
+
+    @Test
+    fun `parent viewing a legacy chore with only a proof pointer sees one submission`() = runTest {
+        val legacy = Chore(
+            id = "c9", familyId = "family1", name = "Legacy", description = null, points = 5,
+            status = ChoreStatus.PENDING_APPROVAL, assignedTo = "child1", createdBy = "parent1",
+            createdAt = 1L, updatedAt = 2L, requiresPhotoProof = true, proofFileId = "family1/c9/p.jpg"
+        )
+
+        viewModel.onAction(DashboardAction.ViewPhotoProof(legacy))
+
+        val viewer = (viewModel.state.value as DashboardState.Success<ParentRoleState>).shared.proofViewer!!
+        assertThat(viewer.submissions.map { it.fileId }).isEqualTo(listOf("family1/c9/p.jpg"))
+        assertThat(viewer.image is ProofImage.Loaded).isEqualTo(true)
+        assertThat(choreRepository.downloadedProofs).isEqualTo(listOf("family1/c9/p.jpg"))
+    }
 }
 
 internal class FakeHardwareAvailabilityRepository : HardwareAvailabilityRepository {
@@ -868,5 +884,4 @@ internal class FakeProfilePictureRepository : ProfilePictureRepository {
         pictures[userId] = "bundled:$presetKey"
         return Result.Success(Unit)
     }
-
 }

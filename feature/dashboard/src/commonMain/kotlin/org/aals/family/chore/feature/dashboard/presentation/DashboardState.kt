@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.domain.model.ChoreProof
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -54,7 +55,26 @@ data class SharedDashboardData(
     val cameraPermissionRequestCount: Int = 0,
     val showCameraCapture: Boolean = false,
     val choreImages: Map<String, String> = emptyMap(), // choreId -> iconName/path
+    val proofViewer: ProofViewerState? = null,
 )
+
+/** Photo-proof viewer shared by both roles: pages through every submission of [chore], newest first. */
+@Immutable
+data class ProofViewerState(
+    val chore: Chore,
+    val submissions: List<ChoreProof>,
+    val selectedIndex: Int = 0,
+    val image: ProofImage = ProofImage.Loading,
+) {
+    val selected: ChoreProof? get() = submissions.getOrNull(selectedIndex)
+}
+
+sealed interface ProofImage {
+    data object Loading : ProofImage
+    class Loaded(val bytes: ByteArray) : ProofImage
+    /** No submission, or the download failed. */
+    data object Unavailable : ProofImage
+}
 
 /** Parent only UI state: behavior points, task forms, family management, pictures, proof viewer. */
 @Immutable
@@ -77,8 +97,6 @@ data class ParentRoleState(
     val choreImageTarget: String? = null, // Which chore we are setting an image for
     val showChorePresetPicker: Boolean = false,
     val isSavingChoreImage: Boolean = false,
-    val proofViewerChore: Chore? = null,
-    val proofViewerBytes: ByteArray? = null,
 )
 
 /** Child only UI state: photo proof capture and upload. */

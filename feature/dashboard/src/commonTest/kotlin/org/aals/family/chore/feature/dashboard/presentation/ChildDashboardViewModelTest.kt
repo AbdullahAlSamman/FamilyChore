@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.setMain
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.ChoreProof
+import org.aals.family.chore.core.domain.model.ProofOutcome
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
@@ -210,5 +212,46 @@ class ChildDashboardViewModelTest {
             assertThat(awaitItem()).isEqualTo(DashboardEvent.RoleMismatch(UserRole.PARENT))
         }
         assertThat(viewModel.state.value is DashboardState.Success).isEqualTo(false)
+    }
+
+    private fun choreWithHistory() = chore("c1", ChoreStatus.PENDING).copy(
+        requiresPhotoProof = true,
+        proofs = listOf(
+            ChoreProof(fileId = "family1/c1/old.jpg", uploadedAt = 100L, outcome = ProofOutcome.DECLINED),
+            ChoreProof(fileId = "family1/c1/new.jpg", uploadedAt = 200L, outcome = ProofOutcome.DECLINED),
+        )
+    )
+
+    @Test
+    fun `child can open proof history newest first and page to older submissions`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onAction(DashboardAction.ViewPhotoProof(choreWithHistory()))
+        var viewer = (viewModel.state.value as DashboardState.Success<ChildRoleState>).shared.proofViewer!!
+        assertThat(viewer.submissions.map { it.fileId }).isEqualTo(listOf("family1/c1/new.jpg", "family1/c1/old.jpg"))
+        assertThat(viewer.selectedIndex).isEqualTo(0)
+        assertThat(viewer.image is ProofImage.Loaded).isEqualTo(true)
+
+        viewModel.onAction(DashboardAction.SelectProof(1))
+        viewer = (viewModel.state.value as DashboardState.Success<ChildRoleState>).shared.proofViewer!!
+        assertThat(viewer.selectedIndex).isEqualTo(1)
+        assertThat(choreRepository.downloadedProofs).isEqualTo(listOf("family1/c1/new.jpg", "family1/c1/old.jpg"))
+
+        viewModel.onAction(DashboardAction.SelectProof(5)) // out of range: ignored
+        assertThat((viewModel.state.value as DashboardState.Success<ChildRoleState>).shared.proofViewer!!.selectedIndex).isEqualTo(1)
+
+        viewModel.onAction(DashboardAction.DismissPhotoProofViewer)
+        assertThat((viewModel.state.value as DashboardState.Success<ChildRoleState>).shared.proofViewer).isEqualTo(null)
+    }
+
+    @Test
+    fun `failed proof download shows the unavailable state`() = runTest {
+        choreRepository.failingProofs += "family1/c1/new.jpg"
+        val viewModel = createViewModel()
+
+        viewModel.onAction(DashboardAction.ViewPhotoProof(choreWithHistory()))
+
+        val viewer = (viewModel.state.value as DashboardState.Success<ChildRoleState>).shared.proofViewer!!
+        assertThat(viewer.image).isEqualTo(ProofImage.Unavailable)
     }
 }

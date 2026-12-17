@@ -217,6 +217,15 @@
     <string name="proof_verification_desc">Review the photo proof submitted for this chore before approving or declining.</string>
     <string name="view_proof">View Proof</string>
     <string name="no_proof_submitted">No photo proof submitted yet.</string>
+    <string name="proof_submission_counter">Submission %1$d of %2$d</string>
+    <string name="proof_outcome_submitted">Waiting for review</string>
+    <string name="proof_outcome_approved">Approved</string>
+    <string name="proof_outcome_declined">Declined, redo requested</string>
+    <string name="proof_outcome_rejected">Rejected</string>
+    <string name="proof_btn_newer">Newer</string>
+    <string name="proof_btn_older">Older</string>
+    <string name="proof_load_failed">Could not load this photo.</string>
+    <string name="proof_btn_previous">Previous proofs</string>
     <string name="camera_error_unsupported_ios">Camera is not supported on iOS yet</string>
     <string name="camera_error_unsupported_desktop">Camera is not supported on desktop</string>
     <string name="qr_error_unsupported_ios">QR scanner is not supported on iOS yet</string>

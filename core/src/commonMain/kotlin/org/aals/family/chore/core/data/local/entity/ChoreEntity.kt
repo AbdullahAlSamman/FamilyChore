@@ -23,5 +23,6 @@ data class ChoreEntity(
     val iconName: String? = null,
     val parentChoreId: String? = null,
     val dueDate: Long? = null,
-    val proofFileId: String? = null
+    val proofFileId: String? = null,
+    val proofs: String = "[]" // JSON list of ChoreProofDto, see ChoreProofMappers
 )

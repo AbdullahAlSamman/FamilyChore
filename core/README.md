@@ -8,7 +8,8 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
 - **Presentation Utilities**: `UiText` for multiplatform-safe string resource handling and `ValidationMappers` for error localization.
 - **Localization**: Single Source of Truth (SSOT) for all application strings via `composeResources`. Supports English and Arabic (RTL).
 - **Data Utilities**: `HttpClientFactory` for Ktor client configuration and `SafeCall` helpers for consistent network error mapping.
-- **Local Persistence**: `FamilyDatabase` (Room KMP) definition and entities (`UserEntity`, `ChoreEntity`, `TransactionEntity`) with multi-tenant scoping.
+- **Local Persistence**: `FamilyDatabase` (Room KMP) definition and entities (`UserEntity`, `ChoreEntity`, `TransactionEntity`) with multi-tenant scoping. `ChoreEntity.proofs` holds the photo-proof history (JSON list of `ChoreProofDto`, mapped in `data/mapper/ChoreProofMappers.kt`). Pre-release policy: the schema stays at version 1 (`schemas/.../1.json`) and is edited in place without migrations. After a schema change, purge local data (Android: clear app data or reinstall; desktop: delete `~/.familychore/familychore.db`), otherwise Room fails its integrity check at startup. TODO before the first release: bump the version and add real migrations so the Transaction ledger is never wiped.
+- **Photo proof history**: `Chore.proofs: List<ChoreProof>` (`fileId`, `uploadedAt`, `ProofOutcome` SUBMITTED/APPROVED/DECLINED/REJECTED) synced from the server; `Chore.proofSubmissions()` returns them newest first and treats a legacy `proofFileId` as one submission.
 - **Domain Models**: Core models like `User`, `Family`, `Transaction`, `Reward`, and `PairingToken` used across the project.
 
 ## Dependencies

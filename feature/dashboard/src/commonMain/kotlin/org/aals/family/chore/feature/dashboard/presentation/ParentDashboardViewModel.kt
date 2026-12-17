@@ -11,7 +11,6 @@ import familychore.core.generated.resources.member_pin_change_success
 import familychore.core.generated.resources.picture_updated_success
 import familychore.core.generated.resources.time_window_invalid_error
 import familychore.core.generated.resources.due_date_past_error
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,7 +92,6 @@ class ParentDashboardViewModel(
     timeProvider = timeProvider,
 ) {
 
-    private var proofDownloadJob: Job? = null
 
     init {
         startDashboard()
@@ -248,34 +246,6 @@ class ParentDashboardViewModel(
             is DashboardAction.ShowChoreImageSourceDialog -> openChoreImageSourceDialog(action.choreId)
             DashboardAction.DismissChoreImageSourceDialog -> updateRole {
                 it.copy(choreImageTarget = null, showChorePresetPicker = false)
-            }
-            is DashboardAction.ViewPhotoProof -> {
-                proofDownloadJob?.cancel()
-                val currentState = _state.value as? DashboardState.Success
-                if (currentState != null) {
-                    updateRole { it.copy(proofViewerChore = action.chore, proofViewerBytes = null) }
-                    val proofFileId = action.chore.proofFileId
-                    if (!proofFileId.isNullOrBlank()) {
-                        proofDownloadJob = viewModelScope.launch {
-                            choreRepository.downloadPhotoProof(
-                                familyId = currentState.shared.user.familyId,
-                                choreId = action.chore.id,
-                                proofFileId = proofFileId
-                            ).onSuccess { bytes ->
-                                updateRole { it.copy(proofViewerBytes = bytes) }
-                            }.onFailure {
-                                updateRole { it.copy(proofViewerBytes = byteArrayOf()) }
-                            }
-                        }
-                    } else {
-                        updateRole { it.copy(proofViewerBytes = byteArrayOf()) }
-                    }
-                }
-            }
-            DashboardAction.DismissPhotoProofViewer -> {
-                proofDownloadJob?.cancel()
-                proofDownloadJob = null
-                updateRole { it.copy(proofViewerChore = null, proofViewerBytes = null) }
             }
             DashboardAction.ShowChorePresetPicker -> updateRole {
                 it.copy(showChorePresetPicker = true)

@@ -6,6 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.HttpClientFactory
+import org.aals.family.chore.core.domain.config.AppBuildInfo
 import org.aals.family.chore.core.data.remote.KtorServerHealthDataSource
 import org.aals.family.chore.core.data.remote.PairingDataSource
 import org.aals.family.chore.core.data.remote.ServerHealthDataSource
@@ -46,7 +47,7 @@ val coreModule = module {
     includes(platformModule)
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     singleOf(::DefaultTimeProvider) { bind<TimeProvider>() }
-    single { HttpClientFactory.create(get(), get(), get(), get { parametersOf("HttpClient") }) }
+    single { HttpClientFactory.create(get(), get(), get(), get { parametersOf("HttpClient") }, get<AppBuildInfo>().isDebug) }
     factory { params -> LoggingInitializer.createLogger(params.getOrNull<String>() ?: "General") }
     singleOf(::TokenStorageBaseUrlProvider) { bind<BaseUrlProvider>() }
     singleOf(::PairingDataSource)

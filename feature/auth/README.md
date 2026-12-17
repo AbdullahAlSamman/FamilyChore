@@ -25,6 +25,7 @@ Follows the project's strict MVI pattern:
 - **CameraX & ML Kit (Android)**: Real-time QR code scanning infrastructure.
 
 ## Implementation Details
+- **Connectivity banner**: Welcome and User Selection use the shared `core` `ConnectivityBanner` (title only) while the paired server is unreachable in multi-device mode.
 - **Localization**: All user-facing strings are strictly localized (English/Arabic). ViewModels use `UiText` to handle dynamic errors and messages consistently.
 - **QrScannerView**: A platform-specific Composable implemented via `expect`/`actual`.
     - **Android**: Uses CameraX for preview and Google ML Kit Barcode Scanning for detection.

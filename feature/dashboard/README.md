@@ -10,7 +10,11 @@ The `:feature:dashboard` module provides the main user interface after successfu
 - **Points Economy Interaction**:
     - **Behavior Management**: Parents can award/deduct points using a grid of predefined behaviors (Do/Don'ts).
     - **Transaction History**: Real-time localized ledger showing point movements with visual indicators. Default behavior notes are automatically localized in the UI.
-- **Connectivity Monitoring**: Real-time server health tracking with a persistent connectivity banner for offline feedback.
+- **Server disconnected (multi-device)**: when the paired server is unreachable the dashboard stays up and shows cached Room data. A "Server disconnected" banner under the top bar (both roles, every tab) explains that changes are paused, shows "Last synced", and offers Retry (`DashboardAction.RetryConnection`, an immediate health check). It slides away when the server is back, and a "Back online" snackbar appears after chores and transactions are re-synced.
+    - Changes are paused through one rule: `SharedDashboardData.canModify` (`isOfflineMode || isServerReachable`). `BaseDashboardViewModel.onAction` drops every action whose `DashboardAction.changesServerData` is true, closes the camera if it is open, and shows `connectivity_action_blocked`. Buttons for those actions are disabled from the same flag. A new action that writes to the server must be added to `changesServerData`.
+    - Allowed while disconnected: tabs, refresh, language, settings, logout, viewing chores/history/proofs, and the add-chore form's draft picture (`NEW_CHORE_ID`, local until the chore is created).
+    - Single-device offline mode never shows the banner (`isDisconnected` is false) and never pauses changes.
+    - The WebSocket collection has a `catch` as a safeguard so a sync failure can never cancel the Room chore/transaction collections in the same job or crash the app.
 - **Offline Resilience**: Immediate local persistence of transactions and display of cached data.
 
 ## Architecture
@@ -40,6 +44,7 @@ Follows the **MVI** pattern:
 
 ## Testing
 - Unit tests in `src/commonTest` for ViewModel logic and state transitions.
+- `DashboardDisconnectedTest`: a dropped chore socket keeps the dashboard alive, banner flags, writes rejected with a message (parent approve, child submit, photo proof after the drop), reads still allowed, offline mode unaffected, reconnect re-sync and "Back online", Retry, "Last synced" label.
 
 ## Settings
 - `SettingsState` is sealed (`Loading`, `Content`) and lives in `SettingsState.kt`; `SettingsViewModel` reads language via `AppPreferencesRepository`. Covered by `SettingsViewModelTest`.

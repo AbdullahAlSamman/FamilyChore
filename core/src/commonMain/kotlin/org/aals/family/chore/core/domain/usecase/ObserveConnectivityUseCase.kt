@@ -8,6 +8,8 @@ import org.aals.family.chore.core.domain.repository.TokenStorage
 data class ConnectivityStatus(
     val isOfflineMode: Boolean = false,
     val isServerReachable: Boolean = true,
+    /** Epoch millis of the last successful sync with the server; null if never synced. */
+    val lastSyncedAt: Long? = null,
 )
 
 class ObserveConnectivityUseCase(
@@ -18,10 +20,12 @@ class ObserveConnectivityUseCase(
         return combine(
             tokenStorage.isOfflineMode,
             connectivityRepository.isServerReachable,
-        ) { isOffline, isReachable ->
+            tokenStorage.lastSyncedAt,
+        ) { isOffline, isReachable, lastSyncedAt ->
             ConnectivityStatus(
                 isOfflineMode = isOffline ?: false,
                 isServerReachable = isReachable,
+                lastSyncedAt = lastSyncedAt,
             )
         }
     }

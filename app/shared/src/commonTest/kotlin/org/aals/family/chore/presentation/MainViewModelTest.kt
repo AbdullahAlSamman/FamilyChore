@@ -129,6 +129,7 @@ class MainViewModelTest {
         private val _serverUrl = MutableStateFlow<String?>(null)
         private val _serverName = MutableStateFlow<String?>(null)
         private val _language = MutableStateFlow<String?>(null)
+        private val _lastSyncedAt = MutableStateFlow<Long?>(null)
         private val _isOfflineMode = MutableStateFlow<Boolean?>(null)
 
         override val token: Flow<String?> = _token
@@ -137,6 +138,7 @@ class MainViewModelTest {
         override val serverUrl: Flow<String?> = _serverUrl
         override val serverName: Flow<String?> = _serverName
         override val language: Flow<String?> = _language
+        override val lastSyncedAt: Flow<Long?> = _lastSyncedAt
         override val isOfflineMode: Flow<Boolean?> = _isOfflineMode
 
         override suspend fun saveToken(token: String) { _token.value = token }
@@ -151,6 +153,7 @@ class MainViewModelTest {
         override suspend fun getServerName(): String? = _serverName.value
         override suspend fun saveLanguage(languageCode: String) { _language.value = languageCode }
         override suspend fun getLanguage(): String? = _language.value
+        override suspend fun saveLastSyncedAt(epochMillis: Long) { _lastSyncedAt.value = epochMillis }
         override suspend fun setOfflineMode(enabled: Boolean?) { _isOfflineMode.value = enabled }
         override suspend fun getOfflineMode(): Boolean? = _isOfflineMode.value
         override suspend fun clear() {

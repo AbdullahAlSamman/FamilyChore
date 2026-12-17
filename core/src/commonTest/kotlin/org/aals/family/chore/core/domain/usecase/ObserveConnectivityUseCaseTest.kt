@@ -37,6 +37,16 @@ class ObserveConnectivityUseCaseTest {
             assertThat(awaitItem()).isEqualTo(ConnectivityStatus(isOfflineMode = true, isServerReachable = false))
         }
     }
+
+    @Test
+    fun `emits the last sync time when a sync is recorded`() = runTest {
+        useCase().test {
+            assertThat(awaitItem().lastSyncedAt).isEqualTo(null)
+
+            tokenStorage.saveLastSyncedAt(1_234L)
+            assertThat(awaitItem().lastSyncedAt).isEqualTo(1_234L)
+        }
+    }
 }
 
 private class FakeConnectivityRepository : ConnectivityRepository {

@@ -87,7 +87,11 @@ class FakeTransactionRepository : TransactionRepository {
 
     override fun getTransactionsForUser(userId: String): Flow<List<Transaction>> = transactions
     override fun getTransactionsForFamily(familyId: String): Flow<List<Transaction>> = transactions
-    override suspend fun syncTransactions(familyId: String): Result<Unit, DataError> = Result.Success(Unit)
+    var syncCount = 0
+    override suspend fun syncTransactions(familyId: String): Result<Unit, DataError> {
+        syncCount++
+        return Result.Success(Unit)
+    }
     override suspend fun addTransaction(transaction: Transaction): Result<Unit, DataError> {
         addedTransactions.add(transaction)
         transactions.value = transactions.value + transaction
@@ -111,8 +115,14 @@ class FakeChoreRepository : ChoreRepository {
         chores.value = updated
         return Result.Success(Unit)
     }
-    override suspend fun syncChores(familyId: String): Result<Unit, DataError> = Result.Success(Unit)
-    override fun observeRemoteChanges(familyId: String): Flow<Unit> = emptyFlow()
+    var syncCount = 0
+    override suspend fun syncChores(familyId: String): Result<Unit, DataError> {
+        syncCount++
+        return Result.Success(Unit)
+    }
+    /** Stream returned by [observeRemoteChanges]; set a throwing flow to simulate a dropped socket. */
+    var remoteChanges: Flow<Unit> = emptyFlow()
+    override fun observeRemoteChanges(familyId: String): Flow<Unit> = remoteChanges
     /** When set, [uploadPhotoProof] suspends until completed, so tests can observe the in-flight state. */
     var uploadGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -153,7 +163,11 @@ class FakeChoreRepository : ChoreRepository {
 
 class FakeConnectivityRepository : ConnectivityRepository {
     override val isServerReachable = MutableStateFlow(true)
-    override suspend fun checkHealth(): Result<Unit, DataError.Network> = Result.Success(Unit)
+    var healthChecks = 0
+    override suspend fun checkHealth(): Result<Unit, DataError.Network> {
+        healthChecks++
+        return Result.Success(Unit)
+    }
 }
 
 class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStorage {
@@ -164,6 +178,7 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override val serverUrl = MutableStateFlow<String?>(null)
     override val serverName = MutableStateFlow<String?>(null)
     override val language = MutableStateFlow<String?>(null)
+    override val lastSyncedAt = MutableStateFlow<Long?>(null)
 
     override suspend fun setOfflineMode(enabled: Boolean?) { this.isOfflineMode.value = enabled }
     override suspend fun getOfflineMode(): Boolean? = isOfflineMode.value
@@ -179,6 +194,7 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override suspend fun getServerName(): String? = serverName.value
     override suspend fun saveLanguage(languageCode: String) { this.language.value = languageCode }
     override suspend fun getLanguage(): String? = language.value
+    override suspend fun saveLastSyncedAt(epochMillis: Long) { lastSyncedAt.value = epochMillis }
     override suspend fun clear() {
         token.value = null
         familyId.value = null

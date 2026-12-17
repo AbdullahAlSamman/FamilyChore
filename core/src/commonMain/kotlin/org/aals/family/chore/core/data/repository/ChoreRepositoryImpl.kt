@@ -16,6 +16,7 @@ import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
@@ -24,7 +25,16 @@ import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
 import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.map
+import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.map as flowMap
 
 class ChoreRepositoryImpl(
@@ -32,6 +42,7 @@ class ChoreRepositoryImpl(
     private val choreDataSource: ChoreDataSource,
     private val choreImageRepository: ChoreImageRepository,
     private val tokenStorage: TokenStorage,
+    private val connectivityRepository: ConnectivityRepository,
     private val timeProvider: TimeProvider,
     private val logger: Logger
 ) : ChoreRepository {
@@ -126,13 +137,49 @@ class ChoreRepositoryImpl(
         return choreDataSource.getChores(familyId)
             .onSuccess { dtos ->
                 dtos.forEach { upsertRemote(familyId, it) }
+                tokenStorage.saveLastSyncedAt(timeProvider.now())
             }
             .map { Unit }
     }
 
-    override fun observeRemoteChanges(familyId: String): Flow<Unit> {
-        return choreDataSource.observeChoreSync(familyId).flowMap { choreDto ->
-            upsertRemote(choreDto.familyId, choreDto)
+    /**
+     * Keeps the chore WebSocket open for as long as it is collected. Never throws: a failed or closed
+     * socket is logged, the server health is re-checked (so the UI learns about the outage at once),
+     * and the socket is reopened after an exponential backoff ([RECONNECT_INITIAL_DELAY] doubling up to
+     * [RECONNECT_MAX_DELAY]). The wait ends early when the server becomes reachable again. Each reconnect
+     * first re-syncs chores so changes made during the outage reach Room. Does nothing in offline mode.
+     */
+    override fun observeRemoteChanges(familyId: String): Flow<Unit> = flow {
+        if (tokenStorage.getOfflineMode() == true) return@flow
+        var failures = 0
+        while (true) {
+            if (failures > 0) {
+                syncChores(familyId).onFailure { error ->
+                    logger.w { "Catch-up chore sync before reconnecting failed: $error" }
+                }
+            }
+            var failure: Throwable? = null
+            emitAll(
+                choreDataSource.observeChoreSync(familyId)
+                    .flowMap { choreDto ->
+                        upsertRemote(choreDto.familyId, choreDto)
+                        tokenStorage.saveLastSyncedAt(timeProvider.now())
+                        failures = 0
+                    }
+                    // Only upstream errors: downstream errors and cancellation still propagate.
+                    .catch { failure = it }
+            )
+            failures++
+            val wait = reconnectDelay(failures)
+            failure?.let { logger.w(it) { "Chore sync socket for family $familyId failed; reconnecting in $wait" } }
+                ?: logger.w { "Chore sync socket for family $familyId closed; reconnecting in $wait" }
+
+            val reachable = connectivityRepository.checkHealth() is Result.Success
+            if (reachable) {
+                delay(wait)
+            } else {
+                withTimeoutOrNull(wait) { connectivityRepository.isServerReachable.first { it } }
+            }
         }
     }
 
@@ -187,6 +234,17 @@ class ChoreRepositoryImpl(
 
     override suspend fun saveChoreImageFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> =
         choreImageRepository.saveCustomPictureFromPath(familyId, choreId, filePath)
+
+    companion object {
+        val RECONNECT_INITIAL_DELAY: Duration = 1.seconds
+        val RECONNECT_MAX_DELAY: Duration = 30.seconds
+
+        /** Backoff before reconnect attempt [failures] (1-based): 1s, 2s, 4s, ... capped at 30s. */
+        fun reconnectDelay(failures: Int): Duration {
+            val exponent = (failures - 1).coerceIn(0, 5)
+            return (RECONNECT_INITIAL_DELAY * (1 shl exponent)).coerceAtMost(RECONNECT_MAX_DELAY)
+        }
+    }
 }
 
 fun ChoreDto.toChore(): Chore = Chore(

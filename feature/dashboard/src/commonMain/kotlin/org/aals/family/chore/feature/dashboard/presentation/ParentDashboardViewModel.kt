@@ -726,7 +726,7 @@ class ParentDashboardViewModel(
                     transactionRepository.addTransaction(transaction)
                 }
             }.onFailure { error ->
-                logger.e { "Failed to approve chore: $error" }
+                reportChoreUpdateFailure("approve", error)
             }
         }
     }
@@ -767,7 +767,7 @@ class ParentDashboardViewModel(
                     transactionRepository.addTransaction(transaction)
                 }
             }.onFailure { error ->
-                logger.e { "Failed to decline chore: $error" }
+                reportChoreUpdateFailure("decline", error)
             }
         }
     }

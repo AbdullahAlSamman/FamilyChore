@@ -1,6 +1,9 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
+import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.chore_update_failed
+import familychore.core.generated.resources.chore_update_not_on_server
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -24,6 +27,7 @@ import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
 import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
@@ -231,6 +235,41 @@ class ParentDashboardViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    private fun pendingApprovalChore() = Chore(
+        id = randomUUID(), familyId = "family1", name = "Clean Room", description = null, points = 20,
+        status = ChoreStatus.PENDING_APPROVAL, assignedTo = "child1", createdBy = "parent1", createdAt = 1000L, updatedAt = 1000L
+    )
+
+    @Test
+    fun `ApproveChore the server never received shows the not-on-server message and awards no points`() = runTest {
+        val chore = pendingApprovalChore()
+        choreRepository.chores.value = listOf(chore)
+        choreRepository.updateStatusError = DataError.Network.NOT_FOUND
+        viewModel.onAction(DashboardAction.Refresh)
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.ApproveChore(chore.id, "child1"))
+
+            assertThat(awaitItem()).isMessage(Res.string.chore_update_not_on_server)
+        }
+        assertThat(transactionRepository.addedTransactions.isEmpty()).isTrue()
+    }
+
+    @Test
+    fun `DeclineChore failing on the server shows the update failed message`() = runTest {
+        val chore = pendingApprovalChore()
+        choreRepository.chores.value = listOf(chore)
+        choreRepository.updateStatusError = DataError.Network.CONFLICT
+        viewModel.onAction(DashboardAction.Refresh)
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.DeclineChore(chore.id, "child1"))
+
+            assertThat(awaitItem()).isMessage(Res.string.chore_update_failed)
+        }
+        assertThat(transactionRepository.addedTransactions.isEmpty()).isTrue()
     }
 
     @Test

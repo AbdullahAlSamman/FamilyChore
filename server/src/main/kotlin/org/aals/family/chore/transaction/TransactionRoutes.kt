@@ -10,6 +10,9 @@ import io.ktor.server.routing.route
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.domain.repository.TransactionRepository
+import org.aals.family.chore.core.domain.validation.IdValidator
+import org.aals.family.chore.validation.validateIdFields
+import co.touchlab.kermit.Logger
 
 fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
     route("/{familyId}/transactions") {
@@ -31,6 +34,26 @@ fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
             val transaction = call.receive<Transaction>()
             if (transaction.familyId != familyId) {
                 return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("familyId in body does not match path"))
+            }
+            // Ids must fit the varchar(50) columns; otherwise the insert fails with 500.
+            val idErrors = validateIdFields(
+                required = mapOf(
+                    "id" to transaction.id,
+                    "familyId" to transaction.familyId,
+                    "userId" to transaction.userId
+                ),
+                optional = mapOf("adminId" to transaction.adminId)
+            )
+            if (idErrors.isNotEmpty()) {
+                // The id is client input and over the limit here: log a bounded prefix and its length, not all of it.
+                Logger.w {
+                    "Rejected transaction ${transaction.id.take(IdValidator.MAX_LENGTH)}… (${transaction.id.length} chars) " +
+                        "for family $familyId: ${idErrors.joinToString { "${it.field}=${it.errorCode}" }}"
+                }
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse("Validation failed", validationErrors = idErrors)
+                )
             }
             transactionRepository.addTransaction(transaction)
             call.respond(HttpStatusCode.Created)

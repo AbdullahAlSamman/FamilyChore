@@ -114,7 +114,7 @@ class ChildDashboardViewModel(
             ).onSuccess {
                 triggerSyncFallback(user.familyId)
             }.onFailure { error ->
-                logger.e { "Failed to request approval: $error" }
+                reportChoreUpdateFailure("submit", error)
             }
         }
     }

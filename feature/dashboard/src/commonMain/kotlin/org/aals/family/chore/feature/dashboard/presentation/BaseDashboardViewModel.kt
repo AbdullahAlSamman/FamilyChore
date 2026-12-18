@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.chore_update_failed
+import familychore.core.generated.resources.chore_update_not_on_server
 import familychore.core.generated.resources.connectivity_action_blocked
 import familychore.core.generated.resources.connectivity_back_online
 import familychore.core.generated.resources.dashboard_load_failed_error
@@ -284,6 +286,20 @@ abstract class BaseDashboardViewModel<R : Any>(
                 logger.e { "Manual sync fallback failed: $error" }
             }
         }
+    }
+
+    /**
+     * Tells the user a chore status change (submit, approve, decline) failed instead of failing silently.
+     * 404 means the server never received the chore, so the repository undid the change (T43).
+     */
+    protected suspend fun reportChoreUpdateFailure(action: String, error: DataError) {
+        logger.e { "Failed to $action chore: $error" }
+        val message = if (error == DataError.Network.NOT_FOUND) {
+            Res.string.chore_update_not_on_server
+        } else {
+            Res.string.chore_update_failed
+        }
+        _events.send(DashboardEvent.ShowMessage(UiText.StringResource(message)))
     }
 
     /** The current Success state, or null while loading or after an error. */

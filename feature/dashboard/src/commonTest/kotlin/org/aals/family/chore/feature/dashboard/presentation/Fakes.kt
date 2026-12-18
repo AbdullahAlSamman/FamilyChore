@@ -1,10 +1,15 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
+import assertk.Assert
+import assertk.assertThat
+import assertk.assertions.isEqualTo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.presentation.UiText
+import org.jetbrains.compose.resources.StringResource
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.Transaction
@@ -120,7 +125,10 @@ class FakeChoreRepository : ChoreRepository {
         chores.value = chores.value + chore
         return Result.Success(Unit)
     }
+    /** When set, status changes fail with this error and the chore keeps its status (as the real repository's undo does). */
+    var updateStatusError: DataError? = null
     override suspend fun updateChoreStatus(familyId: String, choreId: String, newStatus: ChoreStatus, adminId: String?): Result<Unit, DataError> {
+        updateStatusError?.let { return Result.Error(it) }
         val updated = chores.value.map { if (it.id == choreId) it.copy(status = newStatus) else it }
         chores.value = updated
         return Result.Success(Unit)
@@ -217,4 +225,10 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
         token.value = null
         userId.value = null
     }
+}
+
+/** Asserts the event is a [DashboardEvent.ShowMessage] with the string resource [expected]. */
+fun Assert<DashboardEvent>.isMessage(expected: StringResource) = given { event ->
+    val message = (event as? DashboardEvent.ShowMessage)?.message as? UiText.StringResource
+    assertThat(message?.id).isEqualTo(expected)
 }

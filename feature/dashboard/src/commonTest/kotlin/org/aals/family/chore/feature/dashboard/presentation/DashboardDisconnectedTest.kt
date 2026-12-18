@@ -1,7 +1,6 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
 import app.cash.turbine.test
-import assertk.Assert
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -30,11 +29,9 @@ import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.formatSyncTime
-import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.BehaviorRoute
-import org.jetbrains.compose.resources.StringResource
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -116,11 +113,6 @@ class DashboardDisconnectedTest {
 
     private fun ParentDashboardViewModel.success() = state.value as DashboardState.Success<ParentRoleState>
     private fun ChildDashboardViewModel.success() = state.value as DashboardState.Success<ChildRoleState>
-
-    private fun Assert<DashboardEvent>.isMessage(expected: StringResource) = given { event ->
-        val message = (event as? DashboardEvent.ShowMessage)?.message as? UiText.StringResource
-        assertThat(message?.id).isEqualTo(expected)
-    }
 
     @Test
     fun `a dropped chore socket keeps the dashboard alive and Room updates flowing`() = runTest {

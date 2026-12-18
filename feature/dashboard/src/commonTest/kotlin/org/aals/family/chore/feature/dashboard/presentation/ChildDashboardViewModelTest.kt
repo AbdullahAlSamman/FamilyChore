@@ -1,6 +1,8 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
 import app.cash.turbine.test
+import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.chore_update_not_on_server
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import co.touchlab.kermit.Logger
@@ -10,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -167,6 +170,21 @@ class ChildDashboardViewModelTest {
         viewModel.onAction(DashboardAction.RequestApproval("c1"))
 
         assertThat(choreRepository.chores.value.first { it.id == "c1" }.status).isEqualTo(ChoreStatus.PENDING_APPROVAL)
+    }
+
+    @Test
+    fun `RequestApproval failing on the server shows a message and keeps the chore pending`() = runTest {
+        timeProvider.staticTime = 1000L
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING))
+        choreRepository.updateStatusError = DataError.Network.NOT_FOUND
+        val viewModel = createViewModel()
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.RequestApproval("c1"))
+
+            assertThat(awaitItem()).isMessage(Res.string.chore_update_not_on_server)
+        }
+        assertThat(choreRepository.chores.value.first { it.id == "c1" }.status).isEqualTo(ChoreStatus.PENDING)
     }
 
     @Test

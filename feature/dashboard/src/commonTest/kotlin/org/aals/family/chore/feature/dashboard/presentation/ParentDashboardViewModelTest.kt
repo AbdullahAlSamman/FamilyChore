@@ -4,6 +4,8 @@ import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
+import assertk.assertions.isTrue
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +24,7 @@ import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
 import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
@@ -32,6 +35,8 @@ import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentOve
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+
+private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ParentDashboardViewModelTest {
@@ -186,6 +191,12 @@ class ParentDashboardViewModelTest {
         }
     }
 
+    /** New ids are random UUIDs that fit the server `varchar(50)` id columns (T43). */
+    private fun assertIsServerSafeUuid(id: String) {
+        assertThat(IdValidator.validate(id)).isNull()
+        assertThat(UUID_PATTERN.matches(id)).isTrue()
+    }
+
     @Test
     fun `AwardPoints action adds transaction`() = runTest {
         val behaviorItem = BehaviorDefaults.defaultItems.first()
@@ -194,6 +205,7 @@ class ParentDashboardViewModelTest {
         assertThat(transactionRepository.addedTransactions.size).isEqualTo(1)
         assertThat(transactionRepository.addedTransactions[0].userId).isEqualTo("child1")
         assertThat(transactionRepository.addedTransactions[0].amount).isEqualTo(behaviorItem.points)
+        assertIsServerSafeUuid(transactionRepository.addedTransactions[0].id)
     }
 
     @Test
@@ -215,7 +227,8 @@ class ParentDashboardViewModelTest {
             val state = awaitItem() as DashboardState.Success<ParentRoleState>
             val child1 = state.shared.familyMembers.find { it.id == "child1" }
             assertThat(child1?.points).isEqualTo(20)
-            
+            assertIsServerSafeUuid(transactionRepository.addedTransactions.single().id)
+
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -235,7 +248,8 @@ class ParentDashboardViewModelTest {
             assertThat(choreRepository.createdChores.size).isEqualTo(1)
             assertThat(choreRepository.createdChores[0].name).isEqualTo("Wash Dishes")
             assertThat(choreRepository.createdChores[0].assignedTo).isEqualTo("child1")
-            
+            assertIsServerSafeUuid(choreRepository.createdChores[0].id)
+
             val successState = awaitItem() as DashboardState.Success<ParentRoleState>
             assertThat(successState.shared.chores.any { it.name == "Wash Dishes" }).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()

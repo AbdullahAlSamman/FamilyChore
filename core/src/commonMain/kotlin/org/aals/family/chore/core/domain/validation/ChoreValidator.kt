@@ -9,6 +9,7 @@ import org.aals.family.chore.core.domain.util.Error
  * - `name`: letters (any language) + numbers (+ spaces), max 80, at least one letter.
  * - `points`: integer, > 0 and <= 1000.
  * - `assignee`: a non-blank member id is required.
+ * - `iconName`: optional, max [ChoreValidator.ICON_NAME_MAX_LENGTH] (preset key, stored file name or a device file path).
  */
 sealed interface ChoreValidationError : Error {
     enum class NameError : ChoreValidationError {
@@ -26,12 +27,21 @@ sealed interface ChoreValidationError : Error {
     enum class AssigneeError : ChoreValidationError {
         MISSING
     }
+    enum class IconNameError : ChoreValidationError {
+        TOO_LONG
+    }
 }
 
 object ChoreValidator {
 
     const val NAME_MAX_LENGTH = 80
     const val POINTS_MAX = 1000
+
+    /**
+     * Generous on purpose: the icon can be a device file path until the image upload replaces it, and
+     * 4096 is the Linux `PATH_MAX`. The cap only stops oversized values from being stored and broadcast.
+     */
+    const val ICON_NAME_MAX_LENGTH = 4096
 
     private const val NAME_MIN_LENGTH = 3
 
@@ -57,6 +67,10 @@ object ChoreValidator {
             else -> null
         }
     }
+
+    /** Validates an optional icon name: null or at most [ICON_NAME_MAX_LENGTH] characters. */
+    fun validateIconName(iconName: String?): ChoreValidationError.IconNameError? =
+        if (iconName != null && iconName.length > ICON_NAME_MAX_LENGTH) ChoreValidationError.IconNameError.TOO_LONG else null
 
     fun validateAssignee(assigneeId: String?): ChoreValidationError.AssigneeError? {
         return if (assigneeId.isNullOrBlank()) {

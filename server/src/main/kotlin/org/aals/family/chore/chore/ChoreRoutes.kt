@@ -61,6 +61,7 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             val nameError = ChoreValidator.validateName(request.name)
             val pointsError = ChoreValidator.validatePoints(request.points)
             val assigneeError = ChoreValidator.validateAssignee(request.assignedTo)
+            val iconNameError = ChoreValidator.validateIconName(request.iconName)
             
             // Ids must fit the varchar(50) columns; a blank client id still means "server picks one".
             val idErrors = validateIdFields(
@@ -72,11 +73,18 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
                 )
             )
 
-            if (nameError != null || pointsError != null || assigneeError != null || idErrors.isNotEmpty()) {
+            if (nameError != null || pointsError != null || assigneeError != null || iconNameError != null ||
+                idErrors.isNotEmpty()
+            ) {
                 val validationErrors = mutableListOf<ValidationErrorDto>()
                 nameError?.let { validationErrors.add(ValidationErrorDto("name", it.name, "Invalid name")) }
                 pointsError?.let { validationErrors.add(ValidationErrorDto("points", it.name, "Invalid points")) }
                 assigneeError?.let { validationErrors.add(ValidationErrorDto("assignedTo", it.name, "Invalid assignee")) }
+                iconNameError?.let {
+                    validationErrors.add(
+                        ValidationErrorDto("iconName", it.name, "Icon name exceeds ${ChoreValidator.ICON_NAME_MAX_LENGTH} characters")
+                    )
+                }
                 validationErrors.addAll(idErrors)
                 Logger.w { "Rejected chore create for family $familyId: ${validationErrors.joinToString { "${it.field}=${it.errorCode}" }}" }
 

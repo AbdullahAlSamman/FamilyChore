@@ -19,6 +19,7 @@ The `:feature:dashboard` module provides the main user interface after successfu
     - When the server is back: after a failed load the dashboard loads again; otherwise chores and transactions are re-synced, the user and members are reloaded (`Refresh`), then "Back online" is shown.
     - The WebSocket collection has a `catch` as a safeguard so a sync failure can never cancel the Room chore/transaction collections in the same job or crash the app.
 - **Offline Resilience**: Immediate local persistence of transactions and display of cached data.
+- **Ids (T43)**: `ParentDashboardViewModel` creates chores and transactions (approve bonus, decline penalty, behavior points) with `randomUUID()`, so they fit the server `varchar(50)` id columns. The old `chore_<assignee>_<millis>` / `tr_<user>_<chore>_<millis>` ids were 55+ characters and the server refused them.
 
 ## Architecture
 Follows the **MVI** pattern:
@@ -46,7 +47,7 @@ Follows the **MVI** pattern:
 - **Koin**: Dependency injection.
 
 ## Testing
-- Unit tests in `src/commonTest` for ViewModel logic and state transitions.
+- Unit tests in `src/commonTest` for ViewModel logic and state transitions. `ParentDashboardViewModelTest` checks that created chore, approve and behavior transaction ids are UUIDs that pass `IdValidator`.
 - `DashboardDisconnectedTest`: a dropped chore socket keeps the dashboard alive, banner flags, writes rejected with a message (parent approve, child submit, photo proof after the drop), reads still allowed, offline mode unaffected, reconnect re-sync, reload and "Back online", Retry, "Last synced" label, banner and "Last synced" kept across a refresh, a drop during loading applied after load, opening with the server down, failed load retried on reconnect and from the error screen.
 
 ## Settings

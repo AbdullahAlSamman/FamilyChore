@@ -48,6 +48,7 @@ import org.aals.family.chore.core.domain.util.isDateInPast
 import org.aals.family.chore.core.domain.util.isWithinActiveWindow
 import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.parseDateToEpochMillis
+import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.util.startOfTodayEpochMillis
 import org.aals.family.chore.core.domain.util.toMinutesOfDay
 import org.aals.family.chore.core.domain.validation.AuthValidator
@@ -645,7 +646,7 @@ class ParentDashboardViewModel(
             }
             val selectedIcon = form.iconName ?: form.tempImagePath
             val chore = Chore(
-                id = "chore_${action.assignedTo}_$now",
+                id = randomUUID(),
                 familyId = currentState.shared.user.familyId,
                 name = action.name.trim(),
                 description = action.description?.trim(),
@@ -713,7 +714,7 @@ class ParentDashboardViewModel(
                 if (chore != null && chore.points > 0) {
                     val now = timeProvider.now()
                     val transaction = Transaction(
-                        id = "tr_${targetUserId}_${choreId}_$now",
+                        id = randomUUID(),
                         familyId = currentState.shared.user.familyId,
                         userId = targetUserId,
                         adminId = currentState.shared.user.id,
@@ -754,7 +755,7 @@ class ParentDashboardViewModel(
                 triggerSyncFallback(currentState.shared.user.familyId)
                 if (newStatus == ChoreStatus.REJECTED && chore.penalty > 0) {
                     val transaction = Transaction(
-                        id = "tr_${targetUserId}_${choreId}_$now",
+                        id = randomUUID(),
                         familyId = currentState.shared.user.familyId,
                         userId = targetUserId,
                         adminId = currentState.shared.user.id,
@@ -776,7 +777,7 @@ class ParentDashboardViewModel(
         viewModelScope.launch {
             val now = timeProvider.now()
             val transaction = Transaction(
-                id = "tr_${targetUserId}_${item.id}_$now",
+                id = randomUUID(),
                 familyId = currentState.shared.user.familyId,
                 userId = targetUserId,
                 adminId = currentState.shared.user.id,

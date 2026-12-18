@@ -14,6 +14,7 @@ import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
@@ -126,7 +127,15 @@ class ChoreRepositoryImpl(
 
         val result = choreDataSource.updateChoreStatus(request).map { Unit }
         // Server rejected the change (rule violation / not found): restore the previous local state.
-        if (result is Result.Error && currentChore != null && result.error.isServerRejection()) {
+        // Exception: the system's own change to a chore the server never had (404). The chore exists only
+        // on this device, so its local status is the only record; undoing it would make the daily
+        // auto-reject send the same request again on every dashboard load.
+        val keepSystemChangeToLocalOnlyChore =
+            adminId == SYSTEM_ACTOR_ID && result is Result.Error && result.error == DataError.Network.NOT_FOUND
+        if (result is Result.Error && currentChore != null && result.error.isServerRejection() &&
+            !keepSystemChangeToLocalOnlyChore
+        ) {
+            logger.w { "Server refused status $newStatus for chore $choreId (${result.error}); restoring local status" }
             choreDao.upsertChore(currentChore)
         }
         return result

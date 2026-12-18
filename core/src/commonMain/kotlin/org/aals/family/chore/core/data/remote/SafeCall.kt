@@ -118,6 +118,8 @@ suspend inline fun <reified T> responseToResult(
         400 -> Result.Error(DataError.Network.VALIDATION_ERROR)
         401 -> Result.Error(DataError.Network.UNAUTHORIZED)
         403 -> Result.Error(DataError.Network.FORBIDDEN)
+        // Lets repositories tell "server does not know this entity" from an unknown failure (e.g. undo an optimistic write).
+        404 -> Result.Error(DataError.Network.NOT_FOUND)
         408 -> Result.Error(DataError.Network.REQUEST_TIMEOUT)
         409 -> Result.Error(DataError.Network.CONFLICT)
         413 -> Result.Error(DataError.Network.PAYLOAD_TOO_LARGE)

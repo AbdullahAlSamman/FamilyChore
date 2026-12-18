@@ -7,6 +7,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
+import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.util.TimeProvider
 
@@ -46,7 +47,7 @@ class ChoreGenerationUseCase(
                 familyId = familyId,
                 choreId = missedInstance.id,
                 newStatus = ChoreStatus.REJECTED,
-                adminId = "system"
+                adminId = SYSTEM_ACTOR_ID
             )
         }
 

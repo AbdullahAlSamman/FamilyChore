@@ -26,6 +26,17 @@ class SafeCallTest {
     }
 
     @Test
+    fun `responseToResult maps 404 to NOT_FOUND`() = runTest {
+        val client = HttpClient(MockEngine {
+            respond("", status = HttpStatusCode.NotFound)
+        })
+        val response = client.get("/test")
+        val result = responseToResult<Unit>(response)
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
+    }
+
+    @Test
     fun `responseToResult maps 408 to REQUEST_TIMEOUT`() = runTest {
         val client = HttpClient(MockEngine {
             respond("", status = HttpStatusCode.RequestTimeout)

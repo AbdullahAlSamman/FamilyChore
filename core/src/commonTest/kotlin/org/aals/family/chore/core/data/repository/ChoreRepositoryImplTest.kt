@@ -10,7 +10,14 @@ import assertk.assertions.isNull
 import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondOk
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -29,6 +36,7 @@ import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.util.DataError
@@ -215,6 +223,72 @@ class ChoreRepositoryImplTest {
         repository.syncChores("family1")
 
         assertThat(tokenStorage.lastSyncedAt.first()).isNotNull()
+    }
+
+    /** Repository whose PATCH status call is answered by a real [ChoreDataSource] with [status]. */
+    private fun repositoryAnsweringStatusWith(status: HttpStatusCode): ChoreRepositoryImpl {
+        val client = HttpClient(MockEngine { respond("", status) }) {
+            install(ContentNegotiation) { json() }
+            defaultRequest { contentType(ContentType.Application.Json) } // as HttpClientFactory does
+        }
+        val dataSource = ChoreDataSource(
+            client,
+            baseUrlProvider = object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
+            logger = Logger.withTag("StatusDataSource"),
+        )
+        return ChoreRepositoryImpl(
+            choreDao = dao,
+            choreDataSource = dataSource,
+            choreImageRepository = NoOpChoreImageRepository(),
+            tokenStorage = tokenStorage,
+            connectivityRepository = connectivity,
+            timeProvider = object : TimeProvider { override fun now() = 42L },
+            logger = Logger.withTag("ChoreRepositoryImplTest"),
+        )
+    }
+
+    @Test
+    fun `status change the server does not know (404) is undone locally`() = runTest {
+        dao.upsertChore(dto.copy(status = ChoreStatus.PENDING_APPROVAL).toEntity())
+        val repository = repositoryAnsweringStatusWith(HttpStatusCode.NotFound)
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING_APPROVAL.name)
+    }
+
+    @Test
+    fun `status change is kept locally when the server fails ambiguously (500)`() = runTest {
+        dao.upsertChore(dto.copy(status = ChoreStatus.PENDING_APPROVAL).toEntity())
+        val repository = repositoryAnsweringStatusWith(HttpStatusCode.InternalServerError)
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.SERVER_ERROR))
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
+    }
+
+    @Test
+    fun `system auto-reject of a chore only this device has (404) stays rejected so it is not retried`() = runTest {
+        dao.upsertChore(dto.copy(status = ChoreStatus.PENDING).toEntity())
+        val repository = repositoryAnsweringStatusWith(HttpStatusCode.NotFound)
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.REJECTED, adminId = SYSTEM_ACTOR_ID)
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.REJECTED.name)
+    }
+
+    @Test
+    fun `system auto-reject the server refuses as a conflict (409) is still undone`() = runTest {
+        dao.upsertChore(dto.copy(status = ChoreStatus.PENDING).toEntity())
+        val repository = repositoryAnsweringStatusWith(HttpStatusCode.Conflict)
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.REJECTED, adminId = SYSTEM_ACTOR_ID)
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.CONFLICT))
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING.name)
     }
 
     @Test

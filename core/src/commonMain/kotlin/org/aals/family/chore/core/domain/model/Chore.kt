@@ -36,6 +36,12 @@ data class Chore(
     val proofs: List<ChoreProof> = emptyList() // every submission, kept for comparison and audit
 )
 
+/**
+ * `adminId` sent with status changes the app makes on its own (no parent involved), e.g. the daily
+ * auto-reject of missed recurring instances in `ChoreGenerationUseCase`.
+ */
+const val SYSTEM_ACTOR_ID = "system"
+
 @Serializable
 enum class ChoreStatus {
     PENDING,

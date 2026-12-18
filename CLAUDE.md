@@ -40,6 +40,7 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 | `chorePoints` | integer | n/a | >0 and <=1000 |
 | `manualUrl` | IPv4:port | n/a | e.g. `192.168.1.2:2222` |
 | `id` (chore, transaction, user, family) | any, generated | 50 | non-blank; `IdValidator`; new ids `randomUUID()` |
+| `iconName` | preset key, file name or device path | 4096 | optional; `ChoreValidator.validateIconName` |
 
 New input field: add row here + validator in `core:domain/validation`.
 

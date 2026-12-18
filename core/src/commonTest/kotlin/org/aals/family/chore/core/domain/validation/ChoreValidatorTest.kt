@@ -114,4 +114,18 @@ class ChoreValidatorTest {
         val result = ChoreValidator.validateAssignee("")
         assertThat(result).isEqualTo(ChoreValidationError.AssigneeError.MISSING)
     }
+
+    // --- validateIconName ---
+
+    @Test
+    fun `validateIconName returns null for no icon and for exactly the max length`() {
+        assertThat(ChoreValidator.validateIconName(null)).isNull()
+        assertThat(ChoreValidator.validateIconName("x".repeat(ChoreValidator.ICON_NAME_MAX_LENGTH))).isNull()
+    }
+
+    @Test
+    fun `validateIconName returns TOO_LONG one character over the max length`() {
+        assertThat(ChoreValidator.validateIconName("x".repeat(ChoreValidator.ICON_NAME_MAX_LENGTH + 1)))
+            .isEqualTo(ChoreValidationError.IconNameError.TOO_LONG)
+    }
 }

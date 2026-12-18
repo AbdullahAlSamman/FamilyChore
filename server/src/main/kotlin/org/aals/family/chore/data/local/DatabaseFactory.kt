@@ -103,7 +103,10 @@ object ChoresTable : Table("chores") {
     val activeWindowEnd = integer("active_window_end").nullable()
     val penalty = integer("penalty").default(0)
     val requiresPhotoProof = bool("requires_photo_proof").default(false)
-    val iconName = varchar("icon_name", 100).nullable()
+    // Unbounded: holds a preset key ("bundled:..."), a stored file name ("<uuid>_<original name>", 37 + name length)
+    // or, until the image upload replaces it, the creating device's local file path. A fixed varchar overflowed (T43).
+    // The size cap lives in the shared ChoreValidator.ICON_NAME_MAX_LENGTH (checked on create), not in the column.
+    val iconName = text("icon_name").nullable()
     val parentChoreId = varchar("parent_chore_id", 50).nullable()
     val dueDate = long("due_date").nullable()
     val proofFileId = varchar("proof_file_id", 255).nullable()

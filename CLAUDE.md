@@ -7,6 +7,7 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 ## Workflow rules
 - After implementation + tests, update the touched module `README.md`.
 - Tests must match implementation; no placeholder tests. Every phase ends with unit tests.
+- Emulator/device checks follow the `verify-android` skill (unit-test pre-flight, gate checklist); results go in `qa/T<n>_<slug>.md`, committed with the ticket.
 - No placeholder UI/files. Real features incl. permission requests (e.g. camera for QR). Unavoidable placeholder: add `TODO` with reason + document in module README. Need clarification: stop and ask.
 - Commit message starts with ticket `T*` from branch name. Never commit unless asked.
 - Features: all layers (data, domain, UI) via skills. Localize UI in English + Arabic.

@@ -62,6 +62,7 @@ class ChoreGenerationUseCaseTest {
 private class RecordingChoreRepository(initial: List<Chore>) : ChoreRepository {
     private val chores = MutableStateFlow(initial)
     val created = mutableListOf<Chore>()
+    override val refusedChanges: Flow<org.aals.family.chore.core.domain.model.RefusedChange> = kotlinx.coroutines.flow.emptyFlow()
 
     override fun getChoresForFamily(familyId: String): Flow<List<Chore>> = chores
     override fun getChoresForUser(userId: String): Flow<List<Chore>> =

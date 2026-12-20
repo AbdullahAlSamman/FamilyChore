@@ -21,6 +21,16 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransactions(transactions: List<TransactionEntity>)
 
+    /** Transactions the server has not confirmed yet (T51), oldest first. */
+    @Query("SELECT * FROM transactions WHERE familyId = :familyId AND syncState != 'SYNCED' ORDER BY timestamp")
+    suspend fun getPendingTransactions(familyId: String): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET syncState = 'SYNCED' WHERE id = :id AND familyId = :familyId")
+    suspend fun markSynced(id: String, familyId: String)
+
+    @Query("DELETE FROM transactions WHERE id = :id AND familyId = :familyId")
+    suspend fun deleteTransaction(id: String, familyId: String)
+
     @Query("DELETE FROM transactions WHERE familyId = :familyId")
     suspend fun clearTransactions(familyId: String)
 }

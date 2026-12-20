@@ -32,6 +32,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.local.dao.ChoreDao
 import org.aals.family.chore.core.data.local.entity.ChoreEntity
+import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
@@ -259,14 +260,16 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `status change is kept locally when the server fails ambiguously (500)`() = runTest {
+    fun `status change is kept locally and queued when the server fails ambiguously (500)`() = runTest {
         dao.upsertChore(dto.copy(status = ChoreStatus.PENDING_APPROVAL).toEntity())
         val repository = repositoryAnsweringStatusWith(HttpStatusCode.InternalServerError)
 
         val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
 
-        assertThat(result).isEqualTo(Result.Error(DataError.Network.SERVER_ERROR))
+        // T51: the change is saved on this device and sent by the next sync, so it is not a failure.
+        assertThat(result).isEqualTo(Result.Success(Unit))
         assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.PENDING_UPDATE.name)
     }
 
     @Test
@@ -329,7 +332,7 @@ private class ScriptedChoreDataSource : ChoreDataSource(
     }
 }
 
-private class FakeReachability : ConnectivityRepository {
+internal class FakeReachability : ConnectivityRepository {
     val reachable = MutableStateFlow(true)
     var healthy = true
     var healthChecks = 0
@@ -341,7 +344,7 @@ private class FakeReachability : ConnectivityRepository {
     }
 }
 
-private class FakeChoreDao : ChoreDao {
+internal class FakeChoreDao : ChoreDao {
     val chores = mutableMapOf<String, ChoreEntity>()
     override fun getChores(familyId: String): Flow<List<ChoreEntity>> = flow { emit(chores.values.toList()) }
     override fun getChoresForUser(userId: String): Flow<List<ChoreEntity>> =
@@ -352,9 +355,14 @@ private class FakeChoreDao : ChoreDao {
         chores[choreId]?.let { chores[choreId] = it.copy(iconName = iconName) }
     }
     override suspend fun getChoreIcon(choreId: String, familyId: String): String? = chores[choreId]?.iconName
+    override suspend fun getPendingChores(familyId: String): List<ChoreEntity> =
+        chores.values.filter { it.familyId == familyId && it.syncState != SyncState.SYNCED.name }.sortedBy { it.createdAt }
+    override suspend fun deleteChore(choreId: String, familyId: String) {
+        if (chores[choreId]?.familyId == familyId) chores.remove(choreId)
+    }
 }
 
-private class NoOpChoreImageRepository : ChoreImageRepository {
+internal class NoOpChoreImageRepository : ChoreImageRepository {
     override suspend fun getChoreImage(familyId: String, choreId: String): String? = null
     override suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)

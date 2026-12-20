@@ -20,6 +20,13 @@ interface ChoreDao {
     @Upsert
     suspend fun upsertChore(chore: ChoreEntity)
 
+    /** Rows the server has not confirmed yet (T51), oldest first. */
+    @Query("SELECT * FROM ChoreEntity WHERE familyId = :familyId AND syncState != 'SYNCED' ORDER BY createdAt")
+    suspend fun getPendingChores(familyId: String): List<ChoreEntity>
+
+    @Query("DELETE FROM ChoreEntity WHERE id = :choreId AND familyId = :familyId")
+    suspend fun deleteChore(choreId: String, familyId: String)
+
     @Query("UPDATE ChoreEntity SET iconName = :iconName WHERE id = :choreId AND familyId = :familyId")
     suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String)
 

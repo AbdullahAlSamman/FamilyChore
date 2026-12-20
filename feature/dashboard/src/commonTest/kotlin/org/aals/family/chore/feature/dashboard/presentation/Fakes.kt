@@ -107,7 +107,16 @@ class FakeTransactionRepository : TransactionRepository {
         syncCount++
         return Result.Success(Unit)
     }
-    override suspend fun addTransaction(transaction: Transaction): Result<Unit, DataError> {
+    /** Emit here to simulate a queued transaction the server refused for good (T51). */
+    val refused = kotlinx.coroutines.flow.MutableSharedFlow<org.aals.family.chore.core.domain.model.RefusedChange>(extraBufferCapacity = 8)
+    override val refusedChanges: Flow<org.aals.family.chore.core.domain.model.RefusedChange> = refused
+    /** Chore status each added transaction waits for (T51), by transaction id; absent when it waits for none. */
+    val awaitedStatuses = mutableMapOf<String, org.aals.family.chore.core.domain.model.ChoreStatusConfirmation>()
+    override suspend fun addTransaction(
+        transaction: Transaction,
+        awaits: org.aals.family.chore.core.domain.model.ChoreStatusConfirmation?
+    ): Result<Unit, DataError> {
+        awaits?.let { awaitedStatuses[transaction.id] = it }
         addedTransactions.add(transaction)
         transactions.value = transactions.value + transaction
         return Result.Success(Unit)
@@ -138,6 +147,9 @@ class FakeChoreRepository : ChoreRepository {
         syncCount++
         return Result.Success(Unit)
     }
+    /** Emit here to simulate a queued chore change the server refused for good (T51). */
+    val refused = kotlinx.coroutines.flow.MutableSharedFlow<org.aals.family.chore.core.domain.model.RefusedChange>(extraBufferCapacity = 8)
+    override val refusedChanges: Flow<org.aals.family.chore.core.domain.model.RefusedChange> = refused
     /** Stream returned by [observeRemoteChanges]; set a throwing flow to simulate a dropped socket. */
     var remoteChanges: Flow<Unit> = emptyFlow()
     override fun observeRemoteChanges(familyId: String): Flow<Unit> = remoteChanges

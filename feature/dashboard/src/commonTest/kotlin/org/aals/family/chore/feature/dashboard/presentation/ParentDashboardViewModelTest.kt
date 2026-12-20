@@ -19,6 +19,8 @@ import kotlinx.coroutines.test.setMain
 import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
+import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
@@ -231,10 +233,21 @@ class ParentDashboardViewModelTest {
             val state = awaitItem() as DashboardState.Success<ParentRoleState>
             val child1 = state.shared.familyMembers.find { it.id == "child1" }
             assertThat(child1?.points).isEqualTo(20)
-            assertIsServerSafeUuid(transactionRepository.addedTransactions.single().id)
+            val bonus = transactionRepository.addedTransactions.single()
+            assertIsServerSafeUuid(bonus.id)
+            // T51: the bonus is held until the server confirms the approval.
+            assertThat(transactionRepository.awaitedStatuses[bonus.id])
+                .isEqualTo(ChoreStatusConfirmation("chore_child1_1", ChoreStatus.APPROVED))
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `AwardPoints does not wait for any chore`() = runTest {
+        viewModel.onAction(DashboardAction.AwardPoints("child1", BehaviorDefaults.defaultItems.first()))
+
+        assertThat(transactionRepository.awaitedStatuses.isEmpty()).isTrue()
     }
 
     private fun pendingApprovalChore() = Chore(
@@ -255,6 +268,23 @@ class ParentDashboardViewModelTest {
             assertThat(awaitItem()).isMessage(Res.string.chore_update_not_on_server)
         }
         assertThat(transactionRepository.addedTransactions.isEmpty()).isTrue()
+    }
+
+    @Test
+    fun `DeclineChore after the active window rejects and holds the penalty until the rejection is confirmed`() = runTest {
+        val minutes = localMinutesOfDay(timeProvider.now())
+        // A window that does not contain the current minute, so the decline is a rejection.
+        val (start, end) = if (minutes < 1380) (minutes + 30) to (minutes + 60) else 0 to 30
+        val chore = pendingApprovalChore().copy(penalty = 5, activeWindowStart = start, activeWindowEnd = end)
+        choreRepository.chores.value = listOf(chore)
+        viewModel.onAction(DashboardAction.Refresh)
+
+        viewModel.onAction(DashboardAction.DeclineChore(chore.id, "child1"))
+
+        val penalty = transactionRepository.addedTransactions.single()
+        assertThat(penalty.amount).isEqualTo(-5)
+        assertThat(transactionRepository.awaitedStatuses[penalty.id])
+            .isEqualTo(ChoreStatusConfirmation(chore.id, ChoreStatus.REJECTED))
     }
 
     @Test

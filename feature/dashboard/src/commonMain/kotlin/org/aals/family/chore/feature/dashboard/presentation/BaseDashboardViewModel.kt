@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -89,6 +90,7 @@ abstract class BaseDashboardViewModel<R : Any>(
         loadDashboardData()
         observeConnectivity()
         observeLanguage()
+        observeRefusedChanges()
     }
 
     fun onAction(action: DashboardAction) {
@@ -225,6 +227,11 @@ abstract class BaseDashboardViewModel<R : Any>(
             // Generate instances for today/tomorrow before listening
             choreGenerationUseCase(user.familyId)
 
+            if (!isOffline) {
+                // Send changes still queued from earlier (T51), e.g. made just before the app was closed.
+                launch { sendQueuedChanges(user.familyId) }
+            }
+
             val transactionFlow = if (user.role == UserRole.PARENT) {
                 transactionRepository.getTransactionsForFamily(user.familyId)
             } else {
@@ -276,6 +283,24 @@ abstract class BaseDashboardViewModel<R : Any>(
                     .launchIn(this)
             }
         }
+    }
+
+    /** Sends queued chore and transaction changes (T51), then pulls both; failures stay queued. */
+    private suspend fun sendQueuedChanges(familyId: String) {
+        choreRepository.syncChores(familyId).onFailure { logger.w { "Chore sync on load failed: $it" } }
+        transactionRepository.syncTransactions(familyId).onFailure { logger.w { "Transaction sync on load failed: $it" } }
+    }
+
+    /** Tells the user when the server refused a queued change for this family for good (T51). */
+    private fun observeRefusedChanges() {
+        merge(choreRepository.refusedChanges, transactionRepository.refusedChanges)
+            .onEach { change ->
+                val familyId = currentSuccess()?.shared?.user?.familyId
+                if (familyId == null || change.familyId == familyId) {
+                    _events.send(DashboardEvent.ShowMessage(change.toUiText()))
+                }
+            }
+            .launchIn(viewModelScope)
     }
 
     protected suspend fun triggerSyncFallback(familyId: String) {
@@ -398,9 +423,10 @@ abstract class BaseDashboardViewModel<R : Any>(
     }
 
     /**
-     * The server is back. After a failed load, load again. Otherwise pull what changed during the
-     * outage into Room, reload the user and members (the dashboard may have opened from saved data),
-     * then tell the user. While loading, the running load already talks to the server.
+     * The server is back. After a failed load, load again. Otherwise reload: the reload sends queued
+     * changes and pulls what changed during the outage into Room ([sendQueuedChanges]), and reloads the
+     * user and members (the dashboard may have opened from saved data); then tell the user. While loading,
+     * the running load already talks to the server.
      */
     private fun onServerReconnected() {
         when (val current = _state.value) {
@@ -412,8 +438,6 @@ abstract class BaseDashboardViewModel<R : Any>(
                 val familyId = current.shared.user.familyId
                 logger.i { "Server reachable again; re-syncing family $familyId" }
                 viewModelScope.launch {
-                    choreRepository.syncChores(familyId).onFailure { logger.e { "Re-sync of chores failed: $it" } }
-                    transactionRepository.syncTransactions(familyId).onFailure { logger.e { "Re-sync of transactions failed: $it" } }
                     loadDashboardData(isRefreshing = true)
                     _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.connectivity_back_online)))
                 }

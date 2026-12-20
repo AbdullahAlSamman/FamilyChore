@@ -11,6 +11,8 @@ import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.connectivity_action_blocked
 import familychore.core.generated.resources.connectivity_back_online
+import familychore.core.generated.resources.sync_refused_chore_create
+import familychore.core.generated.resources.sync_refused_points
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +25,7 @@ import kotlinx.datetime.TimeZone
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
@@ -318,5 +321,45 @@ class DashboardDisconnectedTest {
 
         assertThat(viewModel.success().shared.lastSyncedLabel)
             .isEqualTo(formatSyncTime(900_000L, 1_000_000L, TimeZone.currentSystemDefault()))
+    }
+
+    @Test
+    fun `loading the dashboard sends queued changes and pulls once`() = runTest {
+        parentViewModel()
+
+        assertThat(choreRepository.syncCount).isEqualTo(1)
+        assertThat(transactionRepository.syncCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `loading in single device mode sends nothing`() = runTest {
+        tokenStorage.isOfflineMode.value = true
+
+        parentViewModel()
+
+        assertThat(choreRepository.syncCount).isEqualTo(0)
+        assertThat(transactionRepository.syncCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `a queued chore or points change the server refused is explained`() = runTest {
+        val viewModel = childViewModel()
+
+        viewModel.events.test {
+            choreRepository.refused.emit(RefusedChange.ChoreCreate("family1", "Dishes"))
+            assertThat(awaitItem()).isMessage(Res.string.sync_refused_chore_create)
+            transactionRepository.refused.emit(RefusedChange.PointsEntry("family1", -5))
+            assertThat(awaitItem()).isMessage(Res.string.sync_refused_points)
+        }
+    }
+
+    @Test
+    fun `a refused change of another family is not shown`() = runTest {
+        val viewModel = parentViewModel()
+
+        viewModel.events.test {
+            choreRepository.refused.emit(RefusedChange.ChoreCreate("family2", "Dishes"))
+            expectNoEvents()
+        }
     }
 }

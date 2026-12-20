@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -17,6 +18,7 @@ class ChoreSyncWorker(
 ) : CoroutineWorker(context, workerParams), KoinComponent {
 
     private val choreRepository: ChoreRepository by inject()
+    private val transactionRepository: TransactionRepository by inject()
     private val choreGenerationUseCase: ChoreGenerationUseCase by inject()
 
     override suspend fun doWork(): Result {
@@ -32,7 +34,14 @@ class ChoreSyncWorker(
         // Generate instances before syncing
         choreGenerationUseCase(familyId)
 
-        return when (val result = choreRepository.syncChores(familyId)) {
+        // Chores first: a held bonus or penalty is only sent once its chore status is confirmed (T51).
+        val choreResult = choreRepository.syncChores(familyId)
+        val result = if (choreResult is org.aals.family.chore.core.domain.util.Result.Error) {
+            choreResult
+        } else {
+            transactionRepository.syncTransactions(familyId)
+        }
+        return when (result) {
             is org.aals.family.chore.core.domain.util.Result.Success -> {
                 Logger.d { "ChoreSyncWorker succeeded" }
                 Result.success()

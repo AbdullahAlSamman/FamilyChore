@@ -10,10 +10,16 @@ import io.ktor.client.engine.mock.respondOk
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.local.dao.TransactionDao
+import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.local.entity.TransactionEntity
 import org.aals.family.chore.core.data.remote.TransactionDataSource
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
+import org.aals.family.chore.core.data.local.entity.ChoreEntity
+import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
+import org.aals.family.chore.core.domain.model.RefusedChange
+import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -24,6 +30,7 @@ class TransactionRepositoryImplTest {
     private lateinit var dao: FakeTransactionDao
     private lateinit var dataSource: FakeTransactionDataSource
     private lateinit var tokenStorage: FakeTokenStorage
+    private lateinit var choreDao: FakeChoreDao
     private val logger = Logger.withTag("Test")
 
     @BeforeTest
@@ -31,7 +38,8 @@ class TransactionRepositoryImplTest {
         dao = FakeTransactionDao()
         dataSource = FakeTransactionDataSource()
         tokenStorage = FakeTokenStorage()
-        repository = TransactionRepositoryImpl(dao, dataSource, tokenStorage, logger)
+        choreDao = FakeChoreDao()
+        repository = TransactionRepositoryImpl(dao, choreDao, dataSource, tokenStorage, logger)
     }
 
     @Test
@@ -81,19 +89,190 @@ class TransactionRepositoryImplTest {
         assertThat(dataSource.pushedTransactions.size).isEqualTo(1)
         assertThat(dataSource.pushedTransactions[0].id).isEqualTo("t1")
     }
+
+    private fun tx(id: String, timestamp: Long = 1L, amount: Int = 10) = Transaction(
+        id = id, familyId = "f1", userId = "u1", adminId = "p1",
+        amount = amount, type = TransactionType.BONUS, timestamp = timestamp
+    )
+
+    @Test
+    fun `a transaction the server cannot receive is kept, queued and reported as saved`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+
+        val result = repository.addTransaction(tx("t1"))
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(dao.rows.getValue("t1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `the next sync sends queued transactions oldest first, then pulls`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(tx("late", timestamp = 20L))
+        repository.addTransaction(tx("early", timestamp = 10L))
+        dataSource.addError = null
+        dataSource.pushedTransactions.clear()
+
+        val result = repository.syncTransactions("f1")
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("early", "late"))
+        assertThat(dao.rows.values.map { it.syncState }.toSet()).isEqualTo(setOf(SyncState.SYNCED.name))
+        assertThat(dataSource.getCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `a sync while the server is still down keeps the transaction queued`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(tx("t1"))
+
+        repository.syncTransactions("f1")
+
+        assertThat(dao.rows.getValue("t1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `a queued transaction the server refuses is removed and reported`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(tx("t1", amount = -5))
+        dataSource.addError = DataError.Network.CONFLICT
+
+        repository.refusedChanges.test {
+            repository.syncTransactions("f1")
+
+            assertThat(awaitItem()).isEqualTo(RefusedChange.PointsEntry("f1", -5))
+        }
+        assertThat(dao.rows.containsKey("t1")).isEqualTo(false)
+    }
+
+    @Test
+    fun `a transaction refused at once is removed, reported and returned as the error`() = runTest {
+        dataSource.addError = DataError.Network.VALIDATION_ERROR
+
+        repository.refusedChanges.test {
+            val result = repository.addTransaction(tx("t1"))
+
+            assertThat(result).isEqualTo(Result.Error(DataError.Network.VALIDATION_ERROR))
+            assertThat(awaitItem()).isEqualTo(RefusedChange.PointsEntry("f1", 10))
+        }
+        assertThat(dao.rows.containsKey("t1")).isEqualTo(false)
+    }
+
+    @Test
+    fun `offline mode saves the transaction as synced and never sends it`() = runTest {
+        tokenStorage.setOfflineMode(true)
+
+        repository.addTransaction(tx("t1"))
+        repository.syncTransactions("f1")
+
+        assertThat(dao.rows.getValue("t1").syncState).isEqualTo(SyncState.SYNCED.name)
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dataSource.getCalls).isEqualTo(0)
+    }
+
+    private fun choreRow(status: ChoreStatus, syncState: SyncState) = ChoreEntity(
+        id = "c1", familyId = "f1", name = "Dishes", description = null, points = 10, status = status.name,
+        assignedTo = "u1", createdBy = "p1", createdAt = 1L, updatedAt = 1L, syncState = syncState.name
+    )
+
+    private val awaitsApproval = ChoreStatusConfirmation("c1", ChoreStatus.APPROVED)
+
+    @Test
+    fun `a bonus for an approval still queued waits and is not sent`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
+
+        val result = repository.addTransaction(tx("bonus"), awaitsApproval)
+        repository.syncTransactions("f1")
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.getValue("bonus").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `a held bonus is sent once the server confirmed the approval`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
+        repository.addTransaction(tx("bonus"), awaitsApproval)
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("bonus"))
+        assertThat(dao.rows.getValue("bonus").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `a bonus for an approval already confirmed is sent at once`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+
+        repository.addTransaction(tx("bonus"), awaitsApproval)
+
+        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("bonus"))
+    }
+
+    @Test
+    fun `a held bonus is cancelled when the server kept another status`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
+        repository.addTransaction(tx("bonus"), awaitsApproval)
+        // The server refused the approval; the chore pull restored its status.
+        choreDao.upsertChore(choreRow(ChoreStatus.PENDING_APPROVAL, SyncState.SYNCED))
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.containsKey("bonus")).isEqualTo(false)
+    }
+
+    @Test
+    fun `a held bonus is cancelled when its chore is gone`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_CREATE))
+        repository.addTransaction(tx("bonus"), awaitsApproval)
+        choreDao.deleteChore("c1", "f1") // the server refused the chore's create
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.containsKey("bonus")).isEqualTo(false)
+    }
+
+    @Test
+    fun `a waiting bonus does not hold back other queued transactions`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
+        repository.addTransaction(tx("bonus", timestamp = 1L), awaitsApproval)
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(tx("award", timestamp = 2L))
+        dataSource.addError = null
+        dataSource.pushedTransactions.clear()
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("award"))
+    }
 }
 
-private class FakeTransactionDao : TransactionDao {
+internal class FakeTransactionDao : TransactionDao {
     var transactionsFlow = flowOf(emptyList<TransactionEntity>())
     val insertedTransactions = mutableListOf<TransactionEntity>()
+    /** Current rows by id, as Room's REPLACE keeps them. */
+    val rows = linkedMapOf<String, TransactionEntity>()
 
     override fun getTransactionsForUser(userId: String) = transactionsFlow
     override fun getTransactionsForFamily(familyId: String) = transactionsFlow
     override suspend fun insertTransaction(transaction: TransactionEntity) {
         insertedTransactions.add(transaction)
+        rows[transaction.id] = transaction
     }
     override suspend fun insertTransactions(transactions: List<TransactionEntity>) {
         insertedTransactions.addAll(transactions)
+        transactions.forEach { rows[it.id] = it }
+    }
+    override suspend fun getPendingTransactions(familyId: String): List<TransactionEntity> =
+        rows.values.filter { it.familyId == familyId && it.syncState != SyncState.SYNCED.name }.sortedBy { it.timestamp }
+    override suspend fun markSynced(id: String, familyId: String) {
+        rows[id]?.takeIf { it.familyId == familyId }?.let { rows[id] = it.copy(syncState = SyncState.SYNCED.name) }
+    }
+    override suspend fun deleteTransaction(id: String, familyId: String) {
+        if (rows[id]?.familyId == familyId) rows.remove(id)
     }
     override suspend fun clearTransactions(familyId: String) {}
 }
@@ -102,8 +281,16 @@ private class FakeTransactionDataSource : TransactionDataSource(
     HttpClient(MockEngine { respondOk() })
 ) {
     val pushedTransactions = mutableListOf<Transaction>()
-    override suspend fun getTransactions(familyId: String, userId: String?) = Result.Success(emptyList<Transaction>())
-    override suspend fun addTransaction(transaction: Transaction) = Result.Success(Unit).also {
+    /** Answer for [addTransaction]; [DataError.Network.SERVICE_UNAVAILABLE] simulates a server that is down. */
+    var addError: DataError.Network? = null
+    var serverTransactions = emptyList<Transaction>()
+    var getCalls = 0
+    override suspend fun getTransactions(familyId: String, userId: String?): Result<List<Transaction>, DataError.Network> {
+        getCalls++
+        return Result.Success(serverTransactions)
+    }
+    override suspend fun addTransaction(transaction: Transaction): Result<Unit, DataError.Network> {
         pushedTransactions.add(transaction)
+        return addError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
 }

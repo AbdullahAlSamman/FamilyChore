@@ -9,6 +9,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.domain.repository.AddTransactionResult
 import org.aals.family.chore.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.validation.validateIdFields
@@ -55,8 +56,13 @@ fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
                     ErrorResponse("Validation failed", validationErrors = idErrors)
                 )
             }
-            transactionRepository.addTransaction(transaction)
-            call.respond(HttpStatusCode.Created)
+            // Idempotent create: a retried request with the same id is answered 200 without a second points change.
+            when (transactionRepository.addTransaction(transaction)) {
+                AddTransactionResult.Created -> call.respond(HttpStatusCode.Created)
+                AddTransactionResult.AlreadyRecorded -> call.respond(HttpStatusCode.OK)
+                AddTransactionResult.IdInUse ->
+                    call.respond(HttpStatusCode.Conflict, ErrorResponse("Transaction id already in use"))
+            }
         }
     }
 }

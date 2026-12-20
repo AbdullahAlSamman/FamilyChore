@@ -75,10 +75,11 @@ class IdValidationRoutesTest {
         )
     }
 
-    private suspend fun ApplicationTestBuilder.postTransaction(id: String) = client.post("/f1/transactions") {
+    private suspend fun ApplicationTestBuilder.postTransaction(id: String, familyId: String = "f1") =
+        client.post("/$familyId/transactions") {
         contentType(ContentType.Application.Json)
         setBody(
-            """{"id":"$id","familyId":"f1","userId":"u1","adminId":"p1","amount":10,""" +
+            """{"id":"$id","familyId":"$familyId","userId":"u1","adminId":"p1","amount":10,""" +
                 """"type":"BONUS","timestamp":1}"""
         )
     }
@@ -130,5 +131,25 @@ class IdValidationRoutesTest {
 
         assertEquals(HttpStatusCode.Created, postTransaction(UUID.randomUUID().toString()).status)
         assertEquals(1, runBlocking { transactionRepository.getTransactionsForFamily("f1") }.size)
+    }
+
+    @Test
+    fun `a retried transaction is answered 200 and recorded once`() = testApplication {
+        setUpRoutes()
+        val id = UUID.randomUUID().toString()
+
+        assertEquals(HttpStatusCode.Created, postTransaction(id).status)
+        assertEquals(HttpStatusCode.OK, postTransaction(id).status)
+        assertEquals(1, runBlocking { transactionRepository.getTransactionsForFamily("f1") }.size)
+    }
+
+    @Test
+    fun `a transaction id used by another family is refused with 409`() = testApplication {
+        setUpRoutes()
+        val id = UUID.randomUUID().toString()
+        postTransaction(id, familyId = "f2")
+
+        assertEquals(HttpStatusCode.Conflict, postTransaction(id).status)
+        assertTrue(runBlocking { transactionRepository.getTransactionsForFamily("f1") }.isEmpty())
     }
 }

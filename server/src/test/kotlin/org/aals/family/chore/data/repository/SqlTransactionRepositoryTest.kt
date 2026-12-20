@@ -5,6 +5,10 @@ import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.local.UsersTable
+import org.aals.family.chore.domain.repository.AddTransactionResult
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -45,5 +49,41 @@ class SqlTransactionRepositoryTest {
 
         assertEquals(listOf("t1"), repository.getTransactionsForUser("u1", "famA").map { it.id })
         assertEquals(emptyList(), repository.getTransactionsForUser("u1", "famC"))
+    }
+
+    private fun insertUser(id: String, familyId: String) = transaction {
+        UsersTable.insert {
+            it[UsersTable.id] = id
+            it[UsersTable.familyId] = familyId
+            it[UsersTable.nickname] = "Kid"
+            it[UsersTable.role] = "CHILD"
+            it[UsersTable.points] = 0
+        }
+    }
+
+    private fun pointsOf(userId: String): Int = transaction {
+        UsersTable.selectAll().where { UsersTable.id eq userId }.single()[UsersTable.points]
+    }
+
+    @Test
+    fun `the same transaction sent twice is recorded once and changes the points once`() = runBlocking {
+        insertUser("u1", "famA")
+
+        assertEquals(AddTransactionResult.Created, repository.addTransaction(tx("t1", "famA", "u1")))
+        assertEquals(AddTransactionResult.AlreadyRecorded, repository.addTransaction(tx("t1", "famA", "u1")))
+
+        assertEquals(listOf("t1"), repository.getTransactionsForFamily("famA").map { it.id })
+        assertEquals(10, pointsOf("u1"))
+    }
+
+    @Test
+    fun `a transaction id of another family is refused and changes nothing`() = runBlocking {
+        insertUser("u1", "famA")
+        repository.addTransaction(tx("t1", "famB", "u9"))
+
+        assertEquals(AddTransactionResult.IdInUse, repository.addTransaction(tx("t1", "famA", "u1")))
+
+        assertEquals(emptyList(), repository.getTransactionsForFamily("famA"))
+        assertEquals(0, pointsOf("u1"))
     }
 }

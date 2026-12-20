@@ -723,6 +723,45 @@ class ParentDashboardViewModelTest {
     }
 
     @Test
+    fun `StartCameraCapture then granted permission opens the camera for the picture target and resets the request count`() = runTest {
+        viewModel.onAction(DashboardAction.ShowPictureSourceDialog("child1"))
+        viewModel.onAction(DashboardAction.StartCameraCapture)
+        val requested = viewModel.state.value as DashboardState.Success<ParentRoleState>
+        assertThat(requested.shared.cameraPermissionRequestCount).isEqualTo(1)
+
+        viewModel.onAction(DashboardAction.OnCameraPermissionResult(granted = true))
+
+        val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+        assertThat(state.shared.showCameraCapture).isEqualTo(true)
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(0)
+        assertThat(state.role.pictureTarget?.id).isEqualTo("child1")
+    }
+
+    @Test
+    fun `double tap on Camera asks for the camera permission once`() = runTest {
+        viewModel.onAction(DashboardAction.ShowPictureSourceDialog("child1"))
+
+        viewModel.onAction(DashboardAction.StartCameraCapture)
+        viewModel.onAction(DashboardAction.StartCameraCapture)
+
+        val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `denied camera permission keeps the picture source dialog open and resets the request count`() = runTest {
+        viewModel.onAction(DashboardAction.ShowPictureSourceDialog("child1"))
+        viewModel.onAction(DashboardAction.StartCameraCapture)
+
+        viewModel.onAction(DashboardAction.OnCameraPermissionResult(granted = false))
+
+        val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
+        assertThat(state.shared.showCameraCapture).isEqualTo(false)
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(0)
+        assertThat(state.role.pictureTarget?.id).isEqualTo("child1")
+    }
+
+    @Test
     fun `DismissPictureSourceDialog clears pictureTarget`() = runTest {
         viewModel.state.test {
             awaitItem() // initial

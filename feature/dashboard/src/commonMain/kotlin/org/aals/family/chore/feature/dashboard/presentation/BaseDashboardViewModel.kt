@@ -115,16 +115,15 @@ abstract class BaseDashboardViewModel<R : Any>(
             DashboardAction.RetryConnection -> viewModelScope.launch { connectivityRepository.checkHealth() }
             is DashboardAction.ChangeLanguage -> viewModelScope.launch { appPreferences.setLanguage(action.language) }
             DashboardAction.NavigateToSettings -> viewModelScope.launch { _events.send(DashboardEvent.NavigateToSettings) }
-            DashboardAction.StartCameraCapture -> {
-                updateShared { it.copy(cameraPermissionRequestCount = it.cameraPermissionRequestCount + 1) }
-            }
+            DashboardAction.StartCameraCapture -> requestCameraPermission()
             is DashboardAction.OnCameraPermissionResult -> {
-                if (action.granted) {
-                    updateShared { it.copy(showCameraCapture = true) }
-                }
+                // Reset the request counter so the screen's LaunchedEffect does not ask again when it re-enters
+                // composition (tab switch, Settings round trip, dashboard reload).
+                updateShared { it.copy(cameraPermissionRequestCount = 0, showCameraCapture = action.granted) }
+                if (!action.granted) onCameraCancelled()
             }
             DashboardAction.CancelCameraCapture -> {
-                updateShared { it.copy(showCameraCapture = false) }
+                updateShared { it.copy(cameraPermissionRequestCount = 0, showCameraCapture = false) }
                 onCameraCancelled()
             }
             is DashboardAction.ViewPhotoProof -> openProofViewer(action.chore)
@@ -300,6 +299,25 @@ abstract class BaseDashboardViewModel<R : Any>(
             Res.string.chore_update_failed
         }
         _events.send(DashboardEvent.ShowMessage(UiText.StringResource(message)))
+    }
+
+    /** True while a camera permission request is open (asked, no result yet). */
+    private fun isCameraPermissionRequestOpen(): Boolean =
+        (currentSuccess()?.shared?.cameraPermissionRequestCount ?: 0) > 0
+
+    /**
+     * Asks for the camera permission unless a request is already open. A second launch while the system
+     * dialog is up is refused by Android with an empty (denied) result, which would consume the pending
+     * callback and drop the user's real grant (T44 double tap).
+     * Returns false when the request was ignored.
+     */
+    protected fun requestCameraPermission(): Boolean {
+        if (isCameraPermissionRequestOpen()) {
+            logger.d { "Ignoring camera request: a permission request is already open" }
+            return false
+        }
+        updateShared { it.copy(cameraPermissionRequestCount = it.cameraPermissionRequestCount + 1) }
+        return true
     }
 
     /** The current Success state, or null while loading or after an error. */

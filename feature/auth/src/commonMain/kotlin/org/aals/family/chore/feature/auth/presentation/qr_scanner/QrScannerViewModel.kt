@@ -22,7 +22,9 @@ class QrScannerViewModel(
     private val logger: Logger
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow<QrScannerState>(QrScannerState.NoPermission())
+    // Starts with one request so the screen asks for the camera on entry (Android returns true at once,
+    // without a dialog, when the permission is already granted). A denial resets the count to 0.
+    private val _state = MutableStateFlow<QrScannerState>(QrScannerState.NoPermission(permissionRequestCount = 1))
     val state = _state.asStateFlow()
 
     private val _events = Channel<QrScannerEvent>()
@@ -44,13 +46,16 @@ class QrScannerViewModel(
                 if (action.granted) {
                     _state.value = QrScannerState.Scanning()
                 } else {
-                    val currentCount = (_state.value as? QrScannerState.NoPermission)?.permissionRequestCount ?: 0
-                    _state.value = QrScannerState.NoPermission(currentCount)
+                    // Reset the counter so the screen's LaunchedEffect does not ask again on re-entry;
+                    // the retry button asks again.
+                    _state.value = QrScannerState.NoPermission(permissionRequestCount = 0)
                 }
             }
             QrScannerAction.OnRetryPermissionClick -> {
                 val currentState = _state.value as? QrScannerState.NoPermission
-                if (currentState != null) {
+                // Ignore taps while a request is open: Android refuses a second launch with a denial, which
+                // would drop the user's real grant (T44).
+                if (currentState != null && currentState.permissionRequestCount == 0) {
                     _state.value = currentState.copy(
                         permissionRequestCount = currentState.permissionRequestCount + 1
                     )

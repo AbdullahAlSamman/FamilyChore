@@ -225,9 +225,12 @@ fun ChildDashboardScreen(
             }
 
             val permissionManager = rememberCameraPermissionManager()
-            if (success.shared.cameraPermissionRequestCount > 0) {
-                permissionManager.requestPermission { granted ->
-                    onAction(DashboardAction.OnCameraPermissionResult(granted))
+            val permissionRequestCount = success.shared.cameraPermissionRequestCount
+            LaunchedEffect(permissionRequestCount) {
+                if (permissionRequestCount > 0) {
+                    permissionManager.requestPermission { granted ->
+                        onAction(DashboardAction.OnCameraPermissionResult(granted))
+                    }
                 }
             }
 

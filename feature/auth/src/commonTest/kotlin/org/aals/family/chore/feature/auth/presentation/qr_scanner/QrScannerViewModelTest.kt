@@ -67,7 +67,7 @@ class QrScannerViewModelTest {
         val qrContent = "invalid_json"
         
         viewModel.state.test {
-            assertThat(awaitItem()).isEqualTo(QrScannerState.NoPermission()) // Initial state
+            assertThat(awaitItem()).isEqualTo(QrScannerState.NoPermission(permissionRequestCount = 1)) // Initial state
             viewModel.onAction(QrScannerAction.OnPermissionResult(granted = true))
             assertThat(awaitItem()).isEqualTo(QrScannerState.Scanning())
             
@@ -81,10 +81,49 @@ class QrScannerViewModelTest {
     @Test
     fun `permission result updates state`() = runTest {
         viewModel.state.test {
-            assertThat(awaitItem()).isEqualTo(QrScannerState.NoPermission())
+            assertThat(awaitItem()).isEqualTo(QrScannerState.NoPermission(permissionRequestCount = 1))
             viewModel.onAction(QrScannerAction.OnPermissionResult(granted = true))
             assertThat(awaitItem()).isEqualTo(QrScannerState.Scanning())
         }
+    }
+
+    @Test
+    fun `screen asks for the camera permission on entry`() = runTest {
+        assertThat(viewModel.state.value).isEqualTo(QrScannerState.NoPermission(permissionRequestCount = 1))
+    }
+
+    @Test
+    fun `retry click while a request is open does not ask again`() = runTest {
+        viewModel.onAction(QrScannerAction.OnRetryPermissionClick)
+        viewModel.onAction(QrScannerAction.OnRetryPermissionClick)
+
+        assertThat(viewModel.state.value).isEqualTo(QrScannerState.NoPermission(permissionRequestCount = 1))
+    }
+
+    @Test
+    fun `denied permission resets the request count so the screen does not ask again by itself`() = runTest {
+        viewModel.onAction(QrScannerAction.OnPermissionResult(granted = false))
+
+        assertThat(viewModel.state.value).isEqualTo(QrScannerState.NoPermission(permissionRequestCount = 0))
+    }
+
+    @Test
+    fun `retry after a denial requests the permission again`() = runTest {
+        viewModel.onAction(QrScannerAction.OnPermissionResult(granted = false))
+
+        viewModel.onAction(QrScannerAction.OnRetryPermissionClick)
+
+        assertThat(viewModel.state.value).isEqualTo(QrScannerState.NoPermission(permissionRequestCount = 1))
+    }
+
+    @Test
+    fun `double retry click after a denial asks only once`() = runTest {
+        viewModel.onAction(QrScannerAction.OnPermissionResult(granted = false))
+
+        viewModel.onAction(QrScannerAction.OnRetryPermissionClick)
+        viewModel.onAction(QrScannerAction.OnRetryPermissionClick)
+
+        assertThat(viewModel.state.value).isEqualTo(QrScannerState.NoPermission(permissionRequestCount = 1))
     }
 
     @Test

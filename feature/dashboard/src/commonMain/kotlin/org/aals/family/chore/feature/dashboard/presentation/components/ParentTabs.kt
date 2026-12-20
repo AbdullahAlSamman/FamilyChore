@@ -62,6 +62,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -721,10 +722,12 @@ fun FamilyManagementContent(
     }
     
     val permissionManager = rememberCameraPermissionManager()
-
-    if (state.shared.cameraPermissionRequestCount > 0) {
-        permissionManager.requestPermission { granted ->
-            onAction(DashboardAction.OnCameraPermissionResult(granted))
+    val permissionRequestCount = state.shared.cameraPermissionRequestCount
+    LaunchedEffect(permissionRequestCount) {
+        if (permissionRequestCount > 0) {
+            permissionManager.requestPermission { granted ->
+                onAction(DashboardAction.OnCameraPermissionResult(granted))
+            }
         }
     }
 

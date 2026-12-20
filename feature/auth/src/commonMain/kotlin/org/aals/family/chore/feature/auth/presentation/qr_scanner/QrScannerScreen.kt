@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,10 +55,12 @@ fun QrScannerRoot(
         }
     }
 
-    val noPermissionState = state as? QrScannerState.NoPermission
-    if (noPermissionState != null && noPermissionState.permissionRequestCount > 0) {
-        permissionManager.requestPermission { granted ->
-            viewModel.onAction(QrScannerAction.OnPermissionResult(granted))
+    val permissionRequestCount = (state as? QrScannerState.NoPermission)?.permissionRequestCount ?: 0
+    LaunchedEffect(permissionRequestCount) {
+        if (permissionRequestCount > 0) {
+            permissionManager.requestPermission { granted ->
+                viewModel.onAction(QrScannerAction.OnPermissionResult(granted))
+            }
         }
     }
 

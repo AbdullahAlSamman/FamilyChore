@@ -44,5 +44,12 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 ## Connectivity (CONN)
 - `CONN-01` Server down and back. M. Stop the server while on the dashboard, then restart it. Expected: "Server disconnected" banner, changes blocked with a message; after restart the banner clears and data re-syncs.
 
+## Pending sync (SYNC)
+Trigger a change the app cannot deliver without the outage being noticed first: freeze the server you started with `kill -STOP <pid>` (TCP stays open, requests time out), act, wait ~15s for the timeout, then `kill -CONT <pid>`. Stopping the server is detected at once (the socket closes) and pauses changes instead; `adb reverse --remove` does not cut connections that are already open, so requests still reach the server. Check the server with `curl` (`/family/<familyId>/chores`, `/<familyId>/transactions`, `/auth/family/<familyId>/users`).
+- `SYNC-01` Queued chore create. M. Freeze, parent creates a chore, wait, resume. Expected: chore listed at once; log `Queued chore ... not sent yet`; after resume the server has it exactly once.
+- `SYNC-02` Queued status change and bonus. M. Freeze, child submits (or parent approves), wait, resume. Expected: local status at once; after resume the server has the status and, for approve, one bonus transaction; points counted once.
+- `SYNC-03` Queue survives relaunch. M. Freeze, award behavior points, wait, force-stop the app, resume, relaunch and log in. Expected: log `Sending 1 queued transaction(s)` on load; server has it once.
+- `SYNC-04` Refused queued change. M. Freeze, create a chore, wait, `kill -9` the server (drops the buffered request), restart it, `curl` POST a chore with the same id into another family (id from logcat), then log in. Expected: snackbar "The server refused the task ..."; the chore is gone from the list.
+
 ## Localization (L10N)
 - `L10N-01` Arabic on touched screens. S/M. EN/AR button or Settings, switch to Arabic, open the screens the ticket changed. Expected: RTL layout, Arabic strings, no raw English or enum names, nothing clipped.

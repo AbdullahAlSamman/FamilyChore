@@ -25,6 +25,7 @@ import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
 import org.aals.family.chore.core.domain.model.PairingToken
 import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.model.Transaction
@@ -723,7 +724,8 @@ class ParentDashboardViewModel(
                         timestamp = now,
                         note = "Chore Approved: ${chore.name}"
                     )
-                    transactionRepository.addTransaction(transaction)
+                    // Held until the server confirms the approval (T51), so a refused approval gives no points.
+                    transactionRepository.addTransaction(transaction, ChoreStatusConfirmation(choreId, ChoreStatus.APPROVED))
                 }
             }.onFailure { error ->
                 reportChoreUpdateFailure("approve", error)
@@ -764,7 +766,8 @@ class ParentDashboardViewModel(
                         timestamp = now,
                         note = "Chore Missed/Declined: ${chore.name}"
                     )
-                    transactionRepository.addTransaction(transaction)
+                    // Held until the server confirms the rejection (T51).
+                    transactionRepository.addTransaction(transaction, ChoreStatusConfirmation(choreId, ChoreStatus.REJECTED))
                 }
             }.onFailure { error ->
                 reportChoreUpdateFailure("decline", error)

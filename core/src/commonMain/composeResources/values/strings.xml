@@ -234,6 +234,9 @@
     <string name="proof_load_failed">Could not load this photo.</string>
     <string name="chore_update_failed">Could not update the task. Please try again.</string>
     <string name="chore_update_not_on_server">This task was never saved on the server, so the change was undone.</string>
+    <string name="sync_refused_chore_create">The server refused the task "%1$s", so it was removed from this device.</string>
+    <string name="sync_refused_chore_status">The server refused a change to the task "%1$s". The server's status is shown.</string>
+    <string name="sync_refused_points">The server refused a points change (%1$d), so it was removed from this device.</string>
     <string name="proof_btn_previous">Previous proofs</string>
     <string name="camera_error_unsupported_ios">Camera is not supported on iOS yet</string>
     <string name="camera_error_unsupported_desktop">Camera is not supported on desktop</string>

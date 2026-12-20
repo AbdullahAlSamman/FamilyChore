@@ -1,6 +1,6 @@
 #!/bin/bash
 # Creates qa/T<n>_<slug>.md (or appends the next "## Pass k") with the routine parts filled in:
-# front matter, issue title + link, branch, commit, device API, and the unit-test pre-flight totals.
+# front matter (issue title + url, branch), commit, device AVD + API, and the unit-test pre-flight totals.
 # Usage (repo root, after the Gradle test tasks): qa_init.sh [modules...]   e.g. qa_init.sh core feature/dashboard
 # Env: QA_TICKET=<n> to override the ticket taken from the branch name.
 set -euo pipefail
@@ -16,10 +16,19 @@ title=$(gh issue view "$n" --json title -q .title 2>/dev/null || echo "<issue ti
 url=$(gh issue view "$n" --json url -q .url 2>/dev/null || echo "<issue url>")
 sha=$(git rev-parse --short HEAD)
 dirty=$([ -n "$(git status --porcelain -- . ':!qa')" ] && echo yes || echo no)
-api=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true); api="${api:-?}"
+prop() { adb shell getprop "$1" 2>/dev/null | tr -d '\r' || true; }
+api=$(prop ro.build.version.sdk); api="${api:-?}"
+avd=$(prop ro.boot.qemu.avd_name)
+[ -n "$avd" ] || avd=$(adb emu avd name 2>/dev/null | head -1 | tr -d '\r' || true)
+[ -n "$avd" ] || avd=$(prop ro.product.model)
+avd="${avd:-?}"
 today=$(date +%F)
 mods=("$@"); [ ${#mods[@]} -gt 0 ] || mods=(core feature/auth feature/dashboard)
-tests=$("$DIR/test_summary.sh" "${mods[@]}" 2>&1 || true)
+summary=$("$DIR/test_summary.sh" "${mods[@]}" 2>&1 || true)
+total=$(printf '%s\n' "$summary" | sed -n 's/^TOTAL: //p')
+# On success only the totals go in; failing tests and modules without results are listed below them.
+problems=$(printf '%s\n' "$summary" | grep -E 'FAIL |no test results' | sed -E 's/^ +//; s/^/  - /' || true)
+mod_list=$(IFS=,; printf '%s' "${mods[*]}" | sed 's/,/, /g')
 
 if [ -f "$file" ]; then
   pass=$(( $(grep -c '^## Pass ' "$file") + 1 ))
@@ -32,6 +41,7 @@ open(f, "w").write(f"""---
 ticket: T{n}
 issue: {n}
 title: {json.dumps(title)}
+url: {url}
 branch: {branch}
 last_pass: TBD
 passes: 0
@@ -40,40 +50,30 @@ modes: []
 scenarios: []
 findings: []
 ---
-
-# QA report: T{n} {title}
-
-- Issue: #{n} {url}
-- Scenario IDs: see `qa/scenarios.md`
 """)
 PY
 fi
 
-cat >> "$file" <<EOF
-
-## Pass $pass ($today)
-
-- Commit: \`$sha\` (uncommitted changes: $dirty); device: \`Pixel_10_Pro_XL\` API $api, debug build
-- Mode(s): TBD
-- Verdict: TBD
-- Gate: ticket TBD, modes TBD, permissions TBD, re-entry TBD, smoke TBD, l10n TBD, logcat TBD
-
-### Pre-flight
-\`\`\`
-$tests
-\`\`\`
-- Test changes for this ticket: TBD
+{
+  printf '\n## Pass %s (%s): TBD\n\n' "$pass" "$today"
+  printf -- '- Commit `%s` (uncommitted changes: %s); device `%s` API %s, debug build; modes TBD\n' "$sha" "$dirty" "$avd" "$api"
+  printf -- '- Gate: ticket TBD, modes TBD, permissions TBD, re-entry TBD, smoke TBD, l10n TBD, logcat TBD\n'
+  printf -- '- Pre-flight: %s (%s); assembleDebug TBD\n' "${total:-no totals}" "$mod_list"
+  [ -z "$problems" ] || printf '%s\n' "$problems"
+  printf -- '- Test changes: TBD\n'
+  cat <<'EOF'
 
 ### Scenarios
 - TBD
 
 ### Not tested
-- none
+- TBD (delete section if none)
 
 ### Findings
-- none
+- TBD (delete section if none)
 
 ### Test data left behind
-- none
+- TBD (delete section if none)
 EOF
+} >> "$file"
 echo "$file (pass $pass)"

@@ -14,6 +14,10 @@ interface CameraPermissionManager {
 
 /**
  * Creates and remembers a [CameraPermissionManager] for the current platform.
+ *
+ * Call [CameraPermissionManager.requestPermission] from a `LaunchedEffect` keyed on the ViewModel's request
+ * counter, never directly during composition (that would launch a request on every recomposition). The
+ * ViewModel resets the counter to 0 once the result arrives, so re-entering composition does not ask again.
  */
 @Composable
 expect fun rememberCameraPermissionManager(): CameraPermissionManager

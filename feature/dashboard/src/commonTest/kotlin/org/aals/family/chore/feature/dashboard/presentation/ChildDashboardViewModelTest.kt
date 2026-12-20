@@ -199,6 +199,68 @@ class ChildDashboardViewModelTest {
     }
 
     @Test
+    fun `granted camera permission opens the camera and resets the request count`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+
+        viewModel.onAction(DashboardAction.OnCameraPermissionResult(granted = true))
+
+        val state = viewModel.state.value as DashboardState.Success<ChildRoleState>
+        assertThat(state.shared.showCameraCapture).isEqualTo(true)
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(0)
+        assertThat(state.role.photoProofChoreId).isEqualTo("c1")
+    }
+
+    @Test
+    fun `denied camera permission keeps the camera closed, clears the proof target and resets the request count`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+
+        viewModel.onAction(DashboardAction.OnCameraPermissionResult(granted = false))
+
+        val state = viewModel.state.value as DashboardState.Success<ChildRoleState>
+        assertThat(state.shared.showCameraCapture).isEqualTo(false)
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(0)
+        assertThat(state.role.photoProofChoreId).isEqualTo(null)
+    }
+
+    @Test
+    fun `tapping Add Proof again after a denial requests the permission again`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+        viewModel.onAction(DashboardAction.OnCameraPermissionResult(granted = false))
+
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+
+        val state = viewModel.state.value as DashboardState.Success<ChildRoleState>
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(1)
+        assertThat(state.role.photoProofChoreId).isEqualTo("c1")
+    }
+
+    @Test
+    fun `double tap on Add Proof asks for the camera permission once and keeps the first chore`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c2"))
+
+        val state = viewModel.state.value as DashboardState.Success<ChildRoleState>
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(1)
+        assertThat(state.role.photoProofChoreId).isEqualTo("c1")
+    }
+
+    @Test
+    fun `CancelCameraCapture resets the camera permission request count`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+
+        viewModel.onAction(DashboardAction.CancelCameraCapture)
+
+        val state = viewModel.state.value as DashboardState.Success<ChildRoleState>
+        assertThat(state.shared.cameraPermissionRequestCount).isEqualTo(0)
+    }
+
+    @Test
     fun `OnPhotoProofCaptured uploads proof and requests approval`() = runTest {
         timeProvider.staticTime = 1000L
         choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING))

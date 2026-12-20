@@ -76,8 +76,8 @@ class ChildDashboardViewModel(
         when (action) {
             is DashboardAction.RequestApproval -> requestApproval(action.choreId)
             is DashboardAction.StartPhotoProofCapture -> {
-                updateRole { it.copy(photoProofChoreId = action.choreId) }
-                updateShared { it.copy(cameraPermissionRequestCount = it.cameraPermissionRequestCount + 1) }
+                // A tap while a request is open keeps the first chore as the proof target.
+                if (requestCameraPermission()) updateRole { it.copy(photoProofChoreId = action.choreId) }
             }
             is DashboardAction.OnPhotoProofCaptured -> uploadPhotoProof(action.choreId, action.imageBytes)
         }

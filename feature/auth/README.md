@@ -32,7 +32,7 @@ Follows the project's strict MVI pattern:
     - **Android**: Uses CameraX for preview and Google ML Kit Barcode Scanning for detection.
     - **JVM/iOS**: Unsupported-platform fallback showing a localized (EN/AR) message. TODO: real scanner; no iOS/desktop camera pipeline exists yet.
     - `androidMain` view reads `LocalContext` to bind CameraX (documented exception in root `CLAUDE.md`); permission state stays in the ViewModel.
-- **Permission Handling**: `RequestCameraPermission` (expect/actual) handles the camera permission request flow, updating the MVI `QrScannerState`.
+- **Permission Handling**: `rememberCameraPermissionManager` (`:core`, expect/actual) requests the camera permission from a `LaunchedEffect` in `QrScannerRoot` keyed on `QrScannerState.NoPermission.permissionRequestCount`. The ViewModel starts at 1, so the screen asks on entry (Android answers `true` at once, without a dialog, when the permission is already granted). A denial resets it to 0, so the screen never asks again by itself; the retry button sets it back to 1. Retry taps while a request is open (count > 0) are ignored, because Android refuses a second launch with a denial that would drop the user's real grant. A grant moves to `Scanning`.
 
 ## Testing
 - **ViewModel Unit Tests**: Comprehensive coverage for all onboarding flows, including QR parsing, permission state updates, and navigation events, using JUnit5, Turbine, and AssertK.

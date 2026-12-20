@@ -6,6 +6,7 @@ import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
 import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.local.UsersTable
+import org.aals.family.chore.domain.repository.AddTransactionResult
 import org.aals.family.chore.domain.repository.TransactionRepository
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -30,22 +31,39 @@ class SqlTransactionRepository : TransactionRepository {
             .map { it.toTransaction() }
     }
 
-    override suspend fun addTransaction(transaction: Transaction): Unit = dbQuery {
-        Logger.d { "Recording transaction in DB: ${transaction.id}" }
-        TransactionsTable.insert {
-            it[id] = transaction.id
-            it[familyId] = transaction.familyId
-            it[userId] = transaction.userId
-            it[adminId] = transaction.adminId
-            it[amount] = transaction.amount
-            it[type] = transaction.type.name
-            it[timestamp] = transaction.timestamp
-            it[note] = transaction.note
-        }
-        
-        // Update user's total points
-        UsersTable.update({ UsersTable.id eq transaction.userId }) {
-            it[points] = points + transaction.amount
+    override suspend fun addTransaction(transaction: Transaction): AddTransactionResult = dbQuery {
+        // Check and insert in one DB transaction, so a retry never adds the points a second time.
+        val existingFamilyId = TransactionsTable.selectAll().where { TransactionsTable.id eq transaction.id }
+            .singleOrNull()
+            ?.get(TransactionsTable.familyId)
+        when {
+            existingFamilyId == transaction.familyId -> {
+                Logger.i { "Transaction ${transaction.id} already recorded for family ${transaction.familyId}; retry ignored" }
+                AddTransactionResult.AlreadyRecorded
+            }
+            existingFamilyId != null -> {
+                Logger.w { "Transaction id ${transaction.id} belongs to another family; refused for family ${transaction.familyId}" }
+                AddTransactionResult.IdInUse
+            }
+            else -> {
+                Logger.d { "Recording transaction in DB: ${transaction.id}" }
+                TransactionsTable.insert {
+                    it[id] = transaction.id
+                    it[familyId] = transaction.familyId
+                    it[userId] = transaction.userId
+                    it[adminId] = transaction.adminId
+                    it[amount] = transaction.amount
+                    it[type] = transaction.type.name
+                    it[timestamp] = transaction.timestamp
+                    it[note] = transaction.note
+                }
+
+                // Update user's total points
+                UsersTable.update({ UsersTable.id eq transaction.userId }) {
+                    it[points] = points + transaction.amount
+                }
+                AddTransactionResult.Created
+            }
         }
     }
 

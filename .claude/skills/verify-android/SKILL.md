@@ -8,7 +8,7 @@ description: |
 
 Manual emulator passes found most of this project's bugs (#42-#46, the T44 follow-ups), but they were easy to do halfway and the results lived only in chat. This skill makes every pass repeatable and leaves a written record next to the ticket: what was built, which tests ran, which scenarios were tried, what failed, and what was out of scope.
 
-Work through the four stages in order. A stage can end early (for example, the pre-flight fails); write that into the report and stop, rather than skipping ahead.
+Work through the five stages (0 to 4) in order. A stage can end early (for example, the pre-flight fails); write that into the report and stop, rather than skipping ahead.
 
 ## Stage 0: Identify the ticket
 

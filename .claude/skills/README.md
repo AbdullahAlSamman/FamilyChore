@@ -3,7 +3,7 @@
 Project skills that teach Claude Code how to write this repo's Android and Kotlin Multiplatform code. Claude applies them automatically when a request matches a skill's description. They live in `.claude/skills/` and are checked in, so every contributor gets the same patterns.
 
 Two groups:
-- **Project skills** (`android-*`, `material-design-3`, `caveman`): our conventions. These win when a skill conflicts with another.
+- **Project skills** (`android-*`, `material-design-3`, `caveman`, `verify-android`): our conventions. These win when a skill conflicts with another.
 - **Google skills** (`jetpack-compose-performance`, `edge-to-edge`, `r8-analyzer`): installed from Google's catalog, see [Google Android Skills](#google-android-skills).
 
 ## Prerequisites: Installing Claude Code
@@ -48,6 +48,7 @@ Each skill is a folder with a `SKILL.md` (Google skills may also have `reference
 ├── android-validation/
 ├── material-design-3/
 ├── caveman/
+├── verify-android/                (scripts/, references/)
 ├── jetpack-compose-performance/   (Google)
 ├── edge-to-edge/                  (Google)
 └── r8-analyzer/                   (Google)
@@ -100,6 +101,10 @@ Testing stack and patterns: JUnit 5, AssertK, Turbine, `UnconfinedTestDispatcher
 ### caveman
 
 Ultra-compressed reply style that cuts output tokens while keeping technical accuracy. Levels: lite, full (default), ultra, and wenyan variants. Turned on with `/caveman` or phrases like "caveman mode" and "be brief"; turned off with "stop caveman" or "normal mode". Code, commits, and PRs are written normally.
+
+### verify-android
+
+Quality gate for every emulator pass. It runs a unit-test pre-flight (scoped `jvmTest` / `:server:test` + `assembleDebug`, results read from the JUnit XML, and a check that changed modules also changed tests). Then it drives the app with adb (`scripts/ui.sh`: dump, tap by text, type, screenshot, logcat), runs a fixed checklist (ticket scenarios, both modes, permissions, re-entry, regression smoke, Arabic, logcat), and writes `qa/T<n>_<slug>.md` (created by `scripts/qa_init.sh` with front matter, issue, commit, device and test totals filled in). Reports list scenario IDs from the catalogue `qa/scenarios.md` with their results, keep findings as GitHub issue links, and the PR body gets a short `## QA` section. Android only. `references/adb-tips.md` collects emulator quirks (Gboard autocorrect, `USER_FIXED` permissions, Studio Canary AVDs).
 
 ## Google Android Skills
 

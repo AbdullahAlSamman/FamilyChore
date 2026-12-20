@@ -1,0 +1,48 @@
+# QA scenario catalogue
+
+Reusable emulator scenarios for the `verify-android` skill. Reports list IDs with a result (`PROOF-02 PASS`) instead of repeating steps. Add a scenario here when a ticket adds a user flow; give a ticket-only check an ad-hoc ID in the report (`T44-a`) and move it here if it will be repeated.
+
+Format: `ID` title. Mode: S (Single Device), M (Multiple Devices, server on `http://10.0.2.2:8080`), S/M (either). Steps. Expected.
+
+## Smoke set
+Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode under test), `AUTH-01`, `AUTH-02`, `CHORE-01`, `CHORE-02`, `REVIEW-01`.
+
+## Onboarding (ONB)
+- `ONB-01` Create family, single device. S. Choose Your Setup, Single Device, Setup New Family, family name + parent nickname, Create Family, parent PIN, Submit. Expected: parent dashboard, Overview shows the parent with 0 pts.
+- `ONB-02` Create family on server. M. Multiple Devices, Connect Manually `http://10.0.2.2:8080`, Setup New Family, name + nickname, Create Family, PIN, Submit. Expected: parent dashboard; the family exists on the server.
+- `ONB-03` Join family by QR, grant camera. M. Welcome, Join Existing Family. Expected: camera permission asked on entry; after grant the scanner runs.
+- `ONB-04` Join family by QR, deny camera. M. As `ONB-03`, Don't allow, then Retry (Refresh icon). Expected: "Camera permission required"; Retry asks again; no request by itself.
+
+## Profile login (AUTH)
+- `AUTH-01` Parent PIN login. S/M. Select Profile, parent, enter PIN, Submit. Expected: parent dashboard.
+- `AUTH-02` Child login without PIN. S/M. Select Profile, child. Expected: child dashboard, Today tab.
+
+## Family management (FAM)
+- `FAM-01` Add child. S/M. Family tab, Add Member, Child, nickname, Save. Expected: child listed; in M mode the invite QR dialog opens.
+- `FAM-02` Member picture by camera, grant. S/M. Family tab, Change Picture, Camera, allow, Take Photo. Expected: camera opens; photo becomes the avatar.
+- `FAM-03` Member picture by camera, deny. S/M. As `FAM-02`, Don't allow. Expected: camera stays closed; picture source dialog stays usable (gallery, presets).
+
+## Chores (CHORE)
+- `CHORE-01` Create chore. S/M. Tasks tab, Add Chore, name, points, assignee, Save Chore. Expected: chore listed as PENDING for the assignee.
+- `CHORE-02` Child submits a chore without proof. S/M. Child Today tab, submit the chore. Expected: PENDING_APPROVAL; parent sees it with Approve / Decline.
+
+## Photo proof (PROOF)
+- `PROOF-01` Add proof, grant, upload. M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; upload succeeds; chore PENDING_APPROVAL; "Previous proofs" shown.
+- `PROOF-02` Add proof, deny. S/M. Child Add Proof, Don't allow. Expected: camera stays closed; no dialog after tab switch or Settings round trip.
+- `PROOF-03` Add proof again after deny. S/M. After `PROOF-02`, tap Add Proof again (clear `USER_FIXED` first if Android set it). Expected: permission asked again.
+- `PROOF-04` Parent views proof. M. Parent Tasks, View Proof. Expected: Photo Proof Verification dialog with the child's photo and submission count.
+
+## Review (REVIEW)
+- `REVIEW-01` Approve. S/M. Parent approves a PENDING_APPROVAL chore. Expected: APPROVED; child points increase; History shows the transaction.
+- `REVIEW-02` Decline. S/M. Parent declines. Expected: back to PENDING inside the active window, REJECTED after it; penalty applied when set.
+
+## Navigation and lifecycle (NAV)
+- `NAV-01` Tab switch re-entry. S/M. Switch tabs and back during or after the flow under test. Expected: no dialog or action repeats by itself; state kept.
+- `NAV-02` Settings round trip. S/M. Settings, Back. Expected: same as `NAV-01`.
+- `NAV-03` Relaunch. S/M. Force-stop and start the app. Expected: Select Profile with cached members; no crash.
+
+## Connectivity (CONN)
+- `CONN-01` Server down and back. M. Stop the server while on the dashboard, then restart it. Expected: "Server disconnected" banner, changes blocked with a message; after restart the banner clears and data re-syncs.
+
+## Localization (L10N)
+- `L10N-01` Arabic on touched screens. S/M. EN/AR button or Settings, switch to Arabic, open the screens the ticket changed. Expected: RTL layout, Arabic strings, no raw English or enum names, nothing clipped.

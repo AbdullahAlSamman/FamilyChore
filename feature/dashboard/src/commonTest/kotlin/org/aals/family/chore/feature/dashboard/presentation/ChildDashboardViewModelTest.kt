@@ -75,7 +75,7 @@ class ChildDashboardViewModelTest {
         choreRepository = choreRepository,
         observeConnectivityUseCase = observeConnectivityUseCase,
         connectivityRepository = connectivityRepository,
-        choreGenerationUseCase = ChoreGenerationUseCase(choreRepository, timeProvider),
+        choreGenerationUseCase = ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
         appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
         hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
         filterChoresForUser = FilterChoresForUserUseCase(),

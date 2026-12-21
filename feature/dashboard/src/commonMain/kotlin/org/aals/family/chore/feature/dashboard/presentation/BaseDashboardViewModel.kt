@@ -224,8 +224,8 @@ abstract class BaseDashboardViewModel<R : Any>(
 
         observationsJob?.cancel()
         observationsJob = viewModelScope.launch {
-            // Single-device mode keeps recurring chores up here; with a server its chore job does it (T40).
-            if (isOffline) choreGenerationUseCase(user.familyId)
+            // Single-device mode only (the use case checks); with a server its chore job does it (T40).
+            choreGenerationUseCase(user.familyId)
 
             if (!isOffline) {
                 // Send changes queued earlier, e.g. just before the app was closed.

@@ -1,14 +1,18 @@
 package org.aals.family.chore.core.domain.usecase
 
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNotEmpty
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
+import org.aals.family.chore.core.data.repository.FakeTokenStorage
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
@@ -35,7 +39,7 @@ class ChoreGenerationUseCaseTest {
     fun `instances of a UUID template have ids that fit the server id column`() = runTest {
         val repository = RecordingChoreRepository(listOf(template(randomUUID())))
 
-        ChoreGenerationUseCase(repository, object : TimeProvider { override fun now() = now })("family1")
+        ChoreGenerationUseCase(repository, preferences(offline = true), object : TimeProvider { override fun now() = now })("family1")
 
         assertThat(repository.created).isNotEmpty()
         repository.created.forEach { instance ->
@@ -51,11 +55,28 @@ class ChoreGenerationUseCaseTest {
         val second = RecordingChoreRepository(listOf(template(templateId)))
         val clock = object : TimeProvider { override fun now() = now }
 
-        ChoreGenerationUseCase(first, clock)("family1")
-        ChoreGenerationUseCase(second, clock)("family1")
+        ChoreGenerationUseCase(first, preferences(offline = true), clock)("family1")
+        ChoreGenerationUseCase(second, preferences(offline = true), clock)("family1")
 
         assertThat(first.created.map { it.id }).isEqualTo(second.created.map { it.id })
     }
+
+    @Test
+    fun `with a server or before a mode is chosen nothing is generated or rejected`() = runTest {
+        val missed = template("t1").copy(id = "old", parentChoreId = "t1", dueDate = 1L)
+
+        listOf(false, null).forEach { offline ->
+            val repository = RecordingChoreRepository(listOf(template("t1"), missed))
+
+            ChoreGenerationUseCase(repository, preferences(offline), object : TimeProvider { override fun now() = now })("family1")
+
+            assertThat(repository.created).isEmpty()
+            assertThat(repository.getChoresForFamily("family1").first().last().status).isEqualTo(ChoreStatus.PENDING)
+        }
+    }
+
+    private suspend fun preferences(offline: Boolean?) =
+        AppPreferencesRepositoryImpl(FakeTokenStorage().apply { setOfflineMode(offline) })
 }
 
 /** Serves [initial] chores and records every chore the use case creates. */

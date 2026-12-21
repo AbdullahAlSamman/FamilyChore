@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import okio.FileSystem
+import org.aals.family.chore.core.domain.model.UserSession
 import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,8 +79,8 @@ class DataStoreTokenStorageTest {
     @Test
     fun `clearAuth signs out but keeps the device credential and family`() = runTest {
         tokenStorage.saveDeviceToken("device")
-        tokenStorage.saveToken("session")
-        tokenStorage.saveUserId("u1")
+        tokenStorage.saveSession(UserSession("session", "u1"))
+        assertThat(tokenStorage.getSession()).isEqualTo(UserSession("session", "u1"))
         tokenStorage.saveFamilyId("f1")
 
         tokenStorage.clearAuth()
@@ -95,8 +96,8 @@ class DataStoreTokenStorageTest {
         tokenStorage.setOfflineMode(false)
         tokenStorage.saveServerUrl("http://10.0.2.2:8080")
         tokenStorage.saveDeviceToken("device")
-        tokenStorage.saveToken("session")
-        tokenStorage.saveUserId("u1")
+        tokenStorage.saveSession(UserSession("session", "u1"))
+        assertThat(tokenStorage.getSession()).isEqualTo(UserSession("session", "u1"))
         tokenStorage.saveFamilyId("f1")
         tokenStorage.saveLastSyncedAt(5L)
 

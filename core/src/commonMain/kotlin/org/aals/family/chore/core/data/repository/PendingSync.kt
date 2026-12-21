@@ -1,5 +1,7 @@
 package org.aals.family.chore.core.data.repository
 
+import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
+import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
 
@@ -31,8 +33,9 @@ internal fun DataError.isServerRejection(): Boolean = this in setOf(
 )
 
 /**
- * The signed-in user; null when no one is. The server records the caller as the actor and refuses
- * (403, which deletes queued items) a change made by someone else, so only this user's queued
- * changes are sent; the others wait for their user to sign in again (T40).
+ * The session to send [actorId]'s change with, or null when it has to wait: the server records the caller
+ * as the actor and refuses (403, which deletes queued items) a change made by someone else (T40).
+ * Read it once per batch and send its token explicitly: a sign-out in between then answers 401 (stays queued).
  */
-internal suspend fun TokenStorage.sessionUserId(): String? = if (getToken() != null) getUserId() else null
+internal suspend fun TokenStorage.sessionFor(actorId: String?): UserSession? =
+    getSession()?.takeIf { actorId == null || actorId == SYSTEM_ACTOR_ID || actorId == it.userId }

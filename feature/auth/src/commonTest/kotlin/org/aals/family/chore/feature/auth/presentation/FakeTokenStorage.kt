@@ -2,6 +2,7 @@ package org.aals.family.chore.feature.auth.presentation
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.TokenStorage
 
 class FakeTokenStorage : TokenStorage {
@@ -35,6 +36,13 @@ class FakeTokenStorage : TokenStorage {
     }
 
     override suspend fun getToken(): String? = _token.value
+    override suspend fun saveSession(session: UserSession) {
+        saveToken(session.token)
+        saveUserId(session.userId)
+    }
+    override suspend fun getSession(): UserSession? {
+        return UserSession(getToken() ?: return null, getUserId() ?: return null)
+    }
     override suspend fun saveDeviceToken(token: String) { deviceToken = token }
     override suspend fun getDeviceToken(): String? = deviceToken
 

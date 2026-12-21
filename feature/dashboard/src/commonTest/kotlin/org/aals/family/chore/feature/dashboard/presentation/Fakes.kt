@@ -219,6 +219,13 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override suspend fun saveToken(token: String) { this.token.value = token }
     override suspend fun getToken(): String? = token.value
     var deviceToken: String? = null
+    override suspend fun saveSession(session: org.aals.family.chore.core.domain.model.UserSession) {
+        saveToken(session.token)
+        saveUserId(session.userId)
+    }
+    override suspend fun getSession(): org.aals.family.chore.core.domain.model.UserSession? {
+        return org.aals.family.chore.core.domain.model.UserSession(getToken() ?: return null, getUserId() ?: return null)
+    }
     override suspend fun saveDeviceToken(token: String) { deviceToken = token }
     override suspend fun getDeviceToken(): String? = deviceToken
     override suspend fun saveFamilyId(familyId: String) { this.familyId.value = familyId }

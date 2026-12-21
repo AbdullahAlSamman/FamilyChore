@@ -74,6 +74,7 @@ class ChoreRepositoryImplTest {
         dataSource = ScriptedChoreDataSource()
         connectivity = FakeReachability()
         tokenStorage = FakeTokenStorage()
+        tokenStorage.signIn("parent1")
         repository = ChoreRepositoryImpl(
             choreDao = dao,
             choreDataSource = dataSource,
@@ -370,5 +371,5 @@ internal class NoOpChoreImageRepository : ChoreImageRepository {
     override suspend fun saveTempImage(imageBytes: ByteArray): Result<String, DataError> = Result.Success("")
     override suspend fun clearTempImage(filePath: String) = Unit
     override suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> = Result.Success(Unit)
-    override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String, sessionToken: String): EmptyResult<DataError> = Result.Success(Unit)
 }

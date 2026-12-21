@@ -21,11 +21,13 @@ open class TransactionDataSource(
     }
 
     open suspend fun addTransaction(
-        transaction: Transaction
+        transaction: Transaction,
+        sessionToken: String
     ): Result<Unit, DataError.Network> {
         return httpClient.post(
             route = "${transaction.familyId}/transactions",
-            body = transaction
+            body = transaction,
+            bearerToken = sessionToken
         )
     }
 }

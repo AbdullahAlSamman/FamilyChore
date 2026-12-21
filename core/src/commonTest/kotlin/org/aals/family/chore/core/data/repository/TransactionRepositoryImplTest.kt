@@ -149,6 +149,43 @@ class TransactionRepositoryImplTest {
         repository.syncTransactions("f1")
 
         assertThat(dataSource.pushedTransactions).isEqualTo(emptyList())
+        assertThat(dataSource.getCalls).isEqualTo(0)
+        assertThat(dao.rows.getValue("t1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `signing out during a sync keeps the batch on the session it started with`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(tx("t1", timestamp = 1L))
+        repository.addTransaction(tx("t2", timestamp = 2L))
+        dataSource.addError = null
+        dataSource.sessionTokens.clear()
+        tokenStorage.saveDeviceToken("device")
+        dataSource.onAdd = { tokenStorage.clearAuth() }
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.sessionTokens).isEqualTo(listOf("session-p1", "session-p1"))
+    }
+
+    @Test
+    fun `a transaction refused only because the session ended stays queued`() = runTest {
+        dataSource.addError = DataError.Network.UNAUTHORIZED
+
+        val result = repository.addTransaction(tx("t1"))
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(dao.rows.getValue("t1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `a transaction added after signing out waits unsent`() = runTest {
+        tokenStorage.clearAuth()
+
+        val result = repository.addTransaction(tx("t1"))
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(dataSource.pushedTransactions).isEqualTo(emptyList())
         assertThat(dao.rows.getValue("t1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
     }
 
@@ -316,12 +353,17 @@ private class FakeTransactionDataSource : TransactionDataSource(
     var addError: DataError.Network? = null
     var serverTransactions = emptyList<Transaction>()
     var getCalls = 0
+    val sessionTokens = mutableListOf<String>()
+    /** Runs during each add, e.g. to sign out while it is on its way. */
+    var onAdd: suspend () -> Unit = {}
     override suspend fun getTransactions(familyId: String, userId: String?): Result<List<Transaction>, DataError.Network> {
         getCalls++
         return Result.Success(serverTransactions)
     }
-    override suspend fun addTransaction(transaction: Transaction): Result<Unit, DataError.Network> {
+    override suspend fun addTransaction(transaction: Transaction, sessionToken: String): Result<Unit, DataError.Network> {
         pushedTransactions.add(transaction)
+        sessionTokens.add(sessionToken)
+        onAdd()
         return addError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
 }

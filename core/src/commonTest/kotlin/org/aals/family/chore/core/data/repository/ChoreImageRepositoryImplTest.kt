@@ -10,6 +10,7 @@ import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -32,6 +33,7 @@ class ChoreImageRepositoryImplTest {
     private val fs = FileSystem.SYSTEM
     private lateinit var dir: Path
     private val requests = mutableListOf<String>()
+    private val authorizations = mutableListOf<String?>()
     private var cancelUpload = false
 
     @BeforeTest
@@ -51,6 +53,7 @@ class ChoreImageRepositoryImplTest {
         remoteDataSource = ChoreDataSource(
             HttpClient(MockEngine { request ->
                 requests += request.url.encodedPath
+                authorizations += request.headers[HttpHeaders.Authorization]
                 if (cancelUpload) throw CancellationException("sync cancelled")
                 respond("", HttpStatusCode.OK)
             }),
@@ -66,16 +69,17 @@ class ChoreImageRepositoryImplTest {
     fun `a saved picture is uploaded and the local file is kept`() = runTest {
         val picture = savedPicture()
 
-        val result = repository().uploadSavedPicture("family1", "c1", picture.toString())
+        val result = repository().uploadSavedPicture("family1", "c1", picture.toString(), "session")
 
         assertThat(result).isEqualTo(Result.Success(Unit))
         assertThat(requests).containsExactly("/family/family1/chores/c1/image")
+        assertThat(authorizations).containsExactly("Bearer session")
         assertThat(fs.exists(picture)).isTrue()
     }
 
     @Test
     fun `a missing picture file is a local error and nothing is sent`() = runTest {
-        val result = repository().uploadSavedPicture("family1", "c1", (dir / "gone.jpg").toString())
+        val result = repository().uploadSavedPicture("family1", "c1", (dir / "gone.jpg").toString(), "session")
 
         assertThat(result).isEqualTo(Result.Error(DataError.Local.UNKNOWN))
         assertThat(requests).isEqualTo(emptyList<String>())
@@ -86,7 +90,7 @@ class ChoreImageRepositoryImplTest {
         val picture = savedPicture()
         cancelUpload = true
 
-        assertFailure { repository().uploadSavedPicture("family1", "c1", picture.toString()) }
+        assertFailure { repository().uploadSavedPicture("family1", "c1", picture.toString(), "session") }
             .isInstanceOf(CancellationException::class)
     }
 }

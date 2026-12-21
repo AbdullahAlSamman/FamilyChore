@@ -14,9 +14,11 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -476,7 +478,8 @@ class AuthRepositoryImplTest {
         tokenStorage.saveToken("session_kid")
         tokenStorage.saveUserId("kid1")
 
-        repository.signOut()
+        // Real time: runTest's virtual clock could end the sign-out timeout before the mock server answers.
+        withContext(Dispatchers.Default) { repository.signOut() }
 
         assertThat(path).isEqualTo("/auth/logout")
         assertThat(sentAuth).isEqualTo("Bearer session_kid")

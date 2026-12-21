@@ -32,6 +32,12 @@ data class GeneratePairingTokenResponse(
     val pairingToken: String
 )
 
+/** The pairing code goes in the body, never in the URL: URLs are logged. */
+@Serializable
+data class PairingUsersRequest(
+    val pairingToken: String
+)
+
 @Serializable
 data class PairingUsersResponse(
     val familyName: String?,

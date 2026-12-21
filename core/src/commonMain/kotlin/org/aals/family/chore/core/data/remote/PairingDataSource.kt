@@ -11,6 +11,7 @@ import org.aals.family.chore.core.data.remote.dto.CreateFamilyRequest
 import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenRequest
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenResponse
+import org.aals.family.chore.core.data.remote.dto.PairingUsersRequest
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.data.remote.dto.SetupPinRequest
@@ -55,9 +56,9 @@ class PairingDataSource(
     suspend fun getPairingUsers(
         pairingToken: String
     ): Result<PairingUsersResponse, DataError.Network> {
-        return httpClient.get(
+        return httpClient.post(
             route = "auth/pair/users",
-            queryParameters = mapOf("token" to pairingToken)
+            body = PairingUsersRequest(pairingToken)
         )
     }
 

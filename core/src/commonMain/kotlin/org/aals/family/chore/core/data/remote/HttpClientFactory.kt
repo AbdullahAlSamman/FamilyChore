@@ -32,6 +32,9 @@ object HttpClientFactory {
      */
     val WEBSOCKET_PING_INTERVAL: Duration = 15.seconds
 
+    /** First path segment of the server's sign-in and pairing routes. */
+    private const val AUTH_ROUTE = "auth"
+
     fun create(
         engine: HttpClientEngine,
         baseUrlProvider: BaseUrlProvider,
@@ -56,7 +59,9 @@ object HttpClientFactory {
                         kermitLogger.d { message }
                     }
                 }
-                // Bodies carry PIN hashes, pairing tokens and photos: only log them in debug builds.
+                // Auth requests and answers carry PIN hashes, pairing codes and tokens: never logged, in any build.
+                filter { request -> AUTH_ROUTE !in request.url.pathSegments }
+                // Bodies carry family data and photos: only log them in debug builds.
                 level = if (isDebug) LogLevel.ALL else LogLevel.INFO
                 sanitizeHeader { header -> header == HttpHeaders.Authorization }
             }

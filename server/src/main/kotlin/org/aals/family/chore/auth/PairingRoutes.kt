@@ -24,6 +24,7 @@ import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenRequest
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenResponse
+import org.aals.family.chore.core.data.remote.dto.PairingUsersRequest
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.data.remote.dto.SetupPinRequest
@@ -38,6 +39,7 @@ import org.aals.family.chore.core.domain.validation.AuthValidator
 import org.aals.family.chore.domain.repository.AuthTokenRepository
 import org.aals.family.chore.domain.repository.FamilyRepository
 import kotlin.math.ceil
+import kotlin.time.Duration
 
 fun Route.pairingRoutes(
     familyRepository: FamilyRepository,
@@ -83,16 +85,12 @@ fun Route.pairingRoutes(
         }
 
         // Bootstrap: the pairing code from the parent's QR is the credential here.
-        get("/pair/users") {
-            val token = call.request.queryParameters["token"]
-            if (token == null) {
-                call.respond(HttpStatusCode.BadRequest, ErrorResponse("Missing token"))
-                return@get
-            }
-            val familyId = pairingManager.validateToken(token)
+        // POST: a code in the URL would end up in client and proxy logs.
+        post("/pair/users") {
+            val familyId = pairingManager.validateToken(call.receive<PairingUsersRequest>().pairingToken)
             if (familyId == null) {
                 call.respond(HttpStatusCode.BadRequest, ErrorResponse("Invalid or expired token"))
-                return@get
+                return@post
             }
 
             val family = familyRepository.getFamily(familyId)
@@ -246,9 +244,8 @@ fun Route.pairingRoutes(
 
                 val isParent = caller is CallerPrincipal.User && caller.role == UserRole.PARENT
                 val isSelf = caller is CallerPrincipal.User && caller.userId == target.id
-                // First PIN of a child, e.g. on a newly paired device. Parents always have one: set on create or add.
-                val isFirstChildPin = target.role == UserRole.CHILD && !familyRepository.hasPin(target.id)
-                if (!isParent && !isSelf && !isFirstChildPin) {
+                // Also for a first PIN: a sibling who sets it could sign in as this user.
+                if (!isParent && !isSelf) {
                     Logger.w { "Refused PIN setup for ${target.role} ${target.id} by ${caller.describe()}" }
                     return@post call.respond(HttpStatusCode.Forbidden, ErrorResponse("Not allowed"))
                 }
@@ -273,20 +270,31 @@ fun Route.pairingRoutes(
                     )
                 }
 
-                pinLimiter.remainingLockout(target.id)?.let { left ->
-                    call.response.header(HttpHeaders.RetryAfter, ceil(left.inWholeMilliseconds / 1000.0).toLong().toString())
-                    return@post call.respond(HttpStatusCode.TooManyRequests, ErrorResponse("Too many wrong PINs; try again later"))
-                }
-
                 Logger.d { "API: Verifying PIN for ${target.id}" }
-                if (familyRepository.verifyPin(target.id, request.pin)) {
-                    pinLimiter.reset(target.id)
-                    call.respond(SessionResponse(target, tokens.issueSessionToken(target.familyId, target.id)))
-                } else {
-                    if (pinLimiter.recordFailure(target.id)) {
-                        Logger.w { "PIN verification locked for user ${target.id} after repeated wrong PINs" }
+                val check = pinLimiter.attempt(target.id) {
+                    val lockout = pinLimiter.remainingLockout(target.id)
+                    when {
+                        lockout != null -> PinCheck.Locked(lockout)
+                        familyRepository.verifyPin(target.id, request.pin) -> {
+                            pinLimiter.reset(target.id)
+                            PinCheck.Correct
+                        }
+                        else -> {
+                            if (pinLimiter.recordFailure(target.id)) {
+                                Logger.w { "PIN verification locked for user ${target.id} after repeated wrong PINs" }
+                            }
+                            PinCheck.Wrong
+                        }
                     }
-                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid PIN"))
+                }
+                when (check) {
+                    is PinCheck.Locked -> {
+                        call.response.header(HttpHeaders.RetryAfter, ceil(check.left.inWholeMilliseconds / 1000.0).toLong().toString())
+                        call.respond(HttpStatusCode.TooManyRequests, ErrorResponse("Too many wrong PINs; try again later"))
+                    }
+                    PinCheck.Correct ->
+                        call.respond(SessionResponse(target, tokens.issueSessionToken(target.familyId, target.id)))
+                    PinCheck.Wrong -> call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid PIN"))
                 }
             }
 
@@ -302,6 +310,12 @@ fun Route.pairingRoutes(
             }
         }
     }
+}
+
+private sealed interface PinCheck {
+    data object Correct : PinCheck
+    data object Wrong : PinCheck
+    data class Locked(val left: Duration) : PinCheck
 }
 
 /** The `{userId}` path user, or responds 400/404 and returns null. */

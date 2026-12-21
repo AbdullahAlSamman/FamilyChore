@@ -17,6 +17,9 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.data.remote.dto.AddUserRequest
@@ -26,6 +29,7 @@ import org.aals.family.chore.core.data.remote.dto.CreateFamilyRequest
 import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenRequest
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenResponse
+import org.aals.family.chore.core.data.remote.dto.PairingUsersRequest
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.data.remote.dto.SetupPinRequest
@@ -138,6 +142,18 @@ class AuthRoutesTest {
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(StoredToken.Device(familyId), tokens.resolve(response.decode<ConfirmPairingResponse>().deviceToken))
+    }
+
+    @Test
+    fun `the pairing code lists the members only from the request body`() = authApp {
+        val code = pairing.generateToken(familyId)
+
+        val response = postJson("/auth/pair/users", PairingUsersRequest(code), token = null)
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(setOf(parent.id, child.id), response.decode<PairingUsersResponse>().users.map { it.id }.toSet())
+        assertEquals(HttpStatusCode.BadRequest, postJson("/auth/pair/users", PairingUsersRequest("wrong"), token = null).status)
+        assertFalse(client.get("/auth/pair/users?token=$code").status == HttpStatusCode.OK)
     }
 
     // Family and member routes
@@ -262,12 +278,21 @@ class AuthRoutesTest {
     // PIN setup
 
     @Test
-    fun `a paired device sets only the first PIN of a child`() = authApp {
-        assertEquals(HttpStatusCode.OK, postJson("/auth/pin/setup", SetupPinRequest(child.id, pin), device()).status)
-        assertTrue(families.verifyPin(child.id, pin))
+    fun `a device or a sibling cannot set a child's first PIN but a parent can`() = authApp {
+        val pinChild = families.addUserToFamily(familyId, "Max", UserRole.CHILD, requiresPin = true)
+        val request = SetupPinRequest(pinChild.id, pin)
 
-        val replace = postJson("/auth/pin/setup", SetupPinRequest(child.id, "9999".toSha256()), device())
-        assertEquals(HttpStatusCode.Forbidden, replace.status)
+        assertEquals(HttpStatusCode.Forbidden, postJson("/auth/pin/setup", request, device()).status)
+        assertEquals(HttpStatusCode.Forbidden, postJson("/auth/pin/setup", request, session(child)).status)
+        assertFalse(families.hasPin(pinChild.id))
+
+        assertEquals(HttpStatusCode.OK, postJson("/auth/pin/setup", request, session(parent)).status)
+        assertTrue(families.verifyPin(pinChild.id, pin))
+    }
+
+    @Test
+    fun `a child without a PIN sets their own first PIN`() = authApp {
+        assertEquals(HttpStatusCode.OK, postJson("/auth/pin/setup", SetupPinRequest(child.id, pin), session(child)).status)
         assertTrue(families.verifyPin(child.id, pin))
     }
 
@@ -337,6 +362,19 @@ class AuthRoutesTest {
             HttpStatusCode.Forbidden,
             postJson("/auth/pin/verify", VerifyPinRequest(parent.id, pin), device(otherFamilyId)).status
         )
+    }
+
+    @Test
+    fun `wrong PINs sent in parallel are locked out after five`() = authApp {
+        val wrong = VerifyPinRequest(parent.id, "0000".toSha256())
+        val deviceToken = device()
+
+        val answers = coroutineScope {
+            (1..20).map { async { postJson("/auth/pin/verify", wrong, deviceToken).status } }.awaitAll()
+        }
+
+        assertEquals(5, answers.count { it == HttpStatusCode.Unauthorized })
+        assertEquals(15, answers.count { it == HttpStatusCode.TooManyRequests })
     }
 
     @Test

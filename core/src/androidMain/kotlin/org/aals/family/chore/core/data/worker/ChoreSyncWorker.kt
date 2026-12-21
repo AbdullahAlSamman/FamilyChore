@@ -34,7 +34,7 @@ class ChoreSyncWorker(
         // Generate instances before syncing
         choreGenerationUseCase(familyId)
 
-        // Chores first: a held bonus or penalty is only sent once its chore status is confirmed (T51).
+        // Chores first: held bonuses and penalties wait for their chore status.
         val choreResult = choreRepository.syncChores(familyId)
         val result = if (choreResult is org.aals.family.chore.core.domain.util.Result.Error) {
             choreResult

@@ -236,7 +236,7 @@ class ParentDashboardViewModelTest {
             assertThat(child1?.points).isEqualTo(20)
             val bonus = transactionRepository.addedTransactions.single()
             assertIsServerSafeUuid(bonus.id)
-            // T51: the bonus is held until the server confirms the approval.
+            // The bonus is held until the server confirms the approval.
             assertThat(transactionRepository.awaitedStatuses[bonus.id])
                 .isEqualTo(ChoreStatusConfirmation("chore_child1_1", ChoreStatus.APPROVED))
 

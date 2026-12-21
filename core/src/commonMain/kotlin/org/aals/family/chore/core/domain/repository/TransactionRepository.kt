@@ -11,10 +11,10 @@ interface TransactionRepository {
     fun getTransactionsForUser(userId: String): Flow<List<Transaction>>
     fun getTransactionsForFamily(familyId: String): Flow<List<Transaction>>
 
-    /** Sends queued transactions (T51), then pulls the family's transactions into Room. */
+    /** Sends queued transactions, then pulls the family's transactions into Room. */
     suspend fun syncTransactions(familyId: String): Result<Unit, DataError>
 
-    /** Saves and sends [transaction] like a chore create; with [awaits] it is sent only after the server confirms that status. */
+    /** Saves and sends [transaction] like a chore create; with [awaits], only after the server confirms that status. */
     suspend fun addTransaction(
         transaction: Transaction,
         awaits: ChoreStatusConfirmation? = null

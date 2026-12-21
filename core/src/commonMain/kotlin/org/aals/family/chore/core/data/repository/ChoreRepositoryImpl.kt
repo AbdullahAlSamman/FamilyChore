@@ -70,7 +70,7 @@ class ChoreRepositoryImpl(
     }
 
     private val syncMutex = Mutex()
-    // A channel, not a SharedFlow: a refusal found by a background sync waits for the next dashboard.
+    // A channel, not a SharedFlow, so a background-sync refusal waits for a collector.
     private val _refusedChanges = Channel<RefusedChange>(REFUSED_BUFFER, BufferOverflow.DROP_OLDEST)
     override val refusedChanges: Flow<RefusedChange> = _refusedChanges.receiveAsFlow()
 
@@ -81,7 +81,7 @@ class ChoreRepositoryImpl(
             return Result.Success(Unit)
         }
         return syncMutex.withLock {
-            // Queued first, so a crash or lost response leaves it for the next sync to send.
+            // Queued first, so a crash or lost response leaves it for the next sync.
             val queued = chore.toEntity().copy(syncState = SyncState.PENDING_CREATE.name)
             choreDao.upsertChore(queued)
             when (val outcome = pushCreate(queued)) {
@@ -111,12 +111,12 @@ class ChoreRepositoryImpl(
             var currentChore = choreDao.getChoreById(choreId, familyId)
                 ?: return@withLock sendStatus(familyId, choreId, newStatus, adminId, now).map { Unit }
 
-            // Send what is still queued for this chore first, so the server gets the changes in order.
+            // Send this chore's queued changes first to keep server order.
             if (currentChore.syncState != SyncState.SYNCED.name) {
-                // A refused create is reported here only for the system; a user gets the NOT_FOUND message instead.
+                // Report a refused create only for the system; users get the NOT_FOUND message.
                 val outcome = pushPendingChore(currentChore, reportRefusedCreate = adminId == SYSTEM_ACTOR_ID)
                 if (outcome is PushOutcome.Queued) {
-                    // Still unreachable: replace the queued status with this one; the next sync sends it.
+                    // Still unreachable: this status replaces the queued one.
                     choreDao.upsertChore(
                         currentChore.copy(
                             status = newStatus.name,
@@ -127,7 +127,7 @@ class ChoreRepositoryImpl(
                     )
                     return@withLock Result.Success(Unit)
                 }
-                // Gone if the create was refused; after a refused status it holds the server's status again.
+                // Gone if the create was refused; server status again if a status was refused.
                 currentChore = choreDao.getChoreById(choreId, familyId)
                     ?: return@withLock Result.Error(DataError.Network.NOT_FOUND)
             }
@@ -150,7 +150,7 @@ class ChoreRepositoryImpl(
                     Result.Success(Unit)
                 }
                 result is Result.Error && result.error.isServerRejection() -> {
-                    // Refused: restore, except a system change to a chore the server never had (404), else the auto-reject resends it daily.
+                    // Refused: restore, except a system 404 change (kept so auto-reject stops resending it daily).
                     val keepSystemChangeToLocalOnlyChore =
                         adminId == SYSTEM_ACTOR_ID && result.error == DataError.Network.NOT_FOUND
                     if (keepSystemChangeToLocalOnlyChore) {
@@ -162,7 +162,7 @@ class ChoreRepositoryImpl(
                     result
                 }
                 else -> {
-                    // No connection or 5xx: keep it queued; the next sync sends it again (the server accepts a repeated status).
+                    // No connection or 5xx: stays queued; resending a status is safe.
                     logger.w { "Status $newStatus for chore $choreId queued: ${(result as Result.Error).error}" }
                     Result.Success(Unit)
                 }
@@ -191,7 +191,7 @@ class ChoreRepositoryImpl(
         val pending = choreDao.getPendingChores(familyId)
         if (pending.isEmpty()) return
         logger.i { "Sending ${pending.size} queued chore change(s) for family $familyId" }
-        // Stop at the first change that is not sent: the rest would wait for the same timeout, and order is kept.
+        // Stop at the first unsent change: keeps order, avoids repeated timeouts.
         for (entity in pending.filter { it.syncState == SyncState.PENDING_CREATE.name }) {
             if (pushCreate(entity) == PushOutcome.Queued) return
         }
@@ -203,7 +203,7 @@ class ChoreRepositoryImpl(
         }
     }
 
-    /** Sends whatever is queued for one chore: its create, then its status change. Caller holds [syncMutex]. */
+    /** Sends one chore's queued create, then its status change. Caller holds [syncMutex]. */
     private suspend fun pushPendingChore(entity: ChoreEntity, reportRefusedCreate: Boolean): PushOutcome {
         if (entity.syncState == SyncState.PENDING_CREATE.name) {
             val created = pushCreate(entity, reportRefusedCreate)
@@ -217,7 +217,7 @@ class ChoreRepositoryImpl(
     private suspend fun pushCreate(entity: ChoreEntity, reportRefused: Boolean = true): PushOutcome {
         return when (val result = choreDataSource.createChore(entity.toCreateRequest())) {
             is Result.Success -> {
-                // Re-read: the picture may have been saved after this row was loaded.
+                // Re-read: the picture may be saved after this row was loaded.
                 val local = choreDao.getChoreById(entity.id, entity.familyId) ?: entity
                 if (pushPicture(local) == PushOutcome.Queued) return PushOutcome.Queued
                 val dto = result.data
@@ -243,7 +243,7 @@ class ChoreRepositoryImpl(
         }
     }
 
-    /** Uploads the device picture of a chore the server just created; only a temporary failure keeps it queued. */
+    /** Uploads a just-created chore's device picture; only temporary failures keep it queued. */
     private suspend fun pushPicture(entity: ChoreEntity): PushOutcome {
         val path = entity.iconName?.takeIf(::isLocalPicturePath) ?: return PushOutcome.Pushed
         val result = choreImageRepository.uploadSavedPicture(entity.familyId, entity.id, path)
@@ -258,7 +258,7 @@ class ChoreRepositoryImpl(
         return PushOutcome.Pushed
     }
 
-    /** Sends a queued status change with the time it was made; a refused one is reported and undone. Caller holds [syncMutex]. */
+    /** Sends a queued status change with its time; a refused one is reported and undone. Caller holds [syncMutex]. */
     private suspend fun pushStatus(entity: ChoreEntity): PushOutcome {
         val status = ChoreStatus.valueOf(entity.status)
         val result = sendStatus(entity.familyId, entity.id, status, entity.pendingAdminId, entity.pendingActionAt ?: entity.updatedAt)
@@ -268,7 +268,7 @@ class ChoreRepositoryImpl(
                 PushOutcome.Pushed
             }
             result is Result.Error && result.error.isServerRejection() -> {
-                // Back to the server's status, so a held bonus or penalty is cancelled even if the pull fails.
+                // Restore the server status so held points are cancelled even if the pull fails.
                 val restored = entity.confirmedStatus ?: entity.status
                 logger.w { "Server refused queued status $status for chore ${entity.id} (${result.error}); back to $restored" }
                 choreDao.upsertChore(entity.copy(status = restored).synced())
@@ -358,7 +358,7 @@ class ChoreRepositoryImpl(
         connectivityRepository.isServerReachable.dropWhile { !it }.first { !it }
     }
 
-    /** Upserts a server DTO unless a newer change for the chore is still queued here (T51). Caller holds [syncMutex]. */
+    /** Upserts a server DTO unless the chore has a queued local change. Caller holds [syncMutex]. */
     private suspend fun upsertRemote(familyId: String, dto: ChoreDto) {
         val local = choreDao.getChoreById(dto.id, familyId)
         if (local != null && local.syncState != SyncState.SYNCED.name) {
@@ -368,7 +368,7 @@ class ChoreRepositoryImpl(
         writeRemote(familyId, dto, local)
     }
 
-    /** Writes a server DTO as [SyncState.SYNCED] but keeps this device's picture path over the server's file name. */
+    /** Writes a server DTO as [SyncState.SYNCED], keeping the local picture path. */
     private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?) {
         val localIcon = local?.iconName
         val remote = dto.iconName
@@ -418,10 +418,10 @@ class ChoreRepositoryImpl(
         choreImageRepository.saveCustomPictureFromPath(familyId, choreId, filePath)
 
     companion object {
-        /** Refused changes kept until a dashboard collects them; the oldest is dropped beyond this (each is logged). */
+        /** Max uncollected refusals; beyond this the oldest is dropped and logged. */
         private const val REFUSED_BUFFER = 16
 
-        /** Upload errors worth another try; anything else drops the picture so the queue is never blocked. */
+        /** Retryable upload errors; others drop the picture so the queue never blocks. */
         private val PICTURE_RETRY_ERRORS = setOf(
             DataError.Network.NO_INTERNET,
             DataError.Network.REQUEST_TIMEOUT,
@@ -558,7 +558,7 @@ fun Chore.toEntity(): ChoreEntity = ChoreEntity(
 private fun ChoreEntity.synced(): ChoreEntity =
     copy(syncState = SyncState.SYNCED.name, pendingAdminId = null, pendingActionAt = null, confirmedStatus = null)
 
-/** A picture file on this device (not a preset or a server file name); it is uploaded, never sent as `iconName`. */
+/** A device picture path (not a preset or server file name); uploaded, never sent as `iconName`. */
 internal fun isLocalPicturePath(iconName: String): Boolean = !iconName.startsWith(BUNDLED_PREFIX) && iconName.contains("/")
 
 private fun ChoreEntity.toCreateRequest() = CreateChoreRequest(

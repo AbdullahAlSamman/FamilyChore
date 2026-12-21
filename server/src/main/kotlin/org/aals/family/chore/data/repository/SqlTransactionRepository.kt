@@ -32,7 +32,7 @@ class SqlTransactionRepository : TransactionRepository {
     }
 
     override suspend fun addTransaction(transaction: Transaction): AddTransactionResult = dbQuery {
-        // Check and insert in one DB transaction, so a retry never adds the points a second time.
+        // Check and insert in one DB transaction so a retry never adds points twice.
         val existingFamilyId = TransactionsTable.selectAll().where { TransactionsTable.id eq transaction.id }
             .singleOrNull()
             ?.get(TransactionsTable.familyId)

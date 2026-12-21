@@ -186,7 +186,7 @@ class ChoreImageRepositoryImpl(
             val bytes = fs.source(path).buffer().use { it.readByteArray() }
             remoteDataSource.uploadChoreImage(familyId, choreId, path.name, bytes)
         } catch (e: CancellationException) {
-            throw e // a cancelled sync leaves the create queued; never read as "upload failed"
+            throw e // cancelled: the create stays queued, not an upload failure
         } catch (e: Exception) {
             logger.e { "uploadSavedPicture failed for chore $choreId: $e" }
             Result.Error(DataError.Local.UNKNOWN)

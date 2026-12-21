@@ -1,6 +1,6 @@
 package org.aals.family.chore.core.domain.model
 
-/** A queued change the server refused for good (T51); the user is told because it is undone on this device. */
+/** A queued change the server refused for good; undone locally, so the user is told. */
 sealed interface RefusedChange {
     val familyId: String
 

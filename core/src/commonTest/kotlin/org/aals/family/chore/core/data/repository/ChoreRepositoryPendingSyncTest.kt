@@ -41,7 +41,7 @@ import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
-/** T51: changes that did not reach the server stay queued in Room until the next sync (real [ChoreDataSource], scripted server). */
+/** Unsent changes stay queued in Room until the next sync (real [ChoreDataSource], scripted server). */
 class ChoreRepositoryPendingSyncTest {
 
     private lateinit var dao: FakeChoreDao
@@ -157,7 +157,7 @@ class ChoreRepositoryPendingSyncTest {
         dao.upsertChore(chore.toEntity())
         server.down = true
         repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
-        // The server answers reads again but still fails the write (5xx): the change stays queued.
+        // Reads work, the write still fails (5xx): the change stays queued.
         server.down = false
         server.statusAnswer = HttpStatusCode.InternalServerError
 
@@ -254,7 +254,7 @@ class ChoreRepositoryPendingSyncTest {
         server.down = false
         server.createAnswer = HttpStatusCode.Conflict
 
-        repository.syncChores("family1") // e.g. the Android background sync
+        repository.syncChores("family1") // like the Android background sync
 
         repository.refusedChanges.test {
             assertThat(awaitItem()).isEqualTo(RefusedChange.ChoreCreate("family1", "Dishes"))
@@ -471,7 +471,7 @@ private class ScriptedChoreServer {
     }
 }
 
-/** Records picture uploads in the server's call log, so their order against the create is visible. */
+/** Logs picture uploads in the server's call log to check their order against the create. */
 private class RecordingPictureUploads(
     private val calls: MutableList<String>,
 ) : ChoreImageRepository by NoOpChoreImageRepository() {

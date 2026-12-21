@@ -725,7 +725,7 @@ class ParentDashboardViewModel(
                         timestamp = now,
                         note = "Chore Approved: ${chore.name}"
                     )
-                    // Held until the server confirms the approval (T51), so a refused approval gives no points.
+                    // Held until the server confirms the approval; a refused approval gives no points.
                     transactionRepository.addTransaction(transaction, ChoreStatusConfirmation(choreId, ChoreStatus.APPROVED))
                 }
             }.onFailure { error ->
@@ -767,7 +767,7 @@ class ParentDashboardViewModel(
                         timestamp = now,
                         note = "Chore Missed/Declined: ${chore.name}"
                     )
-                    // Held until the server confirms the rejection (T51).
+                    // Held until the server confirms the rejection.
                     transactionRepository.addTransaction(transaction, ChoreStatusConfirmation(choreId, ChoreStatus.REJECTED))
                 }
             }.onFailure { error ->

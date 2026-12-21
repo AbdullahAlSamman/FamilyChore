@@ -228,7 +228,7 @@ abstract class BaseDashboardViewModel<R : Any>(
             choreGenerationUseCase(user.familyId)
 
             if (!isOffline) {
-                // Send changes still queued from earlier (T51), e.g. made just before the app was closed.
+                // Send changes queued earlier, e.g. just before the app was closed.
                 launch { sendQueuedChanges(user.familyId) }
             }
 
@@ -285,13 +285,13 @@ abstract class BaseDashboardViewModel<R : Any>(
         }
     }
 
-    /** Sends queued chore and transaction changes (T51), then pulls both; failures stay queued. */
+    /** Sends queued chore and transaction changes, then pulls both; failures stay queued. */
     private suspend fun sendQueuedChanges(familyId: String) {
         choreRepository.syncChores(familyId).onFailure { logger.w { "Chore sync on load failed: $it" } }
         transactionRepository.syncTransactions(familyId).onFailure { logger.w { "Transaction sync on load failed: $it" } }
     }
 
-    /** Tells the user when the server refused a queued change for this family for good (T51). */
+    /** Tells the user when the server refused a queued change of this family for good. */
     private fun observeRefusedChanges() {
         merge(choreRepository.refusedChanges, transactionRepository.refusedChanges)
             .onEach { change ->
@@ -422,7 +422,7 @@ abstract class BaseDashboardViewModel<R : Any>(
         )
     }
 
-    /** Server back: load again after a failed load, else reload (sends the queue, pulls the outage, reloads members) and tell the user. */
+    /** Server back: retry a failed load, else reload (send queue, pull outage changes, reload members) and notify. */
     private fun onServerReconnected() {
         when (val current = _state.value) {
             is DashboardState.Error -> {

@@ -21,7 +21,7 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransactions(transactions: List<TransactionEntity>)
 
-    /** Transactions the server has not confirmed yet (T51), oldest first. */
+    /** Transactions not yet confirmed by the server, oldest first. */
     @Query("SELECT * FROM transactions WHERE familyId = :familyId AND syncState != 'SYNCED' ORDER BY timestamp")
     suspend fun getPendingTransactions(familyId: String): List<TransactionEntity>
 

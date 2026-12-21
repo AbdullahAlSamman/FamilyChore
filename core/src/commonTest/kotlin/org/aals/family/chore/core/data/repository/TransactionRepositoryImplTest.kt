@@ -281,7 +281,7 @@ private class FakeTransactionDataSource : TransactionDataSource(
     HttpClient(MockEngine { respondOk() })
 ) {
     val pushedTransactions = mutableListOf<Transaction>()
-    /** Answer for [addTransaction]; [DataError.Network.SERVICE_UNAVAILABLE] simulates a server that is down. */
+    /** Answer for [addTransaction]; [DataError.Network.SERVICE_UNAVAILABLE] simulates a down server. */
     var addError: DataError.Network? = null
     var serverTransactions = emptyList<Transaction>()
     var getCalls = 0

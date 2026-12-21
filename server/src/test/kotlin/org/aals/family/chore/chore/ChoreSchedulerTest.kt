@@ -1,5 +1,7 @@
 package org.aals.family.chore.chore
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -12,6 +14,7 @@ import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.repository.SqlChoreRepository
+import org.aals.family.chore.domain.repository.ChoreRepository
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -94,6 +97,28 @@ class ChoreSchedulerTest {
         assertEquals(ChoreStatus.REJECTED, statuses["started"])
         assertEquals(ChoreStatus.PENDING_APPROVAL, statuses["waiting"])
         assertEquals(ChoreStatus.PENDING, statuses["today"])
+    }
+
+    @Test
+    fun `runs at the same time create each instance once`() = runBlocking {
+        chores.createChore(chore("t1", recurrence = Recurrence.DAILY))
+
+        launch(Dispatchers.IO) { repeat(5) { launch { scheduler.runForFamily("f1") } } }.join()
+
+        assertEquals(2, familyChores("f1").count { it.parentChoreId == "t1" })
+    }
+
+    @Test
+    fun `a family whose upkeep fails does not stop the others`() = runBlocking {
+        chores.createChore(chore("t2", familyId = "f2", assignedTo = "v1", createdBy = "p2", recurrence = Recurrence.DAILY))
+        val failingForF1 = object : ChoreRepository by chores {
+            override suspend fun getChoresByFamily(familyId: String): List<Chore> =
+                if (familyId == "f1") error("broken row") else chores.getChoresByFamily(familyId)
+        }
+
+        ChoreScheduler(failingForF1, fixture.families, ChoreSessionManager(), clock = { now }, timeZone = utc).runOnce()
+
+        assertEquals(2, familyChores("f2").count { it.parentChoreId == "t2" })
     }
 
     @Test

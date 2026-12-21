@@ -7,6 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -19,8 +21,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * Server-side daily chore upkeep for every family: auto-rejects missed recurring instances (actor `system`) and
- * creates today's and tomorrow's instances, then broadcasts each change. Runs on start and every [interval], so a
- * new day is picked up within one interval. Uses the server's [timeZone]; a per-family zone is deferred (#40).
+ * creates today's and tomorrow's instances, then broadcasts each change. Runs on start, every [interval] (so a new
+ * day is picked up within one interval), and for one family right after it gets a new recurring chore. Uses the server's [timeZone]; a per-family zone is deferred (#40).
  */
 class ChoreScheduler(
     private val choreRepository: ChoreRepository,
@@ -30,6 +32,9 @@ class ChoreScheduler(
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
     private val interval: Duration = 15.minutes,
 ) {
+    // The timer and a chore create may run together; both would insert the same instance id.
+    private val upkeepMutex = Mutex()
+
     fun start(scope: CoroutineScope): Job = scope.launch {
         while (isActive) {
             try {
@@ -47,7 +52,18 @@ class ChoreScheduler(
         familyRepository.getAllFamilies().forEach { family -> runForFamily(family.id) }
     }
 
-    private suspend fun runForFamily(familyId: String) {
+    /** Never throws except on cancellation: a failure must not stop other families or fail the chore create. */
+    suspend fun runForFamily(familyId: String) {
+        try {
+            upkeepMutex.withLock { keepUp(familyId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.e(e) { "Chore upkeep for family $familyId failed; retrying in $interval" }
+        }
+    }
+
+    private suspend fun keepUp(familyId: String) {
         val plan = planChoreGeneration(choreRepository.getChoresByFamily(familyId), clock(), timeZone)
 
         val rejected = plan.missed.count { missed ->

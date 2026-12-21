@@ -91,6 +91,10 @@ class SqlFamilyRepository : FamilyRepository {
             .any()
     }
 
+    override suspend fun hasPin(userId: String): Boolean = dbQuery {
+        PinsTable.selectAll().where { PinsTable.userId eq userId }.any()
+    }
+
     private fun ResultRow.toFamily() = Family(
         id = this[FamiliesTable.id],
         name = this[FamiliesTable.name]

@@ -11,6 +11,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import org.aals.family.chore.auth.PairingManager
+import org.aals.family.chore.auth.PinAttemptLimiter
 import org.aals.family.chore.auth.configureAuthentication
 import org.aals.family.chore.auth.pairingRoutes
 import io.ktor.server.websocket.WebSockets
@@ -69,7 +70,7 @@ fun Application.module() {
             call.respondText("FamilyChore Server Running")
         }
 
-        pairingRoutes(familyRepository, pairingManager)
+        pairingRoutes(familyRepository, pairingManager, authTokenRepository, PinAttemptLimiter())
         transactionRoutes(transactionRepository)
         choreRoutes(choreRepository, sessionManager, fileStorage)
         choreSyncRoutes(sessionManager)

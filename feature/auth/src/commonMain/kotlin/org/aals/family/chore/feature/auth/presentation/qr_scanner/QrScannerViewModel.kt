@@ -13,12 +13,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.domain.model.PairingToken
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
-import org.aals.family.chore.core.domain.repository.SessionRepository
 import org.aals.family.chore.core.presentation.UiText
 
 class QrScannerViewModel(
     private val appPreferences: AppPreferencesRepository,
-    private val sessionRepository: SessionRepository,
     private val logger: Logger
 ) : ViewModel() {
 
@@ -69,11 +67,9 @@ class QrScannerViewModel(
             logger.d { "Parsing QR content" }
             val pairingToken = Json.decodeFromString<PairingToken>(content)
             viewModelScope.launch {
+                // Only the server is stored here; the device joins when the user is confirmed (`/auth/pair/confirm`).
                 appPreferences.saveServerUrl(pairingToken.serverIp)
-                sessionRepository.saveToken(pairingToken.token)
-                pairingToken.familyId?.let { sessionRepository.saveFamilyId(it) }
-                pairingToken.userId?.let { sessionRepository.saveUserId(it) }
-                _events.send(QrScannerEvent.QrCodeDetected(pairingToken.serverIp, pairingToken.token, pairingToken.role))
+                _events.send(QrScannerEvent.QrCodeDetected(pairingToken.token, pairingToken.userId))
             }
         } catch (e: Exception) {
             logger.e(e) { "Failed to parse QR content" }

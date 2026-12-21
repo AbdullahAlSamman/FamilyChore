@@ -66,12 +66,22 @@ class MainViewModel(
         }
     }
 
+    /** The server refused the device credential: unpair, stop syncing the old family and go to Welcome. */
+    fun onPairingLost() {
+        viewModelScope.launch {
+            sessionRepository.clearPairing()
+            syncScheduler.cancel()
+            _events.send(MainEvent.NavigateToWelcome(pairingLost = true))
+        }
+    }
+
     private fun checkInitialState() {
         viewModelScope.launch {
             val isOffline = appPreferences.getOfflineMode()
             val serverUrl = appPreferences.getServerUrl()
             var familyId = sessionRepository.getFamilyId()
             var token = sessionRepository.getToken()
+            var pairingLost = false
 
             if (isOffline != true && (token != null || familyId != null) && sessionRepository.getDeviceToken() == null) {
                 // Paired before device credentials existed: the server refuses the old token, so join again.
@@ -80,6 +90,7 @@ class MainViewModel(
                 syncScheduler.cancel()
                 familyId = null
                 token = null
+                pairingLost = true
             }
 
             val destination = when {
@@ -91,8 +102,8 @@ class MainViewModel(
                     UserSelectionRoute(familyId = familyId)
                 }
                 isOffline == null -> ModeSelectionRoute
-                isOffline -> WelcomeRoute
-                serverUrl != null -> checkServerHealthRoute()
+                isOffline -> WelcomeRoute()
+                serverUrl != null -> checkServerHealthRoute(pairingLost)
                 else -> ServerDiscoveryRoute()
             }
 
@@ -103,10 +114,10 @@ class MainViewModel(
         }
     }
 
-    private suspend fun checkServerHealthRoute(): Any {
+    private suspend fun checkServerHealthRoute(pairingLost: Boolean): Any {
         val result = connectivityRepository.checkHealth()
         return if (result is Result.Success) {
-            WelcomeRoute
+            WelcomeRoute(pairingLost = pairingLost)
         } else {
             ServerDiscoveryRoute(isErrorMode = true)
         }

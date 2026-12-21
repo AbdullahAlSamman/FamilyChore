@@ -1,7 +1,6 @@
 package org.aals.family.chore.feature.auth.presentation.qr_scanner
 
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
-import org.aals.family.chore.core.data.repository.SessionRepositoryImpl
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -31,7 +30,7 @@ class QrScannerViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         tokenStorage = FakeTokenStorage()
-        viewModel = QrScannerViewModel(AppPreferencesRepositoryImpl(tokenStorage), SessionRepositoryImpl(tokenStorage), Logger.withTag("Test"))
+        viewModel = QrScannerViewModel(AppPreferencesRepositoryImpl(tokenStorage), Logger.withTag("Test"))
     }
 
     @AfterTest
@@ -40,7 +39,7 @@ class QrScannerViewModelTest {
     }
 
     @Test
-    fun `valid QR code saves all credentials and sends event`() = runTest {
+    fun `valid QR code stores only the server and hands the code to user selection`() = runTest {
         val qrContent = """
             {
                 "serverIp": "192.168.1.10",
@@ -54,11 +53,13 @@ class QrScannerViewModelTest {
 
         viewModel.events.test {
             viewModel.onAction(QrScannerAction.OnQrCodeScanned(qrContent))
-            assertThat(awaitItem()).isEqualTo(QrScannerEvent.QrCodeDetected("192.168.1.10", "session_token", null))
+            assertThat(awaitItem()).isEqualTo(QrScannerEvent.QrCodeDetected("session_token", "user_456"))
             assertThat(tokenStorage.getServerUrl()).isEqualTo("192.168.1.10")
-            assertThat(tokenStorage.getToken()).isEqualTo("session_token")
-            assertThat(tokenStorage.getFamilyId()).isEqualTo("family_123")
-            assertThat(tokenStorage.getUserId()).isEqualTo("user_456")
+            // The pairing code is not a bearer token; the device credential comes from confirm.
+            assertThat(tokenStorage.getToken()).isEqualTo(null)
+            assertThat(tokenStorage.getDeviceToken()).isEqualTo(null)
+            assertThat(tokenStorage.getFamilyId()).isEqualTo(null)
+            assertThat(tokenStorage.getUserId()).isEqualTo(null)
         }
     }
 
@@ -151,7 +152,7 @@ class QrScannerViewModelTest {
         viewModel.events.test {
             viewModel.onAction(QrScannerAction.OnQrCodeScanned(qrContent))
             assertThat(awaitItem()).isEqualTo(
-                QrScannerEvent.QrCodeDetected("192.168.1.10", "session_token", org.aals.family.chore.core.domain.model.UserRole.CHILD)
+                QrScannerEvent.QrCodeDetected("session_token", "user_456")
             )
         }
     }

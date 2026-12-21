@@ -21,6 +21,8 @@
     <string name="error_unknown">حدث خطأ غير معروف</string>
     <string name="error_invalid_number">رقم غير صالح</string>
     <string name="error_unauthorized">رمز PIN غير صحيح أو دخول غير مصرح به</string>
+    <string name="error_forbidden">غير مسموح لك بهذا الإجراء</string>
+    <string name="error_too_many_attempts">محاولات خاطئة كثيرة لرمز PIN. حاول مرة أخرى بعد بضع دقائق.</string>
     <string name="error_serialization">خطأ في استجابة الخادم. يرجى المحاولة مرة أخرى.</string>
     <string name="error_server">خطأ في الخادم. يرجى المحاولة لاحقاً.</string>
     <string name="error_missing_params">المعلمات التعريفية مفقودة</string>
@@ -41,6 +43,7 @@
     <string name="auth_pin_invalid_length_error">يجب أن يتكون رمز PIN من 4 إلى 8 أرقام</string>
     <string name="auth_pin_not_digits_error">يجب أن يحتوي رمز PIN على أرقام فقط</string>
     <string name="auth_pin_mismatch_error">رمزا PIN غير متطابقين</string>
+    <string name="auth_pairing_lost">لم يعد هذا الجهاز جزءًا من العائلة. امسح رمز QR لدعوة جديدة للانضمام مرة أخرى.</string>
 
     <!-- Validation Errors - Chore -->
     <string name="chore_name_empty_error">اسم المهمة لا يمكن أن يكون فارغاً</string>

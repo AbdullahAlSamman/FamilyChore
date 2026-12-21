@@ -109,7 +109,7 @@ class MainViewModelTest {
         advanceUntilIdle()
 
         viewModel.state.test {
-            assertThat(awaitItem()).isEqualTo(MainState.Success(WelcomeRoute))
+            assertThat(awaitItem()).isEqualTo(MainState.Success(WelcomeRoute()))
         }
     }
 
@@ -273,12 +273,30 @@ class MainViewModelTest {
         advanceUntilIdle()
 
         viewModel.state.test {
-            assertThat(awaitItem()).isEqualTo(MainState.Success(WelcomeRoute))
+            assertThat(awaitItem()).isEqualTo(MainState.Success(WelcomeRoute(pairingLost = true)))
         }
         assertThat(tokenStorage.getToken()).isEqualTo(null)
         assertThat(tokenStorage.getFamilyId()).isEqualTo(null)
         assertThat(tokenStorage.getUserId()).isEqualTo(null)
         assertThat(syncScheduler.scheduled).isEqualTo(emptyList())
+        assertThat(syncScheduler.cancelCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `lost pairing unpairs the device and goes to Welcome`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        tokenStorage.saveDeviceToken("device_token")
+        tokenStorage.saveFamilyId("family_123")
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.onPairingLost()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToWelcome(pairingLost = true))
+        }
+        assertThat(tokenStorage.getDeviceToken()).isEqualTo(null)
+        assertThat(tokenStorage.getFamilyId()).isEqualTo(null)
         assertThat(syncScheduler.cancelCount).isEqualTo(1)
     }
 

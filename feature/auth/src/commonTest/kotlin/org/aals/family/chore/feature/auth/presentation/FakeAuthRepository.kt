@@ -20,7 +20,10 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(User("1", "family1", parentNickname, org.aals.family.chore.core.domain.model.UserRole.PARENT, 0))
     }
 
+    var getFamiliesCalls = 0
+
     override suspend fun getFamilies(): Result<List<Family>, DataError.Network> {
+        getFamiliesCalls++
         return error?.let { Result.Error(it) } ?: Result.Success(families)
     }
 
@@ -36,7 +39,10 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(users)
     }
 
+    val confirmedUserIds = mutableListOf<String>()
+
     override suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network> {
+        confirmedUserIds += userId
         return error?.let { Result.Error(it) } ?: Result.Success(users.find { it.id == userId } ?: User(userId, "family1", "User", org.aals.family.chore.core.domain.model.UserRole.CHILD, 0))
     }
 
@@ -44,8 +50,11 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
 
+    /** When set, [verifyPin] fails with it (e.g. TOO_MANY_REQUESTS during a lockout). */
+    var verifyPinError: DataError.Network? = null
+
     override suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network> {
-        return error?.let { Result.Error(it) } ?: Result.Success(Unit)
+        return (error ?: verifyPinError)?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
 
     override suspend fun addFamilyMember(

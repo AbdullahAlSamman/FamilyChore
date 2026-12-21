@@ -190,7 +190,17 @@ fun WelcomeScreen(
             
             Spacer(modifier = Modifier.height(32.dp))
 
+            state.notice?.let { notice ->
+                Text(
+                    text = notice.asString(),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    textAlign = TextAlign.Center
+                )
+            }
+
             when (val familiesState = state.families) {
+                FamiliesState.NotListed -> Unit
                 FamiliesState.Loading -> {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.height(16.dp))

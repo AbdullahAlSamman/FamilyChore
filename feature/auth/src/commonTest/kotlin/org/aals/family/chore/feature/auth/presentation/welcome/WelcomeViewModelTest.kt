@@ -1,5 +1,9 @@
 package org.aals.family.chore.feature.auth.presentation.welcome
 
+import familychore.core.generated.resources.auth_pairing_lost
+import familychore.core.generated.resources.Res
+import org.aals.family.chore.core.presentation.UiText
+import androidx.lifecycle.SavedStateHandle
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.data.repository.SessionRepositoryImpl
 import app.cash.turbine.test
@@ -39,7 +43,11 @@ class WelcomeViewModelTest {
     }
 
     private fun createViewModel() {
-        viewModel = WelcomeViewModel(authRepository, AppPreferencesRepositoryImpl(tokenStorage), SessionRepositoryImpl(tokenStorage), observeConnectivityUseCase, Logger.withTag("Test"))
+        createViewModel(SavedStateHandle())
+    }
+
+    private fun createViewModel(savedStateHandle: SavedStateHandle) {
+        viewModel = WelcomeViewModel(authRepository, AppPreferencesRepositoryImpl(tokenStorage), SessionRepositoryImpl(tokenStorage), observeConnectivityUseCase, Logger.withTag("Test"), savedStateHandle)
     }
 
     @AfterTest
@@ -76,7 +84,39 @@ class WelcomeViewModelTest {
     }
 
     @Test
+    fun `multi-device mode lists no families and joins by QR only`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        authRepository.families = mutableListOf(org.aals.family.chore.core.domain.model.Family("f1", "Smiths"))
+        createViewModel()
+
+        val content = viewModel.state.value as WelcomeState.Content
+        assertThat(content.families).isEqualTo(FamiliesState.NotListed)
+        assertThat(authRepository.getFamiliesCalls).isEqualTo(0)
+        viewModel.events.test {
+            viewModel.onAction(WelcomeAction.OnFamilyClick(org.aals.family.chore.core.domain.model.Family("f1", "Smiths")))
+            expectNoEvents()
+        }
+        assertThat(tokenStorage.getFamilyId()).isEqualTo(null)
+    }
+
+    @Test
+    fun `a device that lost its pairing sees why`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        createViewModel(SavedStateHandle(mapOf("pairingLost" to true)))
+
+        val notice = (viewModel.state.value as WelcomeState.Content).notice as UiText.StringResource
+        assertThat(notice.id).isEqualTo(Res.string.auth_pairing_lost)
+    }
+
+    @Test
+    fun `no notice on a normal visit`() = runTest {
+        createViewModel()
+        assertThat((viewModel.state.value as WelcomeState.Content).notice).isEqualTo(null)
+    }
+
+    @Test
     fun `families load success exposes Loaded`() = runTest {
+        tokenStorage.setOfflineMode(true)
         val family = org.aals.family.chore.core.domain.model.Family("f1", "Smiths")
         authRepository.families = mutableListOf(family)
         createViewModel()
@@ -87,6 +127,7 @@ class WelcomeViewModelTest {
 
     @Test
     fun `families load failure exposes Error and keeps rest of content`() = runTest {
+        tokenStorage.setOfflineMode(true)
         authRepository.error = org.aals.family.chore.core.domain.util.DataError.Network.NO_INTERNET
         tokenStorage.saveServerName("Home")
         createViewModel()

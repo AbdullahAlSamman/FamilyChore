@@ -18,13 +18,16 @@ import org.aals.family.chore.feature.auth.presentation.welcome.WelcomeRoot
 
 @Serializable object ModeSelectionRoute
 @Serializable data class ServerDiscoveryRoute(val isErrorMode: Boolean = false)
-@Serializable object WelcomeRoute
+/** [pairingLost]: the server no longer accepts this device, so it explains why it is back here. */
+@Serializable data class WelcomeRoute(val pairingLost: Boolean = false)
 @Serializable object CreateFamilyRoute
 @Serializable object QrScannerRoute
 @Serializable data class UserSelectionRoute(
     val pairingToken: String? = null,
     val familyId: String? = null,
     val isFirstTimeOnboarding: Boolean = false,
+    /** Member a scanned invite was made for; confirmed without asking. */
+    val invitedUserId: String? = null,
 )
 @Serializable data class PinEntryRoute(val userId: String)
 
@@ -34,11 +37,13 @@ import org.aals.family.chore.feature.auth.presentation.welcome.WelcomeRoot
  * @param navController The navigation controller to use for transitions.
  * @param startDestination The initial destination within the auth graph. Defaults to ServerDiscoveryRoute.
  * @param onOnboardingComplete Callback triggered when the onboarding/auth flow is finished.
+ * @param onPairingLost The server refused the device credential; the app unpairs and returns to Welcome.
  */
 fun NavGraphBuilder.authGraph(
     navController: NavController,
     startDestination: Any = ModeSelectionRoute,
-    onOnboardingComplete: (UserRole?) -> Unit
+    onOnboardingComplete: (UserRole?) -> Unit,
+    onPairingLost: () -> Unit,
 ) {
     navigation<AuthGraph>(
         startDestination = startDestination
@@ -46,7 +51,7 @@ fun NavGraphBuilder.authGraph(
         composable<ModeSelectionRoute> {
             ModeSelectionRoot(
                 onNavigateToWelcome = {
-                    navController.navigate(WelcomeRoute)
+                    navController.navigate(WelcomeRoute())
                 },
                 onNavigateToDiscovery = {
                     navController.navigate(ServerDiscoveryRoute())
@@ -56,7 +61,7 @@ fun NavGraphBuilder.authGraph(
         composable<ServerDiscoveryRoute> {
             ServerDiscoveryRoot(
                 onNavigateToWelcome = {
-                    navController.navigate(WelcomeRoute)
+                    navController.navigate(WelcomeRoute())
                 },
                 onNavigateBack = {
                     navController.popBackStack()
@@ -92,8 +97,10 @@ fun NavGraphBuilder.authGraph(
         composable<QrScannerRoute> {
             QrScannerRoot(
                 onNavigateBack = { navController.popBackStack() },
-                onQrCodeDetected = { _, _, role ->
-                    onOnboardingComplete(role)
+                onQrCodeDetected = { pairingToken, invitedUserId ->
+                    navController.navigate(UserSelectionRoute(pairingToken = pairingToken, invitedUserId = invitedUserId)) {
+                        popUpTo(QrScannerRoute) { inclusive = true }
+                    }
                 }
             )
         }
@@ -103,6 +110,7 @@ fun NavGraphBuilder.authGraph(
                     navController.navigate(PinEntryRoute(userId))
                 },
                 onPinVerified = onOnboardingComplete,
+                onPairingLost = onPairingLost,
                 onNavigateBack = {
                     navController.popBackStack()
                 }

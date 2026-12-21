@@ -1,6 +1,5 @@
 package org.aals.family.chore.feature.auth.presentation.qr_scanner
 
-import org.aals.family.chore.core.domain.model.UserRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +41,7 @@ import org.aals.family.chore.core.presentation.permissions.rememberCameraPermiss
 @Composable
 fun QrScannerRoot(
     onNavigateBack: () -> Unit,
-    onQrCodeDetected: (String, String, UserRole?) -> Unit,
+    onQrCodeDetected: (pairingToken: String, invitedUserId: String?) -> Unit,
     viewModel: QrScannerViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -50,7 +49,7 @@ fun QrScannerRoot(
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
-            is QrScannerEvent.QrCodeDetected -> onQrCodeDetected(event.serverUrl, event.pairingToken, event.role)
+            is QrScannerEvent.QrCodeDetected -> onQrCodeDetected(event.pairingToken, event.invitedUserId)
             QrScannerEvent.NavigateBack -> onNavigateBack()
         }
     }

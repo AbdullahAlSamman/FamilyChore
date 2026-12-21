@@ -11,6 +11,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import org.aals.family.chore.auth.PairingManager
+import org.aals.family.chore.auth.configureAuthentication
 import org.aals.family.chore.auth.pairingRoutes
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
@@ -23,6 +24,7 @@ import org.aals.family.chore.chore.sync.choreSyncRoutes
 import org.aals.family.chore.storage.local.LocalDiskFileStorage
 import java.io.File
 import org.aals.family.chore.data.local.DatabaseFactory
+import org.aals.family.chore.data.repository.SqlAuthTokenRepository
 import org.aals.family.chore.data.repository.SqlChoreRepository
 import org.aals.family.chore.data.repository.SqlFamilyRepository
 import org.aals.family.chore.data.repository.SqlTransactionRepository
@@ -54,11 +56,13 @@ fun Application.module() {
     }
 
     val familyRepository = SqlFamilyRepository()
+    val authTokenRepository = SqlAuthTokenRepository()
     val transactionRepository = SqlTransactionRepository()
     val choreRepository = SqlChoreRepository()
     val pairingManager = PairingManager()
     val sessionManager = ChoreSessionManager()
     val fileStorage = LocalDiskFileStorage(File("data/storage"))
+    configureAuthentication(authTokenRepository, familyRepository)
 
     routing {
         get("/") {

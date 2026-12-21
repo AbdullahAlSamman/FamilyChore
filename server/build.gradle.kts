@@ -21,6 +21,7 @@ dependencies {
     implementation(libs.ktor.serverNetty)
     implementation(libs.ktor.serverContentNegotiation)
     implementation(libs.ktor.serverWebsockets)
+    implementation(libs.ktor.serverAuth)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.jmdns)
     implementation(libs.kermit)

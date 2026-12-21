@@ -67,6 +67,7 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
   - `confirmPairing` stores the device credential and family and drops any previous session; no user is signed in yet.
   - Sign-in returns `SessionResponse` (session token + user): `verifyPin` (`/auth/pin/verify`) and, for a child without a PIN, `selectUser` (`/auth/session`; the server answers 403 if the child has a PIN). Offline mode only stores the user id.
   - `setupPin` never changes the signed-in user (a parent setting a child's PIN stays the parent).
+  - `Error.toUiText()` maps FORBIDDEN to `error_forbidden` and TOO_MANY_REQUESTS (PIN lockout) to `error_too_many_attempts` (EN/AR).
   - `signOut()` clears the session locally, then revokes it with `/auth/logout` (bearer sent explicitly, 3s timeout, failures only logged).
 - HTTP logging: bodies (PIN hashes, pairing tokens, photos) are logged only in debug builds (`LogLevel.ALL`), release uses `LogLevel.INFO`; the `Authorization` header is always sanitized. Debug comes from `AppBuildInfo` (domain `config`), bound per platform in `platformModule`: Android `FLAG_DEBUGGABLE`, JVM system property `familychore.debug` (set by the desktop `run`/`hotRun` tasks), iOS `Platform.isDebugBinary`.
 - Server connectivity (#42, multi-device only):

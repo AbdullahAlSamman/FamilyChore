@@ -15,6 +15,7 @@ import org.aals.family.chore.core.presentation.ObserveAsEvents
 import org.aals.family.chore.feature.auth.presentation.navigation.AuthGraph
 import org.aals.family.chore.feature.auth.presentation.navigation.ServerDiscoveryRoute
 import org.aals.family.chore.feature.auth.presentation.navigation.UserSelectionRoute
+import org.aals.family.chore.feature.auth.presentation.navigation.WelcomeRoute
 import org.aals.family.chore.feature.auth.presentation.navigation.authGraph
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardGraph
 import org.aals.family.chore.feature.dashboard.presentation.navigation.dashboardGraph
@@ -45,6 +46,12 @@ fun App(
                 logger.d { "Logging out to UserSelection for family: ${event.familyId}" }
                 navController.navigate(UserSelectionRoute(familyId = event.familyId)) {
                     popUpTo(DashboardGraph) { inclusive = true }
+                }
+            }
+            is MainEvent.NavigateToWelcome -> {
+                logger.d { "Pairing lost, back to Welcome" }
+                navController.navigate(WelcomeRoute(pairingLost = event.pairingLost)) {
+                    popUpTo(AuthGraph) { inclusive = true }
                 }
             }
             MainEvent.NavigateToAuth -> {
@@ -80,7 +87,8 @@ fun App(
                                         logger.d { "Onboarding complete (role=$role), navigating to Dashboard" }
                                         navController.navigateToDashboardFor(role, popUp = AuthGraph)
                                     }
-                                }
+                                },
+                                onPairingLost = viewModel::onPairingLost
                             )
 
                             dashboardGraph(

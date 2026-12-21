@@ -14,11 +14,15 @@ sealed interface WelcomeState {
         val families: FamiliesState = FamiliesState.Loading,
         val currentLanguage: AppLanguage = AppLanguage.ENGLISH,
         val isOfflineMode: Boolean = false,
-        val isServerReachable: Boolean = true
+        val isServerReachable: Boolean = true,
+        /** Shown above the actions, e.g. why a device that lost its pairing is back here. */
+        val notice: UiText? = null,
     ) : WelcomeState
 }
 
 sealed interface FamiliesState {
+    /** Multi-device mode: a device joins only by an invite QR code, so no family list. */
+    data object NotListed : FamiliesState
     data object Loading : FamiliesState
     data class Loaded(val families: List<Family>) : FamiliesState
     data class Error(val message: UiText) : FamiliesState

@@ -21,6 +21,8 @@
     <string name="error_unknown">Unknown error occurred</string>
     <string name="error_invalid_number">Invalid number</string>
     <string name="error_unauthorized">Invalid PIN or unauthorized access</string>
+    <string name="error_forbidden">You are not allowed to do this</string>
+    <string name="error_too_many_attempts">Too many wrong PINs. Try again in a few minutes.</string>
     <string name="error_serialization">Server response error. Please try again.</string>
     <string name="error_server">Server error. Please try again later.</string>
     <string name="error_missing_params">Missing identification parameters</string>
@@ -41,6 +43,7 @@
     <string name="auth_pin_invalid_length_error">PIN must be between 4 and 8 digits</string>
     <string name="auth_pin_not_digits_error">PIN must contain only digits</string>
     <string name="auth_pin_mismatch_error">PINs do not match</string>
+    <string name="auth_pairing_lost">This device is no longer part of the family. Scan a new invite QR code to join again.</string>
 
     <!-- Validation Errors - Chore -->
     <string name="chore_name_empty_error">Chore name cannot be empty</string>

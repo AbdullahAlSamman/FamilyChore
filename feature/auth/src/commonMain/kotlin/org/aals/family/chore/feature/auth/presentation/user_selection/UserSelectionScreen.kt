@@ -45,6 +45,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun UserSelectionRoot(
     onPairingConfirmed: (String) -> Unit,
     onPinVerified: (UserRole) -> Unit,
+    onPairingLost: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: UserSelectionViewModel = koinViewModel(),
 ) {
@@ -54,6 +55,7 @@ fun UserSelectionRoot(
         when (event) {
             is UserSelectionEvent.PairingConfirmed -> onPairingConfirmed(event.userId)
             is UserSelectionEvent.PinVerified -> onPinVerified(event.role)
+            UserSelectionEvent.PairingLost -> onPairingLost()
         }
     }
 

@@ -23,6 +23,8 @@ import org.aals.family.chore.core.domain.repository.ProfilePictureRepository
 import org.aals.family.chore.core.domain.usecase.ConnectivityStatus
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.feature.auth.presentation.PinlessSignIn
+import org.aals.family.chore.feature.auth.presentation.signInWithoutPin
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.presentation.UiText
@@ -40,6 +42,8 @@ class UserSelectionViewModel(
     private val pairingToken: String? = savedStateHandle["pairingToken"]
     private val familyId: String? = savedStateHandle["familyId"]
     private val isFirstTimeOnboarding: Boolean = savedStateHandle["isFirstTimeOnboarding"] ?: false
+    private val invitedUserId: String? = savedStateHandle["invitedUserId"]
+    private var invitedUserConfirmed = false
 
     private val _state = MutableStateFlow<UserSelectionState>(UserSelectionState.Loading())
     val state = _state.asStateFlow()
@@ -51,7 +55,11 @@ class UserSelectionViewModel(
 
     init {
         observeConnectivity()
-        loadUsers()
+        viewModelScope.launch {
+            // Picking a profile means no one is signed in: end any session left from before (also on the server).
+            if (pairingToken == null) authRepository.signOut()
+            loadUsers()
+        }
     }
 
     private fun observeConnectivity() {
@@ -147,8 +155,18 @@ class UserSelectionViewModel(
                     if (familyId != null) {
                         observePendingCounts(familyId, users)
                     }
+                    if (pairingToken != null && !invitedUserConfirmed && users.any { it.id == invitedUserId }) {
+                        invitedUserConfirmed = true
+                        confirmPairing(invitedUserId!!)
+                    }
                 }
                 .onFailure { error ->
+                    if (error == DataError.Network.UNAUTHORIZED && pairingToken == null && !currentConnectivityStatus.isOfflineMode) {
+                        // No session is left (signed out above), so the server refused the device credential itself.
+                        logger.w { "Device credential refused for family $familyId; pairing lost" }
+                        _events.send(UserSelectionEvent.PairingLost)
+                        return@onFailure
+                    }
                     _state.value = UserSelectionState.Error(
                         message = error.toUiText(),
                         isOfflineMode = currentConnectivityStatus.isOfflineMode,
@@ -207,16 +225,12 @@ class UserSelectionViewModel(
 
     /** Signs in a child without a PIN; if the server says a PIN was set since, asks for it instead. */
     private suspend fun startPinlessSession(user: User) {
-        authRepository.selectUser(user.id)
-            .onSuccess { _events.send(UserSelectionEvent.PinVerified(user.role)) }
-            .onFailure { error ->
-                if (error == DataError.Network.FORBIDDEN) {
-                    _events.send(UserSelectionEvent.PairingConfirmed(user.id))
-                } else {
-                    _state.update { current ->
-                        if (current is UserSelectionState.Success) current.copy(error = error.toUiText()) else current
-                    }
-                }
+        when (val signIn = authRepository.signInWithoutPin(user.id)) {
+            PinlessSignIn.SignedIn -> _events.send(UserSelectionEvent.PinVerified(user.role))
+            PinlessSignIn.PinRequired -> _events.send(UserSelectionEvent.PairingConfirmed(user.id))
+            is PinlessSignIn.Failed -> _state.update { current ->
+                if (current is UserSelectionState.Success) current.copy(error = signIn.error.toUiText()) else current
             }
+        }
     }
 }

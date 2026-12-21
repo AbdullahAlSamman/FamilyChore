@@ -1,5 +1,7 @@
 package org.aals.family.chore.feature.auth.presentation.pin_entry
 
+import familychore.core.generated.resources.error_too_many_attempts
+import org.aals.family.chore.core.domain.util.DataError
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import assertk.assertThat
@@ -127,6 +129,30 @@ class PinEntryViewModelTest {
         viewModel.events.test {
             assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.CHILD))
         }
+        // The bypass still signs the child in, so the server issues a session.
+        assertThat(authRepository.selectedUserIds).isEqualTo(listOf(userId))
+    }
+
+    @Test
+    fun `child the server says has a PIN is asked for it`() = runTest {
+        authRepository.users.add(User(userId, "f1", "Child", UserRole.CHILD, 0, false))
+        authRepository.selectUserError = DataError.Network.FORBIDDEN
+        viewModel = PinEntryViewModel(authRepository, SavedStateHandle(mapOf("userId" to userId)), Logger.withTag("Test"))
+
+        viewModel.events.test { expectNoEvents() }
+        assertThat(viewModel.state.value).isEqualTo(PinEntryState.Entering())
+    }
+
+    @Test
+    fun `locked out PIN sign-in shows the lockout message`() = runTest {
+        viewModel = parentViewModel()
+        authRepository.verifyPinError = DataError.Network.TOO_MANY_REQUESTS
+
+        viewModel.onAction(PinEntryAction.OnPinChange("1234"))
+        viewModel.onAction(PinEntryAction.OnSubmit)
+
+        val error = (viewModel.state.value as PinEntryState.Entering).error as UiText.StringResource
+        assertThat(error.id).isEqualTo(Res.string.error_too_many_attempts)
     }
 
     @Test

@@ -19,6 +19,8 @@ import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.validation.AuthValidator
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.core.presentation.toUiText
+import org.aals.family.chore.feature.auth.presentation.PinlessSignIn
+import org.aals.family.chore.feature.auth.presentation.signInWithoutPin
 
 class PinEntryViewModel(
     private val authRepository: AuthRepository,
@@ -55,7 +57,11 @@ class PinEntryViewModel(
                     val isParent = user.role == UserRole.PARENT
                     if (!isParent && !user.requiresPin) {
                         logger.d { "PIN not required for child, bypassing" }
-                        _events.send(PinEntryEvent.PinVerified(user.role))
+                        when (val signIn = authRepository.signInWithoutPin(user.id)) {
+                            PinlessSignIn.SignedIn -> _events.send(PinEntryEvent.PinVerified(user.role))
+                            PinlessSignIn.PinRequired -> _state.value = PinEntryState.Entering()
+                            is PinlessSignIn.Failed -> _state.value = PinEntryState.Entering(error = signIn.error.toUiText())
+                        }
                     } else {
                         _state.value = PinEntryState.Entering()
                     }

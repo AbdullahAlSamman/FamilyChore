@@ -29,6 +29,8 @@ import familychore.core.generated.resources.error_not_found
 import familychore.core.generated.resources.error_serialization
 import familychore.core.generated.resources.error_server
 import familychore.core.generated.resources.error_unauthorized
+import familychore.core.generated.resources.error_too_many_attempts
+import familychore.core.generated.resources.error_forbidden
 import familychore.core.generated.resources.error_unknown
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Error
@@ -99,6 +101,8 @@ fun Error.toUiText(): UiText {
             DataError.Network.SERVICE_UNAVAILABLE -> UiText.StringResource(Res.string.discovery_error_unreachable)
             DataError.Network.REQUEST_TIMEOUT -> UiText.StringResource(Res.string.discovery_error_unreachable)
             DataError.Network.UNAUTHORIZED -> UiText.StringResource(Res.string.error_unauthorized)
+            DataError.Network.FORBIDDEN -> UiText.StringResource(Res.string.error_forbidden)
+            DataError.Network.TOO_MANY_REQUESTS -> UiText.StringResource(Res.string.error_too_many_attempts)
             DataError.Network.SERIALIZATION -> UiText.StringResource(Res.string.error_serialization)
             DataError.Network.SERVER_ERROR -> UiText.StringResource(Res.string.error_server)
             DataError.Network.VALIDATION_ERROR -> UiText.StringResource(Res.string.auth_pin_invalid_length_error)

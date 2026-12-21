@@ -4,11 +4,14 @@
 This module handles the onboarding and authentication flow for the FamilyChore application. It includes pairing with a local server via QR code, profile selection, and PIN-based authentication.
 
 ## Key Screens
-- **WelcomeScreen**: Entry point for setting up or joining a family.
+- **WelcomeScreen**: Entry point for setting up or joining a family. In multi-device mode a device joins only by an invite QR code (T40): no family list (`FamiliesState.NotListed`, no `getFamilies` call) and `OnFamilyClick` is ignored. Single-device mode lists the Room families. `WelcomeRoute(pairingLost = true)` shows `auth_pairing_lost` (EN/AR) above the actions.
 - **CreateFamilyScreen**: Allows parents to initialize a new family hub and parent profile. Since T40 the form also takes the founder's PIN and its repeat (`AuthValidator.validatePin` + `validatePinConfirmation`, `auth_pin_mismatch_error`; checked on submit, cleared while typing, max 8 digits). `AuthRepository.createFamily(name, nickname, pin)` sends the hash with the family and signs the founder in, so `FamilyCreated` goes straight to the parent dashboard. There is no separate PIN setup step any more: a founder who quit before setting a PIN used to be locked out, because only a parent may set a parent's PIN.
-- **QrScannerScreen**: Handles scanning the pairing QR code from a parent device.
-- **UserSelectionScreen**: Fetches and displays available profiles in a paired family. A child without a PIN is signed in with `selectUser` (a server session in paired mode); if the server answers 403 (a PIN was set since) the PIN screen opens, other failures show the error on the list.
-- **PinEntryScreen**: Verifies an existing user's PIN (setup mode was removed in T40; first PINs come with family creation or from a parent). `PinEntryViewModel` declares `userRole` before its `init` block (initializers run in source order), so the role loaded at init is reused on verify without a second `getUser` call.
+- **QrScannerScreen**: Handles scanning the pairing QR code from a parent device. It stores only the server URL and opens `UserSelectionRoute(pairingToken, invitedUserId)`; the pairing code is never stored as a token.
+- **UserSelectionScreen**: Fetches and displays available profiles in a paired family.
+  - Pairing mode (from a QR): lists `/auth/pair/users`; an invite made for one member (`invitedUserId`) confirms that member at once. `/auth/pair/confirm` stores the device credential.
+  - Family mode: first calls `signOut()` (picking a profile means no one is signed in; this also revokes a leftover session on the server), then loads the members with the device credential. A 401 there means the server refused the device itself: `UserSelectionEvent.PairingLost` goes up through `authGraph(onPairingLost)` to `MainViewModel.onPairingLost()` (unpair, cancel background sync, Welcome with the notice).
+  - A child without a PIN is signed in with `selectUser` (a server session in paired mode), shared with PinEntry as `signInWithoutPin` (`PinlessSignIn`). A 403 (a PIN was set since) opens the PIN screen; other failures show the error on the list.
+- **PinEntryScreen**: Verifies an existing user's PIN (setup mode was removed in T40; first PINs come with family creation or from a parent). A child without a PIN is signed in via `signInWithoutPin` instead; a 403 shows the PIN field. After 5 wrong PINs the server locks the user for 5 minutes (429), shown as `error_too_many_attempts`. `PinEntryViewModel` declares `userRole` before its `init` block (initializers run in source order), so the role loaded at init is reused on verify without a second `getUser` call.
 
 ## Architecture
 Follows the project's strict MVI pattern:
@@ -41,10 +44,10 @@ Follows the project's strict MVI pattern:
 ## Server Discovery
 - **ServerDiscoveryScreen/ViewModel**: scans LAN via `ServerDiscovery`, lists `DiscoveredServer` (name + url), saves selection to `TokenStorage`. Manual URL entry validated by `DiscoveryValidator`.
 - **Platforms**: Android NSD, JVM JmDNS, iOS `NSNetServiceBrowser` (`:core` `IosServerDiscovery`: main run loop, strong references to browser/delegates/services, first IPv4 of the resolved addresses via `ipv4FromSockaddr`; iOS asks for local-network access on first use). iOS discovery is not verified on a physical iPhone yet. It cannot be checked on the simulator with the server on the same Mac: the simulator uses the Mac's mDNSResponder, which does not see the server's JmDNS announcements from its own address (Python zeroconf sees them, `NSNetServiceBrowser` on the Mac does not).
-- **Smart Start** (in `:app:shared` `App.kt`): token + familyId + serverUrl goes to Dashboard; serverUrl only goes to Welcome; otherwise Discovery.
+- **Smart Start** (in `:app:shared` `MainViewModel`): a stored family goes to User Selection (paired mode also needs the device credential, otherwise the device re-pairs); serverUrl only goes to Welcome; otherwise Discovery.
 
 ## State shape
 - `WelcomeState`, `CreateFamilyState`, `ServerDiscoveryState` are sealed interfaces with a `Content` data class; each screen is a single phase (loading/error are fields so typed input and connectivity UI never disappear). Roots `when`-match the state and pass `Content` to the pure Screen.
 - ViewModels use `AppPreferencesRepository` / `SessionRepository` instead of `TokenStorage`.
 - `QrScannerView.android.kt` gets its `Context` from the `AndroidView` factory (no `LocalContext`). Not verified on a device in this change.
-- Auth completion carries the user role: `PinEntryEvent.PinVerified(role)`, `UserSelectionEvent.PinVerified(role)`, `QrScannerEvent.QrCodeDetected(..., role)` (from `PairingToken.role`, null for generic invites). `authGraph(onOnboardingComplete: (UserRole?) -> Unit)`.
+- Auth completion carries the user role: `PinEntryEvent.PinVerified(role)`, `UserSelectionEvent.PinVerified(role)`, and the confirmed user's role after a QR join. `authGraph(onOnboardingComplete: (UserRole?) -> Unit, onPairingLost: () -> Unit)`.

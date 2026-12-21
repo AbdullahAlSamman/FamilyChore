@@ -107,6 +107,58 @@ class UserSelectionViewModelTest {
     )
 
     @Test
+    fun `opening the family list signs out a session left from before`() = runTest {
+        viewModel = familyViewModel()
+        assertThat(authRepository.signOutCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `an invite made for one member confirms that member directly`() = runTest {
+        val parent = User("p1", "f1", "Mum", UserRole.PARENT, 0)
+        val child = User("c1", "f1", "Kid", UserRole.CHILD, 0, requiresPin = true)
+        authRepository.users.addAll(listOf(parent, child))
+
+        viewModel = UserSelectionViewModel(
+            authRepository,
+            FakeChoreRepository(),
+            observeConnectivityUseCase,
+            SavedStateHandle(mapOf("pairingToken" to pairingToken, "invitedUserId" to "c1")),
+            profilePictureRepository,
+            Logger.withTag("Test")
+        )
+
+        viewModel.events.test {
+            assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PairingConfirmed("c1"))
+        }
+        assertThat(authRepository.confirmedUserIds).isEqualTo(listOf("c1"))
+        // Joining by invite is not a sign-out of anyone.
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `a refused device credential reports the pairing as lost`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        authRepository.error = DataError.Network.UNAUTHORIZED
+
+        viewModel = familyViewModel()
+
+        viewModel.events.test {
+            assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PairingLost)
+        }
+    }
+
+    @Test
+    fun `other load failures stay on the error screen`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        authRepository.error = DataError.Network.SERVER_ERROR
+
+        viewModel = familyViewModel()
+
+        viewModel.events.test { expectNoEvents() }
+        assertThat(viewModel.state.value is UserSelectionState.Error).isEqualTo(true)
+    }
+
+    @Test
     fun `a child without a PIN opens the dashboard directly while the server is reachable`() = runTest {
         tokenStorage.setOfflineMode(false)
         val child = User("1", "f1", "Child 1", UserRole.CHILD, 0, requiresPin = false)

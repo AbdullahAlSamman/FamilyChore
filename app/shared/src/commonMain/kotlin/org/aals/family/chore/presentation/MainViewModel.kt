@@ -14,7 +14,9 @@ import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.locale.AppLocaleApplier
 import org.aals.family.chore.core.domain.sync.BackgroundSyncScheduler
+import co.touchlab.kermit.Logger
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
+import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.SessionRepository
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.feature.auth.presentation.navigation.ModeSelectionRoute
@@ -25,6 +27,7 @@ import org.aals.family.chore.feature.auth.presentation.navigation.WelcomeRoute
 class MainViewModel(
     private val appPreferences: AppPreferencesRepository,
     private val sessionRepository: SessionRepository,
+    private val authRepository: AuthRepository,
     private val localeApplier: AppLocaleApplier,
     private val syncScheduler: BackgroundSyncScheduler,
     private val connectivityRepository: ConnectivityRepository
@@ -47,10 +50,10 @@ class MainViewModel(
         }
     }
 
-    /** Clears the session and emits where to navigate: user selection if a family is known, else the auth graph. */
+    /** Signs out and emits where to navigate: user selection if a family is known, else the auth graph. */
     fun onLogout(familyId: String?) {
         viewModelScope.launch {
-            sessionRepository.clearAuth()
+            authRepository.signOut()
             val targetFamilyId = familyId ?: sessionRepository.getFamilyId()
             if (targetFamilyId != null) {
                 _events.send(MainEvent.NavigateToUserSelection(targetFamilyId))
@@ -67,8 +70,17 @@ class MainViewModel(
         viewModelScope.launch {
             val isOffline = appPreferences.getOfflineMode()
             val serverUrl = appPreferences.getServerUrl()
-            val familyId = sessionRepository.getFamilyId()
-            val token = sessionRepository.getToken()
+            var familyId = sessionRepository.getFamilyId()
+            var token = sessionRepository.getToken()
+
+            if (isOffline != true && (token != null || familyId != null) && sessionRepository.getDeviceToken() == null) {
+                // Paired before device credentials existed: the server refuses the old token, so join again.
+                Logger.w { "Pairing without a device credential found; the device has to join its family again" }
+                sessionRepository.clearPairing()
+                syncScheduler.cancel()
+                familyId = null
+                token = null
+            }
 
             val destination = when {
                 token != null || familyId != null -> {

@@ -34,9 +34,15 @@ class SessionRepositoryImplTest {
     }
 
     @Test
-    fun `clearAuth removes token`() = runTest {
+    fun `clearPairing removes both tokens and the family`() = runTest {
         repository.saveToken("t")
-        repository.clearAuth()
+        tokenStorage.saveDeviceToken("d")
+        repository.saveFamilyId("f1")
+
+        repository.clearPairing()
+
         assertThat(repository.getToken()).isNull()
+        assertThat(repository.getDeviceToken()).isNull()
+        assertThat(repository.getFamilyId()).isNull()
     }
 }

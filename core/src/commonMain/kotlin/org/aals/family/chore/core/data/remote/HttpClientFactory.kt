@@ -104,14 +104,16 @@ private class BaseUrlProviderConfig {
 }
 
 /**
- * Adds `Authorization: Bearer <token>` from [TokenStorage] on every request. Replaces Ktor's `Auth`
- * bearer provider, which caches the first loaded token and kept sending the previous user's token
- * after logout or re-pairing. The server issues non-expiring tokens, so there is nothing to refresh.
+ * Adds `Authorization: Bearer <token>` from [TokenStorage] on every request: the user's session token,
+ * else the device credential (member list, PIN sign-in). Replaces Ktor's `Auth` bearer provider, which
+ * caches the first loaded token and kept sending the previous user's token after logout or re-pairing.
+ * The server issues non-expiring tokens, so there is nothing to refresh.
  */
 internal fun sessionBearerAuth(tokenStorage: TokenStorage) = createClientPlugin("SessionBearerAuth") {
     onRequest { request, _ ->
         if (request.headers[HttpHeaders.Authorization] == null) {
-            tokenStorage.getToken()?.let { request.headers.append(HttpHeaders.Authorization, "Bearer $it") }
+            (tokenStorage.getToken() ?: tokenStorage.getDeviceToken())
+                ?.let { request.headers.append(HttpHeaders.Authorization, "Bearer $it") }
         }
     }
 }

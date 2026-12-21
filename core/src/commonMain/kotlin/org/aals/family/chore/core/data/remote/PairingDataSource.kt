@@ -1,6 +1,9 @@
 package org.aals.family.chore.core.data.remote
 
 import io.ktor.client.HttpClient
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.post
+import io.ktor.client.request.url
 import org.aals.family.chore.core.data.remote.dto.AddUserRequest
 import org.aals.family.chore.core.data.remote.dto.ConfirmPairingRequest
 import org.aals.family.chore.core.data.remote.dto.ConfirmPairingResponse
@@ -9,7 +12,9 @@ import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenRequest
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenResponse
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
+import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.data.remote.dto.SetupPinRequest
+import org.aals.family.chore.core.data.remote.dto.StartSessionRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateUserSettingsRequest
 import org.aals.family.chore.core.data.remote.dto.VerifyPinRequest
 import org.aals.family.chore.core.domain.model.Family
@@ -110,11 +115,29 @@ class PairingDataSource(
     suspend fun verifyPin(
         userId: String,
         pin: String
-    ): Result<Unit, DataError.Network> {
-        return httpClient.post<VerifyPinRequest, Unit>(
+    ): Result<SessionResponse, DataError.Network> {
+        return httpClient.post(
             route = "auth/pin/verify",
             body = VerifyPinRequest(userId, pin)
         )
+    }
+
+    /** PIN-less session; the server grants it only to children without a PIN. */
+    suspend fun startSession(userId: String): Result<SessionResponse, DataError.Network> {
+        return httpClient.post(
+            route = "auth/session",
+            body = StartSessionRequest(userId)
+        )
+    }
+
+    /** Revokes [sessionToken] on the server; sent explicitly because storage is already cleared. */
+    suspend fun logout(sessionToken: String): Result<Unit, DataError.Network> {
+        return safeCall {
+            httpClient.post {
+                url("auth/logout")
+                bearerAuth(sessionToken)
+            }
+        }
     }
 
     suspend fun getUser(userId: String): Result<User, DataError.Network> {

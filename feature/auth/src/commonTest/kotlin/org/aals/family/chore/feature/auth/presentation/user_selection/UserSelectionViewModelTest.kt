@@ -18,6 +18,8 @@ import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.presentation.UiText
+import org.aals.family.chore.core.presentation.toUiText
 import org.aals.family.chore.feature.auth.presentation.FakeAuthRepository
 import org.aals.family.chore.feature.auth.presentation.FakeConnectivityRepository
 import org.aals.family.chore.feature.auth.presentation.FakeTokenStorage
@@ -115,6 +117,38 @@ class UserSelectionViewModelTest {
             viewModel.onAction(UserSelectionAction.OnUserClick(child))
             assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PinVerified(UserRole.CHILD))
         }
+        assertThat(authRepository.selectedUserIds).isEqualTo(listOf(child.id))
+    }
+
+    @Test
+    fun `a child the server says has a PIN goes to the PIN screen`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        authRepository.selectUserError = DataError.Network.FORBIDDEN
+        val child = User("1", "f1", "Child 1", UserRole.CHILD, 0, requiresPin = false)
+        authRepository.users.add(child)
+        viewModel = familyViewModel()
+
+        viewModel.events.test {
+            viewModel.onAction(UserSelectionAction.OnUserClick(child))
+            assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PairingConfirmed(child.id))
+        }
+    }
+
+    @Test
+    fun `a failed PIN-less sign-in stays on the list with an error`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        authRepository.selectUserError = DataError.Network.SERVER_ERROR
+        val child = User("1", "f1", "Child 1", UserRole.CHILD, 0, requiresPin = false)
+        authRepository.users.add(child)
+        viewModel = familyViewModel()
+
+        viewModel.events.test {
+            viewModel.onAction(UserSelectionAction.OnUserClick(child))
+            expectNoEvents()
+        }
+        val state = viewModel.state.value as UserSelectionState.Success
+        assertThat((state.error as UiText.StringResource).id)
+            .isEqualTo((DataError.Network.SERVER_ERROR.toUiText() as UiText.StringResource).id)
     }
 
     @Test

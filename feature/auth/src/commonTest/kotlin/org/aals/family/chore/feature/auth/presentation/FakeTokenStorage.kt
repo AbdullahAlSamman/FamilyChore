@@ -6,6 +6,7 @@ import org.aals.family.chore.core.domain.repository.TokenStorage
 
 class FakeTokenStorage : TokenStorage {
     private val _token = MutableStateFlow<String?>(null)
+    private var deviceToken: String? = null
     private val _familyId = MutableStateFlow<String?>(null)
     private val _userId = MutableStateFlow<String?>(null)
     private val _serverUrl = MutableStateFlow<String?>(null)
@@ -34,6 +35,8 @@ class FakeTokenStorage : TokenStorage {
     }
 
     override suspend fun getToken(): String? = _token.value
+    override suspend fun saveDeviceToken(token: String) { deviceToken = token }
+    override suspend fun getDeviceToken(): String? = deviceToken
 
     override suspend fun saveFamilyId(familyId: String) {
         _familyId.value = familyId
@@ -68,6 +71,7 @@ class FakeTokenStorage : TokenStorage {
 
     override suspend fun clear() {
         _token.value = null
+        deviceToken = null
         _familyId.value = null
         _userId.value = null
         _serverUrl.value = null
@@ -78,5 +82,12 @@ class FakeTokenStorage : TokenStorage {
     override suspend fun clearAuth() {
         _token.value = null
         _userId.value = null
+    }
+
+    override suspend fun clearPairing() {
+        clearAuth()
+        deviceToken = null
+        _familyId.value = null
+        _lastSyncedAt.value = null
     }
 }

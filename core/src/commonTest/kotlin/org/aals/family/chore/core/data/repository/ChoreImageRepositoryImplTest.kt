@@ -26,7 +26,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
-/** T51: [ChoreImageRepositoryImpl.uploadSavedPicture], used by the pending sync after a queued create. */
+/** [ChoreImageRepositoryImpl.uploadSavedPicture] after a queued create. */
 class ChoreImageRepositoryImplTest {
 
     private val fs = FileSystem.SYSTEM

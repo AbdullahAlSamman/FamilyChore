@@ -56,7 +56,7 @@ fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
                     ErrorResponse("Validation failed", validationErrors = idErrors)
                 )
             }
-            // Idempotent create: a retried request with the same id is answered 200 without a second points change.
+            // Idempotent: a retry with the same id gets 200 without a second points change.
             when (transactionRepository.addTransaction(transaction)) {
                 AddTransactionResult.Created -> call.respond(HttpStatusCode.Created)
                 AddTransactionResult.AlreadyRecorded -> call.respond(HttpStatusCode.OK)

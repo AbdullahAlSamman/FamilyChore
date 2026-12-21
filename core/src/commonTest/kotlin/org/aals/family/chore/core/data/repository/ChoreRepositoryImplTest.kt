@@ -266,7 +266,7 @@ class ChoreRepositoryImplTest {
 
         val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
 
-        // T51: the change is saved on this device and sent by the next sync, so it is not a failure.
+        // Saved locally and sent by the next sync, so not a failure.
         assertThat(result).isEqualTo(Result.Success(Unit))
         assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.PENDING_UPDATE.name)

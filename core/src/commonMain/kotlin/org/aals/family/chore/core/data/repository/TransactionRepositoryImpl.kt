@@ -44,7 +44,7 @@ class TransactionRepositoryImpl(
     }
 
     private val syncMutex = Mutex()
-    // A channel, not a SharedFlow: a refusal found by a background sync waits for the next dashboard.
+    // A channel, not a SharedFlow, so a background-sync refusal waits for a collector.
     private val _refusedChanges = Channel<RefusedChange>(REFUSED_BUFFER, BufferOverflow.DROP_OLDEST)
     override val refusedChanges: Flow<RefusedChange> = _refusedChanges.receiveAsFlow()
 
@@ -55,7 +55,7 @@ class TransactionRepositoryImpl(
         }
         return syncMutex.withLock {
             pushPendingTransactions(familyId)
-            // The server's rows replace local ones as SYNCED; rows still queued are not on the server yet.
+            // Server rows replace local ones as SYNCED; queued rows are not on the server yet.
             transactionDataSource.getTransactions(familyId)
                 .onSuccess { transactions ->
                     transactionDao.insertTransactions(transactions.map { it.toEntity() })
@@ -74,7 +74,7 @@ class TransactionRepositoryImpl(
             return Result.Success(Unit)
         }
         return syncMutex.withLock {
-            // Queued first, so a crash or lost response leaves it for the next sync to send.
+            // Queued first, so a crash or lost response leaves it for the next sync.
             val queued = transaction.toEntity().copy(
                 syncState = SyncState.PENDING_CREATE.name,
                 awaitsChoreId = awaits?.choreId,
@@ -94,13 +94,13 @@ class TransactionRepositoryImpl(
         val pending = transactionDao.getPendingTransactions(familyId)
         if (pending.isEmpty()) return
         logger.i { "Sending ${pending.size} queued transaction(s) for family $familyId" }
-        // Stop at the first one that is not sent: the rest would wait for the same timeout, and order is kept.
+        // Stop at the first unsent one: keeps order, avoids repeated timeouts.
         for (entity in pending) {
             if (push(entity) == PushOutcome.Queued) return // Waiting or Cancelled: go on with the next
         }
     }
 
-    /** Sends one queued transaction (safe to resend: the server records an id once); a refused one is deleted and reported. */
+    /** Sends one queued transaction (resend-safe, server is idempotent by id); a refused one is deleted and reported. */
     private suspend fun push(entity: TransactionEntity): PushOutcome {
         awaitedChoreOutcome(entity)?.let { return it }
         return when (val result = transactionDataSource.addTransaction(entity.toDomain())) {
@@ -120,7 +120,7 @@ class TransactionRepositoryImpl(
         }
     }
 
-    /** Held transaction: Waiting while its chore status is queued, Cancelled (deleted) on another status or no chore, null to send. */
+    /** Waiting while its chore status is queued, Cancelled (deleted) on another status or no chore, null to send. */
     private suspend fun awaitedChoreOutcome(entity: TransactionEntity): PushOutcome? {
         val choreId = entity.awaitsChoreId ?: return null
         val chore = choreDao.getChoreById(choreId, entity.familyId)
@@ -139,7 +139,7 @@ class TransactionRepositoryImpl(
     }
 
     private companion object {
-        /** Refused changes kept until a dashboard collects them; the oldest is dropped beyond this (each is logged). */
+        /** Max uncollected refusals; beyond this the oldest is dropped and logged. */
         const val REFUSED_BUFFER = 16
     }
 }

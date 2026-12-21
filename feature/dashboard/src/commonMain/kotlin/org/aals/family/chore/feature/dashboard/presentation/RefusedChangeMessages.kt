@@ -7,7 +7,7 @@ import familychore.core.generated.resources.sync_refused_points
 import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.presentation.UiText
 
-/** Message for a queued change the server refused for good (T51). */
+/** Message for a queued change the server refused for good. */
 internal fun RefusedChange.toUiText(): UiText = when (this) {
     is RefusedChange.ChoreCreate -> UiText.StringResource(Res.string.sync_refused_chore_create, arrayOf(choreName))
     is RefusedChange.ChoreStatusChange -> UiText.StringResource(Res.string.sync_refused_chore_status, arrayOf(choreName))

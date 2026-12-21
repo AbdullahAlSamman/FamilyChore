@@ -6,7 +6,7 @@ interface TransactionRepository {
     suspend fun getTransactionsForUser(userId: String, familyId: String): List<Transaction>
     suspend fun getTransactionsForFamily(familyId: String): List<Transaction>
 
-    /** Records [transaction] and its points once per id: clients resend a create whose response was lost (T51). */
+    /** Records [transaction] and its points once per id: clients resend a create whose response was lost. */
     suspend fun addTransaction(transaction: Transaction): AddTransactionResult
 }
 

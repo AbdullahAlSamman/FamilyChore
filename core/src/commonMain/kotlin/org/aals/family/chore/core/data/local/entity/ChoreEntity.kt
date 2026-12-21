@@ -25,11 +25,11 @@ data class ChoreEntity(
     val dueDate: Long? = null,
     val proofFileId: String? = null,
     val proofs: String = "[]", // JSON list of ChoreProofDto, see ChoreProofMappers
-    // T51 pending sync, local only (never sent to the server or mapped to the domain model).
+    // Pending sync, local only: never sent or mapped to the domain model.
     val syncState: String = SyncState.SYNCED.name,
-    // Status change waiting for the server: who made it and when (the server checks the active window at that time).
+    // Queued status change: author and time (the server checks the active window at that time).
     val pendingAdminId: String? = null,
     val pendingActionAt: Long? = null,
-    // Status the server last confirmed while a status change is queued; restored when the server refuses it.
+    // Last server-confirmed status; restored if the queued change is refused.
     val confirmedStatus: String? = null
 )

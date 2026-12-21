@@ -76,6 +76,8 @@ class FakeAuthRepository : AuthRepository {
     }
 
     override suspend fun selectUser(userId: String): Result<Unit, DataError.Network> = Result.Success(Unit)
+    var signOutCalls = 0
+    override suspend fun signOut() { signOutCalls++ }
 
     override suspend fun getUser(userId: String): Result<User, DataError.Network> {
         val user = familyMembers.find { it.id == userId } ?: User(userId, "family1", "User", org.aals.family.chore.core.domain.model.UserRole.CHILD, 0)
@@ -216,6 +218,9 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override suspend fun getOfflineMode(): Boolean? = isOfflineMode.value
     override suspend fun saveToken(token: String) { this.token.value = token }
     override suspend fun getToken(): String? = token.value
+    var deviceToken: String? = null
+    override suspend fun saveDeviceToken(token: String) { deviceToken = token }
+    override suspend fun getDeviceToken(): String? = deviceToken
     override suspend fun saveFamilyId(familyId: String) { this.familyId.value = familyId }
     override suspend fun getFamilyId(): String? = familyId.value
     override suspend fun saveUserId(userId: String) { this.userId.value = userId }
@@ -229,6 +234,7 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override suspend fun saveLastSyncedAt(epochMillis: Long) { lastSyncedAt.value = epochMillis }
     override suspend fun clear() {
         token.value = null
+        deviceToken = null
         familyId.value = null
         userId.value = null
         serverUrl.value = null
@@ -238,6 +244,12 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override suspend fun clearAuth() {
         token.value = null
         userId.value = null
+    }
+    override suspend fun clearPairing() {
+        clearAuth()
+        deviceToken = null
+        familyId.value = null
+        lastSyncedAt.value = null
     }
 }
 

@@ -75,8 +75,19 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(user)
     }
 
+    val selectedUserIds = mutableListOf<String>()
+    /** When set, [selectUser] fails with it while other calls succeed. */
+    var selectUserError: DataError.Network? = null
+
     override suspend fun selectUser(userId: String): Result<Unit, DataError.Network> {
-        return error?.let { Result.Error(it) } ?: Result.Success(Unit)
+        selectedUserIds += userId
+        return (error ?: selectUserError)?.let { Result.Error(it) } ?: Result.Success(Unit)
+    }
+
+    var signOutCalls = 0
+
+    override suspend fun signOut() {
+        signOutCalls++
     }
 
     override suspend fun getCurrentUser(): Result<User, DataError.Network> {

@@ -7,7 +7,7 @@ This module handles the onboarding and authentication flow for the FamilyChore a
 - **WelcomeScreen**: Entry point for setting up or joining a family.
 - **CreateFamilyScreen**: Allows parents to initialize a new family hub and parent profile. Since T40 the form also takes the founder's PIN and its repeat (`AuthValidator.validatePin` + `validatePinConfirmation`, `auth_pin_mismatch_error`; checked on submit, cleared while typing, max 8 digits). `AuthRepository.createFamily(name, nickname, pin)` sends the hash with the family and signs the founder in, so `FamilyCreated` goes straight to the parent dashboard. There is no separate PIN setup step any more: a founder who quit before setting a PIN used to be locked out, because only a parent may set a parent's PIN.
 - **QrScannerScreen**: Handles scanning the pairing QR code from a parent device.
-- **UserSelectionScreen**: Fetches and displays available profiles in a paired family.
+- **UserSelectionScreen**: Fetches and displays available profiles in a paired family. A child without a PIN is signed in with `selectUser` (a server session in paired mode); if the server answers 403 (a PIN was set since) the PIN screen opens, other failures show the error on the list.
 - **PinEntryScreen**: Verifies an existing user's PIN (setup mode was removed in T40; first PINs come with family creation or from a parent). `PinEntryViewModel` declares `userRole` before its `init` block (initializers run in source order), so the role loaded at init is reused on verify without a second `getUser` call.
 
 ## Architecture

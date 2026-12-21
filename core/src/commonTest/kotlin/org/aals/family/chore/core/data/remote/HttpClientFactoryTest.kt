@@ -64,7 +64,11 @@ class HttpClientFactoryTest {
         client.get("b")
         tokenStorage.saveToken("child-token")
         client.get("c")
+        // Signed out on a paired device: the device credential is sent instead.
+        tokenStorage.saveDeviceToken("device-token")
+        tokenStorage.clearAuth()
+        client.get("d")
 
-        assertEquals(listOf("Bearer parent-token", null, "Bearer child-token"), seen)
+        assertEquals(listOf("Bearer parent-token", null, "Bearer child-token", "Bearer device-token"), seen)
     }
 }

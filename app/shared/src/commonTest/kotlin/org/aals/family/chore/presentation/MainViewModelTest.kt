@@ -15,6 +15,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.aals.family.chore.core.domain.model.UserRole
+import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
@@ -46,6 +48,7 @@ class MainViewModelTest {
     private lateinit var viewModel: MainViewModel
     private lateinit var tokenStorage: FakeTokenStorage
     private lateinit var connectivityRepository: FakeConnectivityRepository
+    private lateinit var authRepository: FakeAuthRepository
     private val localeApplier = RecordingLocaleApplier()
     private val syncScheduler = RecordingSyncScheduler()
 
@@ -62,7 +65,8 @@ class MainViewModelTest {
     }
 
     private fun createViewModel() {
-        viewModel = MainViewModel(AppPreferencesRepositoryImpl(tokenStorage), SessionRepositoryImpl(tokenStorage), localeApplier, syncScheduler, connectivityRepository)
+        authRepository = FakeAuthRepository(tokenStorage)
+        viewModel = MainViewModel(AppPreferencesRepositoryImpl(tokenStorage), SessionRepositoryImpl(tokenStorage), authRepository, localeApplier, syncScheduler, connectivityRepository)
     }
 
     @Test
@@ -85,6 +89,7 @@ class MainViewModelTest {
 
     @Test
     fun `navigates to UserSelection when token exists`() = runTest {
+        tokenStorage.saveDeviceToken("device_token")
         tokenStorage.saveToken("valid_token")
         tokenStorage.saveFamilyId("family_123")
         
@@ -124,6 +129,7 @@ class MainViewModelTest {
 
     private class FakeTokenStorage : TokenStorage {
         private val _token = MutableStateFlow<String?>(null)
+        private var deviceToken: String? = null
         private val _familyId = MutableStateFlow<String?>(null)
         private val _userId = MutableStateFlow<String?>(null)
         private val _serverUrl = MutableStateFlow<String?>(null)
@@ -143,6 +149,8 @@ class MainViewModelTest {
 
         override suspend fun saveToken(token: String) { _token.value = token }
         override suspend fun getToken(): String? = _token.value
+        override suspend fun saveDeviceToken(token: String) { deviceToken = token }
+        override suspend fun getDeviceToken(): String? = deviceToken
         override suspend fun saveFamilyId(familyId: String) { _familyId.value = familyId }
         override suspend fun getFamilyId(): String? = _familyId.value
         override suspend fun saveUserId(userId: String) { _userId.value = userId }
@@ -158,6 +166,7 @@ class MainViewModelTest {
         override suspend fun getOfflineMode(): Boolean? = _isOfflineMode.value
         override suspend fun clear() {
             _token.value = null
+            deviceToken = null
             _familyId.value = null
             _userId.value = null
             _serverUrl.value = null
@@ -169,6 +178,36 @@ class MainViewModelTest {
             _token.value = null
             _userId.value = null
         }
+
+        override suspend fun clearPairing() {
+            clearAuth()
+            deviceToken = null
+            _familyId.value = null
+            _lastSyncedAt.value = null
+        }
+    }
+
+    /** Only [signOut] is used by [MainViewModel]; it signs out like the real repository. */
+    private class FakeAuthRepository(private val tokenStorage: TokenStorage) : AuthRepository {
+        var signOutCalls = 0
+        override suspend fun signOut() {
+            signOutCalls++
+            tokenStorage.clearAuth()
+        }
+        private val unused: Result.Error<DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
+        override suspend fun createFamily(familyName: String, parentNickname: String, pin: String) = unused
+        override suspend fun getFamilies() = unused
+        override suspend fun generatePairingToken(familyId: String) = unused
+        override suspend fun getPairingUsers(pairingToken: String) = unused
+        override suspend fun getFamilyMembers(familyId: String) = unused
+        override suspend fun confirmPairing(pairingToken: String, userId: String) = unused
+        override suspend fun setupPin(userId: String, pin: String) = unused
+        override suspend fun verifyPin(userId: String, pin: String) = unused
+        override suspend fun addFamilyMember(familyId: String, nickname: String, role: UserRole, pin: String?, requiresPin: Boolean) = unused
+        override suspend fun updateUserPinRequirement(userId: String, requiresPin: Boolean) = unused
+        override suspend fun getUser(userId: String) = unused
+        override suspend fun selectUser(userId: String) = unused
+        override suspend fun getCurrentUser() = unused
     }
 
     private class FakeConnectivityRepository : ConnectivityRepository {
@@ -179,6 +218,7 @@ class MainViewModelTest {
 
     @Test
     fun `token present schedules background sync`() = runTest {
+        tokenStorage.saveDeviceToken("device_token")
         tokenStorage.saveToken("valid_token")
         tokenStorage.saveFamilyId("family_123")
 
@@ -189,7 +229,8 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `logout with known family clears auth and navigates to user selection`() = runTest {
+    fun `logout with known family signs out and navigates to user selection`() = runTest {
+        tokenStorage.saveDeviceToken("device_token")
         tokenStorage.saveToken("valid_token")
         tokenStorage.saveFamilyId("family_123")
         createViewModel()
@@ -200,7 +241,9 @@ class MainViewModelTest {
             advanceUntilIdle()
             assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToUserSelection("family_123"))
         }
+        assertThat(authRepository.signOutCalls).isEqualTo(1)
         assertThat(tokenStorage.getToken()).isEqualTo(null)
+        assertThat(tokenStorage.getDeviceToken()).isEqualTo("device_token")
         // Family is kept, so its background sync keeps running.
         assertThat(syncScheduler.cancelCount).isEqualTo(0)
     }
@@ -216,6 +259,41 @@ class MainViewModelTest {
             assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToAuth)
         }
         assertThat(syncScheduler.cancelCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `paired install without a device credential is unpaired and sent to Welcome`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        tokenStorage.saveServerUrl("http://localhost")
+        tokenStorage.saveToken("dummy-jwt")
+        tokenStorage.saveFamilyId("family_123")
+        tokenStorage.saveUserId("user_1")
+
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.state.test {
+            assertThat(awaitItem()).isEqualTo(MainState.Success(WelcomeRoute))
+        }
+        assertThat(tokenStorage.getToken()).isEqualTo(null)
+        assertThat(tokenStorage.getFamilyId()).isEqualTo(null)
+        assertThat(tokenStorage.getUserId()).isEqualTo(null)
+        assertThat(syncScheduler.scheduled).isEqualTo(emptyList())
+        assertThat(syncScheduler.cancelCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `offline mode family needs no device credential`() = runTest {
+        tokenStorage.setOfflineMode(true)
+        tokenStorage.saveFamilyId("family_123")
+
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.state.test {
+            assertThat(awaitItem()).isEqualTo(MainState.Success(UserSelectionRoute(familyId = "family_123")))
+        }
+        assertThat(tokenStorage.getFamilyId()).isEqualTo("family_123")
     }
 
     @Test

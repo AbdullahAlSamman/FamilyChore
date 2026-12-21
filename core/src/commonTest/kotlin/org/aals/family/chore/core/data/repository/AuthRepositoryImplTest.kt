@@ -5,6 +5,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNull
 import co.touchlab.kermit.Logger
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.network.sockets.ConnectTimeoutException
@@ -29,6 +30,7 @@ import org.aals.family.chore.core.data.remote.PairingDataSource
 import org.aals.family.chore.core.data.remote.dto.ConfirmPairingResponse
 import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
+import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.util.DataError
@@ -98,6 +100,8 @@ class AuthRepositoryImplTest {
         assertThat(successResult.data.nickname).isEqualTo("Dad")
         assertThat(tokenStorage.getFamilyId()).isEqualTo("family123")
         assertThat(tokenStorage.getToken()).isEqualTo("jwt_token")
+        assertThat(tokenStorage.getDeviceToken()).isEqualTo("device_token")
+        assertThat(tokenStorage.getUserId()).isEqualTo("user123")
         // The founder's PIN goes out hashed, never in plain text.
         assertThat(sentBody.contains("1234".toSha256())).isTrue()
         assertThat(sentBody.contains("\"1234\"")).isFalse()
@@ -140,7 +144,7 @@ class AuthRepositoryImplTest {
     }
 
     @Test
-    fun `confirmPairing saves familyId and token on success`() = runTest {
+    fun `confirmPairing stores the device credential and drops the previous session`() = runTest {
         val user = User("user123", "family123", "Kid", UserRole.CHILD, 10)
         val engine = MockEngine {
             respond(
@@ -156,12 +160,17 @@ class AuthRepositoryImplTest {
         }
         repository = createRepository(engine)
         tokenStorage.saveServerUrl(serverUrl)
+        tokenStorage.saveToken("old_session")
+        tokenStorage.saveUserId("old_user")
 
         val result = repository.confirmPairing("pairing_token", "user123")
 
         assertThat(result).isInstanceOf(Result.Success::class)
         assertThat(tokenStorage.getFamilyId()).isEqualTo("family123")
-        assertThat(tokenStorage.getToken()).isEqualTo("token")
+        assertThat(tokenStorage.getDeviceToken()).isEqualTo("token")
+        // Signing in (PIN or PIN-less session) comes next; until then no one is signed in.
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isNull()
     }
 
     @Test
@@ -336,13 +345,13 @@ class AuthRepositoryImplTest {
         }
         repository = createRepository(engine)
         tokenStorage.setOfflineMode(false)
+        tokenStorage.saveUserId("parent1")
 
         val result = repository.setupPin(userId, pin)
 
         assertThat(result).isInstanceOf(Result.Success::class)
-        // Manual verification via stdout in previous run confirmed hashing works.
-        // To properly test this, we'd need to intercept the body, 
-        // but Ktor 3.x MockEngine request bodies are wrapped.
+        // A parent setting a child's PIN stays signed in as the parent.
+        assertThat(tokenStorage.getUserId()).isEqualTo("parent1")
     }
 
     @Test
@@ -352,13 +361,14 @@ class AuthRepositoryImplTest {
         val userEntity = UserEntity(userId, "f1", "Dad", "PARENT", null, true)
         userDao.users[userId] = userEntity
         tokenStorage.setOfflineMode(true)
+        tokenStorage.saveUserId("parent1")
         repository = createRepository(MockEngine { respond("") })
 
         val result = repository.setupPin(userId, pin)
 
         assertThat(result).isInstanceOf(Result.Success::class)
         assertThat(userDao.users[userId]?.pin).isEqualTo(pin.toSha256())
-        assertThat(tokenStorage.getUserId()).isEqualTo(userId)
+        assertThat(tokenStorage.getUserId()).isEqualTo("parent1")
     }
 
     @Test
@@ -390,6 +400,116 @@ class AuthRepositoryImplTest {
         assertThat(result).isInstanceOf(Result.Error::class)
         val error = (result as Result.Error).error
         assertThat(error).isEqualTo(DataError.Network.UNAUTHORIZED)
+    }
+
+    private val kid = User("kid1", "family1", "Kid", UserRole.CHILD, 0, requiresPin = false)
+
+    @Test
+    fun `verifyPin online saves the returned session and user`() = runTest {
+        var sentAuth: String? = null
+        repository = createRepository(MockEngine { request ->
+            sentAuth = request.headers[HttpHeaders.Authorization]
+            respond(Json.encodeToString(SessionResponse(kid, "session_kid")), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        })
+        tokenStorage.setOfflineMode(false)
+        tokenStorage.saveDeviceToken("device")
+
+        val result = repository.verifyPin("kid1", "1234")
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        // PIN sign-in is authorised by the device credential.
+        assertThat(sentAuth).isEqualTo("Bearer device")
+        assertThat(tokenStorage.getToken()).isEqualTo("session_kid")
+        assertThat(tokenStorage.getUserId()).isEqualTo("kid1")
+    }
+
+    @Test
+    fun `selectUser online starts a PIN-less session`() = runTest {
+        var path = ""
+        repository = createRepository(MockEngine { request ->
+            path = request.url.encodedPath
+            respond(Json.encodeToString(SessionResponse(kid, "session_kid")), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        })
+        tokenStorage.setOfflineMode(false)
+
+        val result = repository.selectUser("kid1")
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(path).isEqualTo("/auth/session")
+        assertThat(tokenStorage.getToken()).isEqualTo("session_kid")
+        assertThat(tokenStorage.getUserId()).isEqualTo("kid1")
+    }
+
+    @Test
+    fun `selectUser refused by the server signs no one in`() = runTest {
+        repository = createRepository(MockEngine { respond("", HttpStatusCode.Forbidden) })
+        tokenStorage.setOfflineMode(false)
+
+        val result = repository.selectUser("kid1")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.FORBIDDEN))
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isNull()
+    }
+
+    @Test
+    fun `selectUser in offline mode only stores the user`() = runTest {
+        repository = createRepository(MockEngine { error("no request expected") })
+        tokenStorage.setOfflineMode(true)
+
+        assertThat(repository.selectUser("kid1")).isEqualTo(Result.Success(Unit))
+        assertThat(tokenStorage.getUserId()).isEqualTo("kid1")
+    }
+
+    @Test
+    fun `signOut revokes the session on the server and keeps the device credential`() = runTest {
+        var path = ""
+        var sentAuth: String? = null
+        repository = createRepository(MockEngine { request ->
+            path = request.url.encodedPath
+            sentAuth = request.headers[HttpHeaders.Authorization]
+            respond("", HttpStatusCode.OK)
+        })
+        tokenStorage.setOfflineMode(false)
+        tokenStorage.saveDeviceToken("device")
+        tokenStorage.saveFamilyId("family1")
+        tokenStorage.saveToken("session_kid")
+        tokenStorage.saveUserId("kid1")
+
+        repository.signOut()
+
+        assertThat(path).isEqualTo("/auth/logout")
+        assertThat(sentAuth).isEqualTo("Bearer session_kid")
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isNull()
+        assertThat(tokenStorage.getDeviceToken()).isEqualTo("device")
+        assertThat(tokenStorage.getFamilyId()).isEqualTo("family1")
+    }
+
+    @Test
+    fun `signOut still signs out locally when the server is down`() = runTest {
+        repository = createRepository(serverDownEngine)
+        tokenStorage.setOfflineMode(false)
+        tokenStorage.saveToken("session_kid")
+        tokenStorage.saveUserId("kid1")
+
+        repository.signOut()
+
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isNull()
+    }
+
+    @Test
+    fun `signOut in offline mode sends nothing`() = runTest {
+        var requests = 0
+        repository = createRepository(MockEngine { requests++; respond("", HttpStatusCode.OK) })
+        tokenStorage.setOfflineMode(true)
+        tokenStorage.saveUserId("kid1")
+
+        repository.signOut()
+
+        assertThat(requests).isEqualTo(0)
+        assertThat(tokenStorage.getUserId()).isNull()
     }
 }
 

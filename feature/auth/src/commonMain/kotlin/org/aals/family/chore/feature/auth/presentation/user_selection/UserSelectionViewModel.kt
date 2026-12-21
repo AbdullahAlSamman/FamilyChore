@@ -16,11 +16,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ProfilePictureRepository
 import org.aals.family.chore.core.domain.usecase.ConnectivityStatus
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.presentation.UiText
@@ -93,10 +95,7 @@ class UserSelectionViewModel(
                 } else {
                     if (action.user.role == UserRole.CHILD && !action.user.requiresPin && canTrustListedPinSetting()) {
                         logger.d { "PIN not required for child, bypassing" }
-                        viewModelScope.launch {
-                            authRepository.selectUser(action.user.id)
-                            _events.send(UserSelectionEvent.PinVerified(action.user.role))
-                        }
+                        viewModelScope.launch { startPinlessSession(action.user) }
                     } else {
                         viewModelScope.launch {
                             _events.send(UserSelectionEvent.PairingConfirmed(action.user.id))
@@ -195,8 +194,7 @@ class UserSelectionViewModel(
                     _state.value = currentSuccess.copy(isConfirming = false)
                     if (user.role == UserRole.CHILD && !user.requiresPin) {
                         logger.d { "PIN not required for paired child, bypassing" }
-                        authRepository.selectUser(user.id)
-                        _events.send(UserSelectionEvent.PinVerified(user.role))
+                        startPinlessSession(user)
                     } else {
                         _events.send(UserSelectionEvent.PairingConfirmed(user.id))
                     }
@@ -205,5 +203,20 @@ class UserSelectionViewModel(
                     _state.value = currentSuccess.copy(isConfirming = false, error = error.toUiText())
                 }
         }
+    }
+
+    /** Signs in a child without a PIN; if the server says a PIN was set since, asks for it instead. */
+    private suspend fun startPinlessSession(user: User) {
+        authRepository.selectUser(user.id)
+            .onSuccess { _events.send(UserSelectionEvent.PinVerified(user.role)) }
+            .onFailure { error ->
+                if (error == DataError.Network.FORBIDDEN) {
+                    _events.send(UserSelectionEvent.PairingConfirmed(user.id))
+                } else {
+                    _state.update { current ->
+                        if (current is UserSelectionState.Success) current.copy(error = error.toUiText()) else current
+                    }
+                }
+            }
     }
 }

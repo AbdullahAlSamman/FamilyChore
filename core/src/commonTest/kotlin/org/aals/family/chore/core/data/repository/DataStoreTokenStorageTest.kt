@@ -74,4 +74,39 @@ class DataStoreTokenStorageTest {
         assertThat(tokenStorage.getToken()).isNull()
         assertThat(tokenStorage.getFamilyId()).isNull()
     }
+
+    @Test
+    fun `clearAuth signs out but keeps the device credential and family`() = runTest {
+        tokenStorage.saveDeviceToken("device")
+        tokenStorage.saveToken("session")
+        tokenStorage.saveUserId("u1")
+        tokenStorage.saveFamilyId("f1")
+
+        tokenStorage.clearAuth()
+
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isNull()
+        assertThat(tokenStorage.getDeviceToken()).isEqualTo("device")
+        assertThat(tokenStorage.getFamilyId()).isEqualTo("f1")
+    }
+
+    @Test
+    fun `clearPairing removes tokens and family but keeps mode and server`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        tokenStorage.saveServerUrl("http://10.0.2.2:8080")
+        tokenStorage.saveDeviceToken("device")
+        tokenStorage.saveToken("session")
+        tokenStorage.saveUserId("u1")
+        tokenStorage.saveFamilyId("f1")
+        tokenStorage.saveLastSyncedAt(5L)
+
+        tokenStorage.clearPairing()
+
+        assertThat(tokenStorage.getDeviceToken()).isNull()
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isNull()
+        assertThat(tokenStorage.getFamilyId()).isNull()
+        assertThat(tokenStorage.getOfflineMode()).isEqualTo(false)
+        assertThat(tokenStorage.getServerUrl()).isEqualTo("http://10.0.2.2:8080")
+    }
 }

@@ -2,11 +2,13 @@ package org.aals.family.chore.core.data.repository
 
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.aals.family.chore.core.data.local.dao.FamilyDao
 import org.aals.family.chore.core.data.local.dao.UserDao
 import org.aals.family.chore.core.data.local.entity.FamilyEntity
 import org.aals.family.chore.core.data.local.entity.UserEntity
 import org.aals.family.chore.core.data.remote.PairingDataSource
+import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -18,6 +20,7 @@ import org.aals.family.chore.core.domain.util.map
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.util.toSha256
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.map as flowMap
 
 class AuthRepositoryImpl(
@@ -55,6 +58,7 @@ class AuthRepositoryImpl(
         return pairingDataSource.createFamily(familyName, parentNickname, hashedPin).map { response ->
             logger.d { "Family created successfully: ${response.familyId}" }
             tokenStorage.saveFamilyId(response.familyId)
+            tokenStorage.saveDeviceToken(response.deviceToken)
             tokenStorage.saveUserId(response.parentUser.id)
             tokenStorage.saveToken(response.sessionToken)
             response.parentUser
@@ -145,17 +149,30 @@ class AuthRepositoryImpl(
 
     override suspend fun selectUser(userId: String): Result<Unit, DataError.Network> {
         logger.d { "Selecting user for session: $userId" }
-        tokenStorage.saveUserId(userId)
-        return Result.Success(Unit)
+        if (tokenStorage.getOfflineMode() == true) {
+            tokenStorage.saveUserId(userId)
+            return Result.Success(Unit)
+        }
+        return pairingDataSource.startSession(userId).map { saveSession(it) }
+    }
+
+    override suspend fun signOut() {
+        val sessionToken = tokenStorage.getToken()
+        tokenStorage.clearAuth()
+        if (sessionToken == null || tokenStorage.getOfflineMode() == true) return
+        // Best effort: an unreachable server must not hold up sign-out; the token is gone locally anyway.
+        val result = withTimeoutOrNull(LOGOUT_TIMEOUT) { pairingDataSource.logout(sessionToken) }
+        if (result !is Result.Success) logger.w { "Server sign-out failed (${(result as? Result.Error)?.error ?: "timeout"})" }
     }
 
     override suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network> {
         logger.d { "Confirming pairing for user: $userId" }
         return pairingDataSource.confirmPairing(pairingToken, userId).map { response ->
             logger.d { "Pairing confirmed for family: ${response.familyId}" }
+            // A new family: drop any session of the previous one before storing the device credential.
+            tokenStorage.clearAuth()
             tokenStorage.saveFamilyId(response.familyId)
-            tokenStorage.saveUserId(response.user.id)
-            tokenStorage.saveToken(response.deviceToken)
+            tokenStorage.saveDeviceToken(response.deviceToken)
             response.user
         }
     }
@@ -168,13 +185,10 @@ class AuthRepositoryImpl(
             val userEntity = userDao.getUserById(userId) ?: return Result.Error(DataError.Network.NOT_FOUND)
             val updatedUser = userEntity.copy(pin = hashedPin)
             userDao.upsertUser(updatedUser)
-            tokenStorage.saveUserId(userId)
             return Result.Success(Unit)
         }
         
-        return pairingDataSource.setupPin(userId, hashedPin).onSuccess {
-            tokenStorage.saveUserId(userId)
-        }
+        return pairingDataSource.setupPin(userId, hashedPin)
     }
 
     override suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network> {
@@ -191,9 +205,12 @@ class AuthRepositoryImpl(
             }
         }
         
-        return pairingDataSource.verifyPin(userId, hashedPin).onSuccess {
-            tokenStorage.saveUserId(userId)
-        }
+        return pairingDataSource.verifyPin(userId, hashedPin).map { saveSession(it) }
+    }
+
+    private suspend fun saveSession(session: SessionResponse) {
+        tokenStorage.saveToken(session.sessionToken)
+        tokenStorage.saveUserId(session.user.id)
     }
 
     override suspend fun getCurrentUser(): Result<User, DataError.Network> {
@@ -247,6 +264,7 @@ class AuthRepositoryImpl(
     }
 
     private companion object {
+        val LOGOUT_TIMEOUT = 3.seconds
         val SERVER_UNREACHABLE_ERRORS = setOf(
             DataError.Network.NO_INTERNET,
             DataError.Network.REQUEST_TIMEOUT,

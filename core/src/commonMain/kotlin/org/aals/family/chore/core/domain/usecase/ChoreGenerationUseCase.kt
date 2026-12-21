@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
+import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.util.TimeProvider
 
@@ -13,9 +14,12 @@ import org.aals.family.chore.core.domain.util.TimeProvider
  */
 class ChoreGenerationUseCase(
     private val choreRepository: ChoreRepository,
+    private val appPreferences: AppPreferencesRepository,
     private val timeProvider: TimeProvider
 ) {
+    /** Does nothing with a server, whoever calls it. */
     suspend operator fun invoke(familyId: String) {
+        if (appPreferences.getOfflineMode() != true) return
         val chores = choreRepository.getChoresForFamily(familyId).first()
         val plan = planChoreGeneration(chores, timeProvider.now(), TimeZone.currentSystemDefault())
 

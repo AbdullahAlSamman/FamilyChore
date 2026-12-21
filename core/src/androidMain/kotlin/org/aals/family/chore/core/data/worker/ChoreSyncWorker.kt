@@ -5,7 +5,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
-import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 import org.koin.core.component.KoinComponent
@@ -19,7 +18,6 @@ class ChoreSyncWorker(
 
     private val choreRepository: ChoreRepository by inject()
     private val transactionRepository: TransactionRepository by inject()
-    private val choreGenerationUseCase: ChoreGenerationUseCase by inject()
 
     override suspend fun doWork(): Result {
         val familyId = inputData.getString(KEY_FAMILY_ID)
@@ -30,9 +28,6 @@ class ChoreSyncWorker(
         }
 
         Logger.d { "ChoreSyncWorker running for family: $familyId" }
-        
-        // Generate instances before syncing
-        choreGenerationUseCase(familyId)
 
         // Chores first: held bonuses and penalties wait for their chore status.
         val choreResult = choreRepository.syncChores(familyId)

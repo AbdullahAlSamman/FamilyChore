@@ -89,13 +89,18 @@ class TransactionRepositoryImpl(
         }
     }
 
-    /** Sends every queued transaction, oldest first. Caller holds [syncMutex]. */
+    /** Sends the signed-in user's queued transactions, oldest first; others wait (see [sessionUserId]). Caller holds [syncMutex]. */
     private suspend fun pushPendingTransactions(familyId: String) {
         val pending = transactionDao.getPendingTransactions(familyId)
         if (pending.isEmpty()) return
-        logger.i { "Sending ${pending.size} queued transaction(s) for family $familyId" }
+        val actor = tokenStorage.sessionUserId()
+        if (actor == null) {
+            logger.i { "${pending.size} queued transaction(s) for family $familyId wait for their user to sign in" }
+            return
+        }
+        logger.i { "Sending queued transactions of user $actor for family $familyId (${pending.size} queued)" }
         // Stop at the first unsent one: keeps order, avoids repeated timeouts.
-        for (entity in pending) {
+        for (entity in pending.filter { it.adminId == actor }) {
             if (push(entity) == PushOutcome.Queued) return // Waiting or Cancelled: go on with the next
         }
     }

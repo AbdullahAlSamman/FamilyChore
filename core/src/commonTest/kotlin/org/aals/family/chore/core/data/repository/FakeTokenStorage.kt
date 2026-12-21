@@ -84,6 +84,12 @@ class FakeTokenStorage : TokenStorage {
         _userId.value = null
     }
 
+    /** Signs [userId] in with a session token, like PIN verify. */
+    fun signIn(userId: String) {
+        _token.value = "session-$userId"
+        _userId.value = userId
+    }
+
     override suspend fun clearPairing() {
         clearAuth()
         deviceToken = null

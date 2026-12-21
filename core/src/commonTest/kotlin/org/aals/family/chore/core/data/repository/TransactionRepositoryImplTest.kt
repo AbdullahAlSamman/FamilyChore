@@ -38,6 +38,7 @@ class TransactionRepositoryImplTest {
         dao = FakeTransactionDao()
         dataSource = FakeTransactionDataSource()
         tokenStorage = FakeTokenStorage()
+        tokenStorage.signIn("p1")
         choreDao = FakeChoreDao()
         repository = TransactionRepositoryImpl(dao, choreDao, dataSource, tokenStorage, logger)
     }
@@ -119,6 +120,36 @@ class TransactionRepositoryImplTest {
         assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("early", "late"))
         assertThat(dao.rows.values.map { it.syncState }.toSet()).isEqualTo(setOf(SyncState.SYNCED.name))
         assertThat(dataSource.getCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `another parent's queued transactions wait for them`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(tx("mine"))
+        tokenStorage.signIn("p2")
+        repository.addTransaction(tx("theirs").copy(adminId = "p2"))
+        dataSource.addError = null
+        dataSource.pushedTransactions.clear()
+        tokenStorage.signIn("p1")
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("mine"))
+        assertThat(dao.rows.getValue("theirs").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `with no one signed in queued transactions are kept unsent`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(tx("t1"))
+        dataSource.addError = null
+        dataSource.pushedTransactions.clear()
+        tokenStorage.clearAuth()
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions).isEqualTo(emptyList())
+        assertThat(dao.rows.getValue("t1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
     }
 
     @Test

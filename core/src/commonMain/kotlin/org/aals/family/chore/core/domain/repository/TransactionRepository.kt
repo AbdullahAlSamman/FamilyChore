@@ -14,14 +14,7 @@ interface TransactionRepository {
     /** Sends queued transactions (T51), then pulls the family's transactions into Room. */
     suspend fun syncTransactions(familyId: String): Result<Unit, DataError>
 
-    /**
-     * Saves [transaction] in Room and sends it to the server. When the server cannot be reached (or fails
-     * with 5xx) it stays queued and is sent by the next [syncTransactions]; that is still a success. An error
-     * means the server refused it for good: it was removed from this device and [refusedChanges] reports it.
-     *
-     * With [awaits], the transaction is only sent once the server has confirmed that chore status; it is
-     * cancelled (removed, logged) if the server keeps another status or the chore is gone.
-     */
+    /** Saves and sends [transaction] like a chore create; with [awaits] it is sent only after the server confirms that status. */
     suspend fun addTransaction(
         transaction: Transaction,
         awaits: ChoreStatusConfirmation? = null

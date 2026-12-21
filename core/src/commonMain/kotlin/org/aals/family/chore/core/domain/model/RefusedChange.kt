@@ -1,11 +1,6 @@
 package org.aals.family.chore.core.domain.model
 
-/**
- * A change saved on this device that the server refused for good (400, 403, 404, 409 or a validation error)
- * when it was sent from the pending-sync queue (T51). The app tells the user, because the change is gone:
- * a refused create or transaction is deleted from this device, a refused status change is replaced by the
- * server's status on the next sync.
- */
+/** A queued change the server refused for good (T51); the user is told because it is undone on this device. */
 sealed interface RefusedChange {
     val familyId: String
 

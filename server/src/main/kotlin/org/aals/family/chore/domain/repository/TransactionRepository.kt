@@ -6,10 +6,7 @@ interface TransactionRepository {
     suspend fun getTransactionsForUser(userId: String, familyId: String): List<Transaction>
     suspend fun getTransactionsForFamily(familyId: String): List<Transaction>
 
-    /**
-     * Records [transaction] and adds its amount to the user's points, once per id. Clients retry a create
-     * whose response was lost (T51 pending sync), so the same id must never change the points twice.
-     */
+    /** Records [transaction] and its points once per id: clients resend a create whose response was lost (T51). */
     suspend fun addTransaction(transaction: Transaction): AddTransactionResult
 }
 

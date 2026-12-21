@@ -52,11 +52,14 @@ fun Route.pairingRoutes(
 
             val familyNameError = AuthValidator.validateFamilyName(request.familyName)
             val nicknameError = AuthValidator.validateNickname(request.parentNickname)
+            // The founder's PIN comes with the family: no device or child can ever set a parent's PIN.
+            val pinError = AuthValidator.validateHashedPin(request.pin)
 
-            if (familyNameError != null || nicknameError != null) {
+            if (familyNameError != null || nicknameError != null || pinError != null) {
                 val validationErrors = mutableListOf<ValidationErrorDto>()
                 familyNameError?.let { validationErrors.add(ValidationErrorDto("familyName", it.name, "Invalid family name")) }
                 nicknameError?.let { validationErrors.add(ValidationErrorDto("parentNickname", it.name, "Invalid nickname")) }
+                pinError?.let { validationErrors.add(ValidationErrorDto("pin", it.name, "Invalid PIN")) }
 
                 return@post call.respond(
                     HttpStatusCode.BadRequest,
@@ -67,6 +70,7 @@ fun Route.pairingRoutes(
             Logger.d { "API: Creating family ${request.familyName}" }
             val family = familyRepository.createFamily(request.familyName)
             val parent = familyRepository.addUserToFamily(family.id, request.parentNickname, UserRole.PARENT, true)
+            familyRepository.setPin(parent.id, request.pin)
 
             call.respond(
                 CreateFamilyResponse(
@@ -242,8 +246,7 @@ fun Route.pairingRoutes(
 
                 val isParent = caller is CallerPrincipal.User && caller.role == UserRole.PARENT
                 val isSelf = caller is CallerPrincipal.User && caller.userId == target.id
-                // First PIN of a child, e.g. on a newly paired device. Added parents get theirs from the adding parent;
-                // the founding parent sets theirs with the session from /family/create.
+                // First PIN of a child, e.g. on a newly paired device. Parents always have one: set on create or add.
                 val isFirstChildPin = target.role == UserRole.CHILD && !familyRepository.hasPin(target.id)
                 if (!isParent && !isSelf && !isFirstChildPin) {
                     Logger.w { "Refused PIN setup for ${target.role} ${target.id} by ${caller.describe()}" }

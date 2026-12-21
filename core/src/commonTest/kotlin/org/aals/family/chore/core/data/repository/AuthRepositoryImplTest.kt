@@ -1,6 +1,8 @@
 package org.aals.family.chore.core.data.repository
 
 import assertk.assertThat
+import assertk.assertions.isFalse
+import assertk.assertions.isTrue
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import co.touchlab.kermit.Logger
@@ -74,7 +76,9 @@ class AuthRepositoryImplTest {
             deviceToken = "device_token",
             sessionToken = "jwt_token"
         )
+        var sentBody = ""
         val engine = MockEngine { request ->
+            sentBody = (request.body as io.ktor.http.content.TextContent).text
             respond(
                 content = Json.encodeToString(expectedResponse),
                 status = HttpStatusCode.OK,
@@ -87,13 +91,16 @@ class AuthRepositoryImplTest {
         repository = createRepository(engine)
         tokenStorage.saveServerUrl(serverUrl)
 
-        val result = repository.createFamily("The Smith", "Dad")
+        val result = repository.createFamily("The Smith", "Dad", "1234")
 
         assertThat(result).isInstanceOf(Result.Success::class)
         val successResult = result as Result.Success
         assertThat(successResult.data.nickname).isEqualTo("Dad")
         assertThat(tokenStorage.getFamilyId()).isEqualTo("family123")
         assertThat(tokenStorage.getToken()).isEqualTo("jwt_token")
+        // The founder's PIN goes out hashed, never in plain text.
+        assertThat(sentBody.contains("1234".toSha256())).isTrue()
+        assertThat(sentBody.contains("\"1234\"")).isFalse()
     }
 
     @Test
@@ -106,7 +113,7 @@ class AuthRepositoryImplTest {
         }
         repository = createRepository(engine)
 
-        val result = repository.createFamily("The Smith", "Dad")
+        val result = repository.createFamily("The Smith", "Dad", "1234")
 
         assertThat(result).isInstanceOf(Result.Error::class)
     }

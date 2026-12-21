@@ -11,6 +11,7 @@ import familychore.core.generated.resources.auth_family_name_too_long_error
 import familychore.core.generated.resources.auth_nickname_too_long_error
 import familychore.core.generated.resources.auth_pin_invalid_length_error
 import familychore.core.generated.resources.auth_pin_not_digits_error
+import familychore.core.generated.resources.auth_pin_mismatch_error
 import familychore.core.generated.resources.chore_name_empty_error
 import familychore.core.generated.resources.chore_name_invalid_error
 import familychore.core.generated.resources.chore_name_too_long_error
@@ -75,6 +76,12 @@ fun AuthValidationError.PinError.toUiText(): UiText {
     return when (this) {
         AuthValidationError.PinError.INVALID_LENGTH -> UiText.StringResource(Res.string.auth_pin_invalid_length_error)
         AuthValidationError.PinError.NOT_DIGITS -> UiText.StringResource(Res.string.auth_pin_not_digits_error)
+    }
+}
+
+fun AuthValidationError.PinConfirmationError.toUiText(): UiText {
+    return when (this) {
+        AuthValidationError.PinConfirmationError.MISMATCH -> UiText.StringResource(Res.string.auth_pin_mismatch_error)
     }
 }
 

@@ -37,7 +37,7 @@ class FakeAuthRepository : AuthRepository {
     val updatePinRequirementCalls = mutableListOf<Pair<String, Boolean>>()
     var setupPinResult: Result<Unit, DataError.Network> = Result.Success(Unit)
     
-    override suspend fun createFamily(familyName: String, parentNickname: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
+    override suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun getFamilies(): Result<List<Family>, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network> {
         return nextError?.let { Result.Error(it) } ?: Result.Success(nextPairingToken)

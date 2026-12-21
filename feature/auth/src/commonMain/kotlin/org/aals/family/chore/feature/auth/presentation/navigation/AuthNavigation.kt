@@ -26,7 +26,7 @@ import org.aals.family.chore.feature.auth.presentation.welcome.WelcomeRoot
     val familyId: String? = null,
     val isFirstTimeOnboarding: Boolean = false,
 )
-@Serializable data class PinEntryRoute(val userId: String, val isSetupMode: Boolean = false)
+@Serializable data class PinEntryRoute(val userId: String)
 
 /**
  * Defines the navigation graph for the authentication and onboarding flow.
@@ -86,9 +86,7 @@ fun NavGraphBuilder.authGraph(
         composable<CreateFamilyRoute> {
             CreateFamilyRoot(
                 onNavigateBack = { navController.popBackStack() },
-                onFamilyCreated = { _, userId ->
-                    navController.navigate(PinEntryRoute(userId, isSetupMode = true))
-                }
+                onFamilyCreated = { onOnboardingComplete(UserRole.PARENT) }
             )
         }
         composable<QrScannerRoute> {

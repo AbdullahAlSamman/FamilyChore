@@ -7,9 +7,13 @@ sealed interface CreateFamilyState {
     data class Content(
         val familyName: String = "",
         val parentNickname: String = "",
+        val pin: String = "",
+        val pinConfirmation: String = "",
         val isLoading: Boolean = false,
         val familyNameError: UiText? = null,
         val nicknameError: UiText? = null,
+        val pinError: UiText? = null,
+        val pinConfirmationError: UiText? = null,
         val error: UiText? = null
     ) : CreateFamilyState
 }

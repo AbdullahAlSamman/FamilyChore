@@ -133,4 +133,17 @@ class AuthValidatorTest {
     fun `validatePin returns INVALID_LENGTH for empty pin`() {
         assertThat(AuthValidator.validatePin("")).isEqualTo(AuthValidationError.PinError.INVALID_LENGTH)
     }
+
+    @Test
+    fun `validatePinConfirmation accepts an equal repeat`() {
+        assertThat(AuthValidator.validatePinConfirmation("1234", "1234")).isNull()
+    }
+
+    @Test
+    fun `validatePinConfirmation returns MISMATCH for a different repeat`() {
+        assertThat(AuthValidator.validatePinConfirmation("1234", "1243"))
+            .isEqualTo(AuthValidationError.PinConfirmationError.MISMATCH)
+        assertThat(AuthValidator.validatePinConfirmation("1234", ""))
+            .isEqualTo(AuthValidationError.PinConfirmationError.MISMATCH)
+    }
 }

@@ -39,13 +39,14 @@ class PinEntryViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private fun parentViewModel(): PinEntryViewModel {
+        authRepository.users.add(User(userId, "f1", "Parent", UserRole.PARENT, 0, true))
+        return PinEntryViewModel(authRepository, SavedStateHandle(mapOf("userId" to userId)), Logger.withTag("Test"))
+    }
+
     @Test
-    fun `submitting 4 digit pin in setup mode calls setupPin`() = runTest {
-        viewModel = PinEntryViewModel(
-            authRepository,
-            SavedStateHandle(mapOf("userId" to userId, "isSetupMode" to true)),
-            Logger.withTag("Test")
-        )
+    fun `submitting a 4 digit pin verifies it`() = runTest {
+        viewModel = parentViewModel()
 
         viewModel.events.test {
             viewModel.onAction(PinEntryAction.OnPinChange("1234"))
@@ -55,12 +56,8 @@ class PinEntryViewModelTest {
     }
 
     @Test
-    fun `submitting 8 digit pin in setup mode calls setupPin`() = runTest {
-        viewModel = PinEntryViewModel(
-            authRepository,
-            SavedStateHandle(mapOf("userId" to userId, "isSetupMode" to true)),
-            Logger.withTag("Test")
-        )
+    fun `submitting an 8 digit pin verifies it`() = runTest {
+        viewModel = parentViewModel()
 
         viewModel.events.test {
             viewModel.onAction(PinEntryAction.OnPinChange("12345678"))
@@ -71,11 +68,7 @@ class PinEntryViewModelTest {
 
     @Test
     fun `pin input is capped at 8 digits`() = runTest {
-        viewModel = PinEntryViewModel(
-            authRepository,
-            SavedStateHandle(mapOf("userId" to userId, "isSetupMode" to true)),
-            Logger.withTag("Test")
-        )
+        viewModel = parentViewModel()
 
         viewModel.state.test {
             assertThat(awaitItem().pin).isEqualTo("")

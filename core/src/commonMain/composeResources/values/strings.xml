@@ -40,6 +40,7 @@
     <string name="auth_nickname_invalid_error">Nickname must contain letters only</string>
     <string name="auth_pin_invalid_length_error">PIN must be between 4 and 8 digits</string>
     <string name="auth_pin_not_digits_error">PIN must contain only digits</string>
+    <string name="auth_pin_mismatch_error">PINs do not match</string>
 
     <!-- Validation Errors - Chore -->
     <string name="chore_name_empty_error">Chore name cannot be empty</string>
@@ -77,6 +78,8 @@
     <string name="create_family_title">Create Your Family</string>
     <string name="create_family_name_label">Family Name</string>
     <string name="create_family_nickname_label">Your Nickname (Parent)</string>
+    <string name="create_family_pin_label">Your PIN (4 to 8 digits)</string>
+    <string name="create_family_pin_confirm_label">Repeat your PIN</string>
     <string name="create_family_action">Create Family</string>
 
     <!-- QR Scanner -->

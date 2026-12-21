@@ -27,6 +27,9 @@ sealed interface AuthValidationError : Error {
         INVALID_LENGTH,
         NOT_DIGITS
     }
+    enum class PinConfirmationError : AuthValidationError {
+        MISMATCH
+    }
 }
 
 object AuthValidator {
@@ -73,6 +76,10 @@ object AuthValidator {
             else -> null
         }
     }
+
+    /** The repeated PIN must equal the first entry. */
+    fun validatePinConfirmation(pin: String, confirmation: String): AuthValidationError.PinConfirmationError? =
+        if (pin == confirmation) null else AuthValidationError.PinConfirmationError.MISMATCH
 
     fun validateHashedPin(hash: String): AuthValidationError.PinError? {
         val hexChars = "0123456789abcdefABCDEF"

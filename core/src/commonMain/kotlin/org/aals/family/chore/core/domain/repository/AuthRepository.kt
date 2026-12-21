@@ -7,7 +7,8 @@ import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 
 interface AuthRepository {
-    suspend fun createFamily(familyName: String, parentNickname: String): Result<User, DataError.Network>
+    /** Creates the family and its founding parent with [pin] (plain; hashed here) and signs the parent in. */
+    suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network>
     suspend fun getFamilies(): Result<List<Family>, DataError.Network>
     suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network>
     suspend fun getPairingUsers(pairingToken: String): Result<List<User>, DataError.Network>

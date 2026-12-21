@@ -29,5 +29,7 @@ data class ChoreEntity(
     val syncState: String = SyncState.SYNCED.name,
     // Status change waiting for the server: who made it and when (the server checks the active window at that time).
     val pendingAdminId: String? = null,
-    val pendingActionAt: Long? = null
+    val pendingActionAt: Long? = null,
+    // Status the server last confirmed while a status change is queued; restored when the server refuses it.
+    val confirmedStatus: String? = null
 )

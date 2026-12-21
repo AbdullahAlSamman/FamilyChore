@@ -7,6 +7,7 @@ import familychore.core.generated.resources.chore_update_not_on_server
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.containsExactly
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import co.touchlab.kermit.Logger
@@ -300,6 +301,17 @@ class ParentDashboardViewModelTest {
             assertThat(awaitItem()).isMessage(Res.string.chore_update_failed)
         }
         assertThat(transactionRepository.addedTransactions.isEmpty()).isTrue()
+    }
+
+    @Test
+    fun `a custom picture is attached after the create - never sent as a temp path`() = runTest {
+        viewModel.onAction(DashboardAction.OnChoreImagePicked(NEW_CHORE_ID, byteArrayOf(1, 2, 3)))
+
+        viewModel.onAction(DashboardAction.CreateChore(name = "Wash Dishes", points = 20, description = null, assignedTo = "child1"))
+
+        val created = choreRepository.createdChores.single()
+        assertThat(created.iconName).isNull()
+        assertThat(choreRepository.savedImagePaths).containsExactly(created.id to "/temp/fake_chore.jpg")
     }
 
     @Test

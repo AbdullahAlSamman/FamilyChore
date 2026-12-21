@@ -645,7 +645,8 @@ class ParentDashboardViewModel(
             val dueDateMillis = form.dueDate.takeIf { it.isNotBlank() }?.let { dateStr ->
                 parseDateToEpochMillis(dateStr)
             }
-            val selectedIcon = form.iconName ?: form.tempImagePath
+            // A custom picture is attached after the create (saveChoreImageFromPath), never sent as a temp path.
+            val selectedIcon = form.iconName
             val chore = Chore(
                 id = randomUUID(),
                 familyId = currentState.shared.user.familyId,

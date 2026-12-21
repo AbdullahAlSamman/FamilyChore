@@ -1,5 +1,9 @@
 package org.aals.family.chore.validation
 
+import io.ktor.client.request.bearerAuth
+import io.ktor.server.application.install
+import org.aals.family.chore.auth.TestFamilies
+import org.aals.family.chore.auth.configureAuthentication
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -41,6 +45,7 @@ class IdValidationRoutesTest {
     private val testDir = File("data_test_id_validation")
     private lateinit var choreRepository: SqlChoreRepository
     private lateinit var transactionRepository: SqlTransactionRepository
+    private val fixture = TestFamilies()
 
     private val tooLongId = "chore_${UUID.randomUUID()}_1766000000000" // the old client format, 56 characters
 
@@ -49,7 +54,8 @@ class IdValidationRoutesTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(UsersTable, ChoresTable, ChoreProofsTable, TransactionsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, TransactionsTable) }
+        fixture.insert()
         choreRepository = SqlChoreRepository()
         transactionRepository = SqlTransactionRepository()
     }
@@ -61,13 +67,15 @@ class IdValidationRoutesTest {
 
     private fun ApplicationTestBuilder.setUpRoutes() {
         install(ContentNegotiation) { json() }
+        application { configureAuthentication(fixture.tokens, fixture.families) }
         routing {
-            choreRoutes(choreRepository, ChoreSessionManager(), LocalDiskFileStorage(File(testDir, "storage")))
-            transactionRoutes(transactionRepository)
+            choreRoutes(choreRepository, fixture.families, ChoreSessionManager(), LocalDiskFileStorage(File(testDir, "storage")))
+            transactionRoutes(transactionRepository, fixture.families)
         }
     }
 
     private suspend fun ApplicationTestBuilder.postChore(idJson: String) = client.post("/family/f1/chores") {
+        bearerAuth(fixture.session("p1"))
         contentType(ContentType.Application.Json)
         setBody(
             """{$idJson"familyId":"f1","name":"Dishes","description":null,"points":10,""" +
@@ -77,9 +85,11 @@ class IdValidationRoutesTest {
 
     private suspend fun ApplicationTestBuilder.postTransaction(id: String, familyId: String = "f1") =
         client.post("/$familyId/transactions") {
+        // Each family's own parent, paying one of its own children.
+        bearerAuth(fixture.session(if (familyId == "f2") "p2" else "p1"))
         contentType(ContentType.Application.Json)
         setBody(
-            """{"id":"$id","familyId":"$familyId","userId":"u1","adminId":"p1","amount":10,""" +
+            """{"id":"$id","familyId":"$familyId","userId":"${if (familyId == "f2") "v1" else "u1"}","adminId":"p1","amount":10,""" +
                 """"type":"BONUS","timestamp":1}"""
         )
     }

@@ -7,7 +7,13 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import io.ktor.server.auth.authenticate
+import org.aals.family.chore.auth.AUTH_BEARER
+import org.aals.family.chore.auth.requireFamilyMember
+import org.aals.family.chore.auth.requireParent
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
+import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
+import org.aals.family.chore.domain.repository.FamilyRepository
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.domain.repository.AddTransactionResult
 import org.aals.family.chore.domain.repository.TransactionRepository
@@ -15,10 +21,14 @@ import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.validation.validateIdFields
 import co.touchlab.kermit.Logger
 
-fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
+fun Route.transactionRoutes(
+    transactionRepository: TransactionRepository,
+    familyRepository: FamilyRepository,
+) = authenticate(AUTH_BEARER) {
     route("/{familyId}/transactions") {
         get {
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            call.requireFamilyMember(familyId) ?: return@get
             val userId = call.request.queryParameters["userId"]
             
             val transactions = if (userId != null) {
@@ -32,6 +42,8 @@ fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
         
         post {
             val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            // Points change only through a parent; no deduction or bonus without one.
+            val caller = call.requireParent(familyId) ?: return@post
             val transaction = call.receive<Transaction>()
             if (transaction.familyId != familyId) {
                 return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("familyId in body does not match path"))
@@ -56,8 +68,19 @@ fun Route.transactionRoutes(transactionRepository: TransactionRepository) {
                     ErrorResponse("Validation failed", validationErrors = idErrors)
                 )
             }
+            if (familyRepository.getUser(transaction.userId)?.familyId != familyId) {
+                Logger.w { "Rejected transaction ${transaction.id} for family $familyId: user ${transaction.userId} is not in the family" }
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        "Validation failed",
+                        validationErrors = listOf(ValidationErrorDto("userId", "NOT_IN_FAMILY", "User is not in this family"))
+                    )
+                )
+            }
             // Idempotent: a retry with the same id gets 200 without a second points change.
-            when (transactionRepository.addTransaction(transaction)) {
+            // The approving parent is the caller, never an id taken from the body.
+            when (transactionRepository.addTransaction(transaction.copy(adminId = caller.userId))) {
                 AddTransactionResult.Created -> call.respond(HttpStatusCode.Created)
                 AddTransactionResult.AlreadyRecorded -> call.respond(HttpStatusCode.OK)
                 AddTransactionResult.IdInUse ->

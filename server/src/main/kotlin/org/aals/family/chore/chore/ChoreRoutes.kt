@@ -18,7 +18,14 @@ import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.validation.ChoreValidator
+import org.aals.family.chore.auth.AUTH_BEARER
+import org.aals.family.chore.auth.requireFamilyMember
+import org.aals.family.chore.auth.requireParent
+import org.aals.family.chore.auth.requireSession
+import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.domain.repository.ChoreRepository
+import org.aals.family.chore.domain.repository.FamilyRepository
+import io.ktor.server.auth.authenticate
 import org.aals.family.chore.storage.FileStorage
 import org.aals.family.chore.validation.validateIdFields
 import co.touchlab.kermit.Logger
@@ -33,10 +40,16 @@ import io.ktor.http.content.streamProvider
 import io.ktor.server.response.respondBytes
 import io.ktor.http.ContentType
 
-fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSessionManager, fileStorage: FileStorage) {
+fun Route.choreRoutes(
+    choreRepository: ChoreRepository,
+    familyRepository: FamilyRepository,
+    sessionManager: ChoreSessionManager,
+    fileStorage: FileStorage,
+) = authenticate(AUTH_BEARER) {
     route("/family/{familyId}/chores") {
         get {
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            call.requireFamilyMember(familyId) ?: return@get
             val userId = call.request.queryParameters["userId"]
             
             val chores = if (userId != null) {
@@ -50,6 +63,7 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
         
         post {
             val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val caller = call.requireParent(familyId) ?: return@post
             val request = call.receive<CreateChoreRequest>()
             if (request.familyId != familyId) {
                 return@post call.respond(
@@ -62,6 +76,8 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             val pointsError = ChoreValidator.validatePoints(request.points)
             val assigneeError = ChoreValidator.validateAssignee(request.assignedTo)
             val iconNameError = ChoreValidator.validateIconName(request.iconName)
+            val assigneeOutsideFamily = assigneeError == null &&
+                familyRepository.getUser(request.assignedTo)?.familyId != familyId
             
             // Ids must fit the varchar(50) columns; a blank client id still means "server picks one".
             val idErrors = validateIdFields(
@@ -74,12 +90,15 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             )
 
             if (nameError != null || pointsError != null || assigneeError != null || iconNameError != null ||
-                idErrors.isNotEmpty()
+                assigneeOutsideFamily || idErrors.isNotEmpty()
             ) {
                 val validationErrors = mutableListOf<ValidationErrorDto>()
                 nameError?.let { validationErrors.add(ValidationErrorDto("name", it.name, "Invalid name")) }
                 pointsError?.let { validationErrors.add(ValidationErrorDto("points", it.name, "Invalid points")) }
                 assigneeError?.let { validationErrors.add(ValidationErrorDto("assignedTo", it.name, "Invalid assignee")) }
+                if (assigneeOutsideFamily) {
+                    validationErrors.add(ValidationErrorDto("assignedTo", "NOT_IN_FAMILY", "Assignee is not in this family"))
+                }
                 iconNameError?.let {
                     validationErrors.add(
                         ValidationErrorDto("iconName", it.name, "Icon name exceeds ${ChoreValidator.ICON_NAME_MAX_LENGTH} characters")
@@ -92,6 +111,12 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
                     HttpStatusCode.BadRequest, 
                     ErrorResponse("Validation failed", validationErrors = validationErrors)
                 )
+            }
+
+            // The creator is the signed-in parent, never a name taken from the body.
+            if (request.createdBy != caller.userId) {
+                Logger.w { "Refused chore create in family $familyId: createdBy ${request.createdBy} is not the caller ${caller.userId}" }
+                return@post call.respond(HttpStatusCode.Forbidden, ErrorResponse("createdBy must be the signed-in parent"))
             }
 
             val chosenId = request.id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
@@ -135,10 +160,22 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
         patch("/{choreId}/status") {
             val familyId = call.parameters["familyId"] ?: return@patch call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@patch call.respond(HttpStatusCode.BadRequest)
+            val caller = call.requireSession(familyId) ?: return@patch
             val request = call.receive<UpdateChoreStatusRequest>()
             
             val existingChore = choreRepository.getChoresByFamily(familyId).find { it.id == choreId }
                 ?: return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
+
+            // Parents decide; a child only starts or submits their own chore (no self-approval).
+            if (caller.role != UserRole.PARENT &&
+                (existingChore.assignedTo != caller.userId || !isChildTransition(existingChore.status, request.newStatus))
+            ) {
+                Logger.w {
+                    "Refused ${existingChore.status} -> ${request.newStatus} on chore $choreId by child ${caller.userId} " +
+                        "(assignee ${existingChore.assignedTo})"
+                }
+                return@patch call.respond(HttpStatusCode.Forbidden, ErrorResponse("Not allowed"))
+            }
 
             if (!isValidTransition(existingChore.status, request.newStatus)) {
                 return@patch call.respond(
@@ -166,7 +203,7 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
                 choreId = choreId,
                 familyId = familyId,
                 newStatus = request.newStatus,
-                adminId = request.adminId,
+                adminId = caller.userId,
                 expectedStatus = existingChore.status
             )
 
@@ -182,12 +219,14 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
             choreRepository.getChoresByFamily(familyId).find { it.id == choreId }?.let {
                 sessionManager.broadcastChoreUpdate(familyId, it.toDto())
             }
+            Logger.i { "Chore $choreId (family $familyId): ${existingChore.status} -> ${request.newStatus} by ${caller.role} ${caller.userId}" }
             call.respond(HttpStatusCode.OK)
         }
 
         post("/{choreId}/image") {
             val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            call.requireParent(familyId) ?: return@post
             
             val chores = choreRepository.getChoresByFamily(familyId)
             val chore = chores.find { it.id == choreId }
@@ -251,6 +290,7 @@ fun Route.choreRoutes(choreRepository: ChoreRepository, sessionManager: ChoreSes
         get("/{choreId}/image") {
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            call.requireFamilyMember(familyId) ?: return@get
             
             val chores = choreRepository.getChoresByFamily(familyId)
             val chore = chores.find { it.id == choreId }

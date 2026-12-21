@@ -49,6 +49,26 @@ class ChoreRulesTest {
     }
 }
 
+class ChildTransitionTest {
+    @Test
+    fun `a child starts or submits open work`() {
+        assertTrue(isChildTransition(ChoreStatus.PENDING, ChoreStatus.IN_PROGRESS))
+        assertTrue(isChildTransition(ChoreStatus.PENDING, ChoreStatus.PENDING_APPROVAL))
+        assertTrue(isChildTransition(ChoreStatus.IN_PROGRESS, ChoreStatus.COMPLETED))
+        assertTrue(isChildTransition(ChoreStatus.PENDING_APPROVAL, ChoreStatus.PENDING_APPROVAL))
+    }
+
+    @Test
+    fun `a child never decides or reopens a chore`() {
+        assertFalse(isChildTransition(ChoreStatus.PENDING_APPROVAL, ChoreStatus.APPROVED))
+        assertFalse(isChildTransition(ChoreStatus.COMPLETED, ChoreStatus.APPROVED))
+        assertFalse(isChildTransition(ChoreStatus.PENDING, ChoreStatus.REJECTED))
+        assertFalse(isChildTransition(ChoreStatus.PENDING_APPROVAL, ChoreStatus.PENDING))
+        assertFalse(isChildTransition(ChoreStatus.APPROVED, ChoreStatus.APPROVED))
+        assertFalse(isChildTransition(ChoreStatus.PENDING, ChoreStatus.PENDING))
+    }
+}
+
 class ContentTypeTest {
     @kotlin.test.Test
     fun imageExtensionsMapToImageTypes() {

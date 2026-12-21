@@ -1,5 +1,7 @@
 package org.aals.family.chore.chore.sync
 
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.route
 import io.ktor.server.websocket.webSocket
@@ -7,13 +9,22 @@ import io.ktor.websocket.close
 import io.ktor.websocket.CloseReason
 import kotlinx.coroutines.channels.consumeEach
 import co.touchlab.kermit.Logger
+import org.aals.family.chore.auth.AUTH_BEARER
+import org.aals.family.chore.auth.CallerPrincipal
 
-fun Route.choreSyncRoutes(sessionManager: ChoreSessionManager) {
+fun Route.choreSyncRoutes(sessionManager: ChoreSessionManager) = authenticate(AUTH_BEARER) {
     route("/family/{familyId}/chores/ws") {
         webSocket {
             val familyId = call.parameters["familyId"]
             if (familyId == null) {
                 close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Missing familyId"))
+                return@webSocket
+            }
+            // The upgrade already passed authentication; any token of this family may listen.
+            val caller = call.principal<CallerPrincipal>()
+            if (caller?.familyId != familyId) {
+                Logger.w { "Closed chore WebSocket for family $familyId: caller belongs to ${caller?.familyId}" }
+                close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not allowed"))
                 return@webSocket
             }
 

@@ -71,8 +71,8 @@ fun Application.module() {
         }
 
         pairingRoutes(familyRepository, pairingManager, authTokenRepository, PinAttemptLimiter())
-        transactionRoutes(transactionRepository)
-        choreRoutes(choreRepository, sessionManager, fileStorage)
+        transactionRoutes(transactionRepository, familyRepository)
+        choreRoutes(choreRepository, familyRepository, sessionManager, fileStorage)
         choreSyncRoutes(sessionManager)
         photoProofRoutes(choreRepository, sessionManager, fileStorage)
     }

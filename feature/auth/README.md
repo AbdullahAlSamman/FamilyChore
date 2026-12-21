@@ -30,7 +30,8 @@ Follows the project's strict MVI pattern:
 - **Localization**: All user-facing strings are strictly localized (English/Arabic). ViewModels use `UiText` to handle dynamic errors and messages consistently.
 - **QrScannerView**: A platform-specific Composable implemented via `expect`/`actual`.
     - **Android**: Uses CameraX for preview and Google ML Kit Barcode Scanning for detection.
-    - **JVM/iOS**: Unsupported-platform fallback showing a localized (EN/AR) message. TODO: real scanner; no iOS/desktop camera pipeline exists yet.
+    - **iOS**: AVFoundation back camera + `AVCaptureMetadataOutput` (QR only), results on the main queue; the session runs via `:core` `CameraSessionRunner`. Without a camera (simulator) it shows `qr_error_no_camera` (EN/AR) and the user connects by manual URL. Not verified on a physical iPhone yet.
+    - **JVM**: Unsupported-platform fallback showing a localized (EN/AR) message. TODO: no desktop camera pipeline exists yet.
     - `androidMain` view reads `LocalContext` to bind CameraX (documented exception in root `CLAUDE.md`); permission state stays in the ViewModel.
 - **Permission Handling**: `rememberCameraPermissionManager` (`:core`, expect/actual) requests the camera permission from a `LaunchedEffect` in `QrScannerRoot` keyed on `QrScannerState.NoPermission.permissionRequestCount`. The ViewModel starts at 1, so the screen asks on entry (Android answers `true` at once, without a dialog, when the permission is already granted). A denial resets it to 0, so the screen never asks again by itself; the retry button sets it back to 1. Retry taps while a request is open (count > 0) are ignored, because Android refuses a second launch with a denial that would drop the user's real grant. A grant moves to `Scanning`.
 
@@ -39,7 +40,7 @@ Follows the project's strict MVI pattern:
 
 ## Server Discovery
 - **ServerDiscoveryScreen/ViewModel**: scans LAN via `ServerDiscovery`, lists `DiscoveredServer` (name + url), saves selection to `TokenStorage`. Manual URL entry validated by `DiscoveryValidator`.
-- **Platforms**: Android NSD, JVM JmDNS, iOS stub (not implemented).
+- **Platforms**: Android NSD, JVM JmDNS, iOS `NSNetServiceBrowser` (`:core` `IosServerDiscovery`: main run loop, strong references to browser/delegates/services, first IPv4 of the resolved addresses via `ipv4FromSockaddr`; iOS asks for local-network access on first use). iOS discovery is not verified on a physical iPhone yet. It cannot be checked on the simulator with the server on the same Mac: the simulator uses the Mac's mDNSResponder, which does not see the server's JmDNS announcements from its own address (Python zeroconf sees them, `NSNetServiceBrowser` on the Mac does not).
 - **Smart Start** (in `:app:shared` `App.kt`): token + familyId + serverUrl goes to Dashboard; serverUrl only goes to Welcome; otherwise Discovery.
 
 ## State shape

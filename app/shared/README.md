@@ -23,7 +23,8 @@ The `:app:shared` module acts as the "orchestration layer" for all client applic
 The app supports English and Arabic with full RTL support. 
 - **Localization**: All strings are stored in `:core` and accessed via `stringResource(Res.string.key)`.
 - **Locale Management**: `MainViewModel` observes the language preference from `TokenStorage` and updates the `MainState`.
-- **RTL Handling**: The `App` composable provides `LocalLayoutDirection` and uses a platform-specific `SetLocale` helper to ensure Compose Multiplatform Resources reload correctly on language change.
+- **RTL Handling**: `App.kt` wraps the content in the platform `LanguageProvider` and `key(language)`, so Compose resources reload on a language change. Android and iOS `LanguageProvider` provide `LocalLayoutDirection` (iOS since T64); the platform locale itself is set by `AppLocaleApplier` from `MainViewModel`.
+- **iOS entry**: `iosApp/iOSApp.swift` (`import Shared`, `KoinKt.doInitKoin`) and `ContentView.swift` (`MainViewControllerKt.MainViewController()`). Build: `xcodebuild -project app/iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=<device>' CODE_SIGNING_ALLOWED=NO build`.
 - **Arabic Support**: Mandatory Arabic translations are provided in `values-ar/strings.xml`.
 
 ## Testing

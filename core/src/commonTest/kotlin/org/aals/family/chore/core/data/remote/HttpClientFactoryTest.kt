@@ -46,7 +46,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun `sends the current stored token on every request, not a cached one`() = runTest {
+    fun `sends the current stored token on every request - not a cached one`() = runTest {
         val seen = mutableListOf<String?>()
         val engine = MockEngine { request ->
             seen += request.headers[HttpHeaders.Authorization]

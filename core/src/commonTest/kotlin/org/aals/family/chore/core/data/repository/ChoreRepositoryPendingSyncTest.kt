@@ -74,7 +74,7 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
-    fun `a chore the server cannot receive is kept, queued and reported as saved`() = runTest {
+    fun `a chore the server cannot receive is kept - queued and reported as saved`() = runTest {
         server.down = true
 
         val result = repository.createChore(chore)
@@ -84,7 +84,7 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
-    fun `the next sync sends the queued chore before pulling, and a later status change succeeds`() = runTest {
+    fun `the next sync sends the queued chore before pulling - and a later status change succeeds`() = runTest {
         server.down = true
         repository.createChore(chore)
         server.down = false
@@ -116,7 +116,7 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
-    fun `a queued status change is sent with the time it was made, not the time of the sync`() = runTest {
+    fun `a queued status change is sent with the time it was made - not the time of the sync`() = runTest {
         server.chores["c1"] = chore.toDto()
         dao.upsertChore(chore.toEntity())
         server.down = true
@@ -168,7 +168,7 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
-    fun `a queued chore the server refuses is removed, reported and not sent again`() = runTest {
+    fun `a queued chore the server refuses is removed - reported and not sent again`() = runTest {
         server.down = true
         repository.createChore(chore)
         server.down = false
@@ -186,7 +186,7 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
-    fun `a chore refused at once is removed, reported and returned as the error`() = runTest {
+    fun `a chore refused at once is removed - reported and returned as the error`() = runTest {
         server.createAnswer = HttpStatusCode.Conflict
 
         repository.refusedChanges.test {

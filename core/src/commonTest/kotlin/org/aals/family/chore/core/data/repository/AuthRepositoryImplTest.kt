@@ -187,7 +187,7 @@ class AuthRepositoryImplTest {
     private val serverDownEngine = MockEngine { throw IOException("Connection refused") }
 
     @Test
-    fun `getCurrentUser saves the server user in Room, keeping the local picture and PIN columns`() = runTest {
+    fun `getCurrentUser saves the server user in Room - keeping the local picture and PIN columns`() = runTest {
         userDao.users["child1"] = UserEntity("child1", "family1", "Old", "CHILD", "local_hash", false, "/local/pic.png")
         tokenStorage.saveUserId("child1")
         tokenStorage.saveFamilyId("family1")
@@ -262,7 +262,7 @@ class AuthRepositoryImplTest {
     }
 
     @Test
-    fun `getFamilyMembers replaces the saved members, dropping removed ones and keeping other families`() = runTest {
+    fun `getFamilyMembers replaces the saved members - dropping removed ones and keeping other families`() = runTest {
         userDao.users["removed"] = UserEntity("removed", "family1", "Gone", "CHILD", null, false)
         userDao.users["parent1"] = UserEntity("parent1", "family1", "Mum", "PARENT", null, false, "/local/mum.png")
         userDao.users["stranger"] = UserEntity("stranger", "family2", "Other", "CHILD", null, false)

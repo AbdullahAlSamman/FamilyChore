@@ -96,7 +96,7 @@ class TransactionRepositoryImplTest {
     )
 
     @Test
-    fun `a transaction the server cannot receive is kept, queued and reported as saved`() = runTest {
+    fun `a transaction the server cannot receive is kept - queued and reported as saved`() = runTest {
         dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
 
         val result = repository.addTransaction(tx("t1"))
@@ -106,7 +106,7 @@ class TransactionRepositoryImplTest {
     }
 
     @Test
-    fun `the next sync sends queued transactions oldest first, then pulls`() = runTest {
+    fun `the next sync sends queued transactions oldest first - then pulls`() = runTest {
         dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
         repository.addTransaction(tx("late", timestamp = 20L))
         repository.addTransaction(tx("early", timestamp = 10L))
@@ -146,7 +146,7 @@ class TransactionRepositoryImplTest {
     }
 
     @Test
-    fun `a transaction refused at once is removed, reported and returned as the error`() = runTest {
+    fun `a transaction refused at once is removed - reported and returned as the error`() = runTest {
         dataSource.addError = DataError.Network.VALIDATION_ERROR
 
         repository.refusedChanges.test {

@@ -235,7 +235,7 @@ class DashboardDisconnectedTest {
     }
 
     @Test
-    fun `a refresh while disconnected keeps the banner, the change block and the last sync time`() = runTest {
+    fun `a refresh while disconnected keeps the banner - the change block and the last sync time`() = runTest {
         timeProvider.staticTime = 1_000_000L
         tokenStorage.lastSyncedAt.value = 900_000L
         val viewModel = parentViewModel()

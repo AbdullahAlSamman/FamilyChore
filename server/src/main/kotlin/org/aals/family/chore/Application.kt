@@ -18,6 +18,7 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
 import io.ktor.server.websocket.timeout
 import kotlin.time.Duration.Companion.seconds
+import org.aals.family.chore.chore.ChoreScheduler
 import org.aals.family.chore.chore.choreRoutes
 import org.aals.family.chore.chore.photoProofRoutes
 import org.aals.family.chore.chore.sync.ChoreSessionManager
@@ -64,6 +65,8 @@ fun Application.module() {
     val sessionManager = ChoreSessionManager()
     val fileStorage = LocalDiskFileStorage(File("data/storage"))
     configureAuthentication(authTokenRepository, familyRepository)
+    // With a server, recurring chores are kept up here: a child session may not reject or create chores.
+    ChoreScheduler(choreRepository, familyRepository, sessionManager).start(this)
 
     routing {
         get("/") {

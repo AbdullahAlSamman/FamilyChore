@@ -168,16 +168,39 @@ class ParentDashboardViewModelTest {
         }
     }
 
+    private fun dailyTemplate(now: Long) = Chore(
+        id = "template1", familyId = "family1", name = "Daily Chore", description = null, points = 10,
+        status = ChoreStatus.PENDING, assignedTo = "child1", createdBy = "parent1", createdAt = now, updatedAt = now,
+        recurrence = org.aals.family.chore.core.domain.model.Recurrence.DAILY
+    )
+
     @Test
-    fun `Load dashboard invokes ChoreGenerationUseCase and creates daily instances`() = runTest {
-        val now = 1000L
-        timeProvider.staticTime = now
-        val template = Chore(
-            id = "template1", familyId = "family1", name = "Daily Chore", description = null, points = 10,
-            status = ChoreStatus.PENDING, assignedTo = "child1", createdBy = "parent1", createdAt = now, updatedAt = now,
-            recurrence = org.aals.family.chore.core.domain.model.Recurrence.DAILY
-        )
-        choreRepository.chores.value = listOf(template)
+    fun `Load dashboard in single-device mode creates daily instances`() = runTest {
+        timeProvider.staticTime = 1000L
+        tokenStorage.setOfflineMode(true)
+        choreRepository.chores.value = listOf(dailyTemplate(1000L))
+
+        viewModel.onAction(DashboardAction.Refresh)
+        viewModel.state.test {
+            var state = awaitItem()
+            while (state !is DashboardState.Success || !state.shared.isOfflineMode) {
+                state = awaitItem()
+            }
+            // Wait for coroutines to settle and generation to finish
+            kotlinx.coroutines.delay(50)
+
+            assertThat(choreRepository.createdChores.isNotEmpty()).isEqualTo(true)
+            assertThat(choreRepository.createdChores.first().parentChoreId).isEqualTo("template1")
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Load dashboard with a server leaves daily instances to the server job`() = runTest {
+        timeProvider.staticTime = 1000L
+        tokenStorage.setOfflineMode(false)
+        choreRepository.chores.value = listOf(dailyTemplate(1000L))
 
         viewModel.onAction(DashboardAction.Refresh)
         viewModel.state.test {
@@ -185,15 +208,10 @@ class ParentDashboardViewModelTest {
             while (state !is DashboardState.Success) {
                 state = awaitItem()
             }
-            // Wait for coroutines to settle and generation to finish
-            kotlinx.coroutines.delay(50) 
-            
-            // Check that the generated instance(s) are added to the repository
-            // (ChoreGenerationUseCase should add them via createChore)
-            assertThat(choreRepository.createdChores.isNotEmpty()).isEqualTo(true)
-            val generated = choreRepository.createdChores.first()
-            assertThat(generated.parentChoreId).isEqualTo("template1")
-            
+            kotlinx.coroutines.delay(50)
+
+            assertThat(choreRepository.createdChores.isEmpty()).isEqualTo(true)
+
             cancelAndIgnoreRemainingEvents()
         }
     }

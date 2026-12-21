@@ -16,6 +16,7 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.runBlocking
+import org.aals.family.chore.chore.ChoreScheduler
 import org.aals.family.chore.chore.choreRoutes
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.data.local.ChoreProofsTable
@@ -69,7 +70,11 @@ class IdValidationRoutesTest {
         install(ContentNegotiation) { json() }
         application { configureAuthentication(fixture.tokens, fixture.families) }
         routing {
-            choreRoutes(choreRepository, fixture.families, ChoreSessionManager(), LocalDiskFileStorage(File(testDir, "storage")))
+            val sessions = ChoreSessionManager()
+            choreRoutes(
+                choreRepository, fixture.families, sessions, LocalDiskFileStorage(File(testDir, "storage")),
+                ChoreScheduler(choreRepository, fixture.families, sessions)
+            )
             transactionRoutes(transactionRepository, fixture.families)
         }
     }

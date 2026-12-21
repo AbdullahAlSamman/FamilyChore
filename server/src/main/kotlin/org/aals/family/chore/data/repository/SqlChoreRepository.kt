@@ -15,6 +15,8 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
@@ -145,6 +147,23 @@ class SqlChoreRepository(
             it[this.iconName] = iconName
             it[updatedAt] = System.currentTimeMillis()
         } > 0
+    }
+
+    override suspend fun updateInstanceIcons(
+        templateId: String,
+        familyId: String,
+        oldIconName: String?,
+        newIconName: String
+    ): Int = dbQuery {
+        val replaceable = ChoresTable.iconName.isNull().let { none ->
+            if (oldIconName == null) none else none or (ChoresTable.iconName eq oldIconName)
+        }
+        ChoresTable.update({
+            (ChoresTable.parentChoreId eq templateId) and (ChoresTable.familyId eq familyId) and replaceable
+        }) {
+            it[iconName] = newIconName
+            it[updatedAt] = System.currentTimeMillis()
+        }
     }
 
     override suspend fun updateChoreProof(

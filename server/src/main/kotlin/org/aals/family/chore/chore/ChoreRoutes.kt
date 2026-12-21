@@ -17,6 +17,7 @@ import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.validation.ChoreValidator
 import org.aals.family.chore.auth.AUTH_BEARER
 import org.aals.family.chore.auth.requireFamilyMember
@@ -45,6 +46,7 @@ fun Route.choreRoutes(
     familyRepository: FamilyRepository,
     sessionManager: ChoreSessionManager,
     fileStorage: FileStorage,
+    scheduler: ChoreScheduler,
 ) = authenticate(AUTH_BEARER) {
     route("/family/{familyId}/chores") {
         get {
@@ -154,6 +156,8 @@ fun Route.choreRoutes(
             val createdChore = choreRepository.createChore(chore)
             val choreDto = createdChore.toDto()
             sessionManager.broadcastChoreUpdate(familyId, choreDto)
+            // Children only see instances: make today's now, not at the next timed run.
+            if (chore.recurrence != Recurrence.NONE) scheduler.runForFamily(familyId)
             call.respond(HttpStatusCode.Created, choreDto)
         }
 
@@ -281,9 +285,11 @@ fun Route.choreRoutes(
             if (!oldIconName.isNullOrBlank() && !oldIconName.startsWith("bundled:") && oldIconName != newIconName) {
                 fileStorage.deleteFile("$familyId/$choreId/${File(oldIconName).name}")
             }
-            choreRepository.getChoresByFamily(familyId).find { it.id == choreId }?.let {
-                sessionManager.broadcastChoreUpdate(familyId, it.toDto())
-            }
+            // Instances made before this upload have no picture yet or the replaced one.
+            choreRepository.updateInstanceIcons(choreId, familyId, oldIconName, newIconName)
+            choreRepository.getChoresByFamily(familyId)
+                .filter { it.id == choreId || (it.parentChoreId == choreId && it.iconName == newIconName) }
+                .forEach { sessionManager.broadcastChoreUpdate(familyId, it.toDto()) }
             call.respond(HttpStatusCode.OK)
         }
 
@@ -300,9 +306,10 @@ fun Route.choreRoutes(
                 return@get call.respond(HttpStatusCode.NotFound)
             }
             
-            // Stored file id convention: familyId/choreId/<iconName>
-            val fileId = "$familyId/$choreId/${File(iconName).name}"
-            val fileStream = fileStorage.getFile(fileId)
+            // Stored file id convention: familyId/choreId/<iconName>; an instance shares its template's file.
+            val fileName = File(iconName).name
+            val fileStream = fileStorage.getFile("$familyId/$choreId/$fileName")
+                ?: chore.parentChoreId?.let { fileStorage.getFile("$familyId/$it/$fileName") }
             
             if (fileStream != null) {
                 val bytes = fileStream.readBytes()

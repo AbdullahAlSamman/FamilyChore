@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.aals.family.chore.chore.toDto
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import org.aals.family.chore.chore.ChoreScheduler
 import org.aals.family.chore.chore.choreRoutes
 import org.aals.family.chore.chore.photoProofRoutes
 import org.aals.family.chore.chore.sync.ChoreSessionManager
@@ -104,7 +105,7 @@ class DataRoutesAccessTest {
             install(ServerWebSockets)
             configureAuthentication(fixture.tokens, fixture.families)
             routing {
-                choreRoutes(chores, fixture.families, sessions, storage)
+                choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions))
                 photoProofRoutes(chores, sessions, storage)
                 transactionRoutes(transactions, fixture.families)
                 choreSyncRoutes(sessions)

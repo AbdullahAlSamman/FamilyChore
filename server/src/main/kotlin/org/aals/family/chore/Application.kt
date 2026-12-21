@@ -66,7 +66,8 @@ fun Application.module() {
     val fileStorage = LocalDiskFileStorage(File("data/storage"))
     configureAuthentication(authTokenRepository, familyRepository)
     // With a server, recurring chores are kept up here: a child session may not reject or create chores.
-    ChoreScheduler(choreRepository, familyRepository, sessionManager).start(this)
+    val choreScheduler = ChoreScheduler(choreRepository, familyRepository, sessionManager)
+    choreScheduler.start(this)
 
     routing {
         get("/") {
@@ -75,7 +76,7 @@ fun Application.module() {
 
         pairingRoutes(familyRepository, pairingManager, authTokenRepository, PinAttemptLimiter())
         transactionRoutes(transactionRepository, familyRepository)
-        choreRoutes(choreRepository, familyRepository, sessionManager, fileStorage)
+        choreRoutes(choreRepository, familyRepository, sessionManager, fileStorage, choreScheduler)
         choreSyncRoutes(sessionManager)
         photoProofRoutes(choreRepository, sessionManager, fileStorage)
     }

@@ -63,7 +63,13 @@ class ChoreIconNameRoutesTest {
     private fun ApplicationTestBuilder.setUpRoutes() {
         install(ContentNegotiation) { json() }
         application { configureAuthentication(fixture.tokens, fixture.families) }
-        routing { choreRoutes(repository, fixture.families, ChoreSessionManager(), LocalDiskFileStorage(File(testDir, "storage"))) }
+        val sessions = ChoreSessionManager()
+        routing {
+            choreRoutes(
+                repository, fixture.families, sessions, LocalDiskFileStorage(File(testDir, "storage")),
+                ChoreScheduler(repository, fixture.families, sessions)
+            )
+        }
     }
 
     private suspend fun ApplicationTestBuilder.createChore(id: String, iconName: String) =

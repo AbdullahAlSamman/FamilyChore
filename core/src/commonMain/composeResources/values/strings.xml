@@ -238,8 +238,8 @@
     <string name="sync_refused_chore_status">The server refused a change to the task "%1$s". The server's status is shown.</string>
     <string name="sync_refused_points">The server refused a points change (%1$d), so it was removed from this device.</string>
     <string name="proof_btn_previous">Previous proofs</string>
-    <string name="camera_error_unsupported_ios">Camera is not supported on iOS yet</string>
+    <string name="camera_error_no_camera">No camera found on this device</string>
     <string name="camera_error_unsupported_desktop">Camera is not supported on desktop</string>
-    <string name="qr_error_unsupported_ios">QR scanner is not supported on iOS yet</string>
+    <string name="qr_error_no_camera">No camera found on this device. Connect with the server address instead.</string>
     <string name="qr_error_unsupported_desktop">QR scanner is not supported on desktop</string>
 </resources>

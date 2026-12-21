@@ -30,7 +30,7 @@ object DatabaseFactory {
         Database.connect(dataSource)
 
         transaction {
-            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable)
+            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, AuthTokensTable)
         }
     }
 
@@ -54,6 +54,17 @@ object UsersTable : Table("users") {
     val requiresPin = bool("requires_pin").default(true)
 
     override val primaryKey = PrimaryKey(id)
+}
+
+/** Issued bearer tokens, stored as SHA-256 so a leaked database cannot be replayed. A revoked token is deleted. */
+object AuthTokensTable : Table("auth_tokens") {
+    val tokenHash = varchar("token_hash", 64)
+    val kind = varchar("kind", 10)
+    val familyId = varchar("family_id", 50) references FamiliesTable.id
+    val userId = varchar("user_id", 50).references(UsersTable.id).nullable()
+    val createdAt = long("created_at")
+
+    override val primaryKey = PrimaryKey(tokenHash)
 }
 
 object PinsTable : Table("pins") {

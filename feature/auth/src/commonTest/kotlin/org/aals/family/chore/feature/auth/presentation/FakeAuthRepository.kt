@@ -13,7 +13,10 @@ class FakeAuthRepository : AuthRepository {
     var pairingToken = "default_token"
     var error: DataError.Network? = null
 
-    override suspend fun createFamily(familyName: String, parentNickname: String): Result<User, DataError.Network> {
+    var createdWithPin: String? = null
+
+    override suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network> {
+        createdWithPin = pin
         return error?.let { Result.Error(it) } ?: Result.Success(User("1", "family1", parentNickname, org.aals.family.chore.core.domain.model.UserRole.PARENT, 0))
     }
 

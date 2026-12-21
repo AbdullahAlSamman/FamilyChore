@@ -27,12 +27,8 @@ class PinEntryViewModel(
 ) : ViewModel() {
 
     private val userId: String = checkNotNull(savedStateHandle["userId"])
-    private val isSetupMode: Boolean = savedStateHandle["isSetupMode"] ?: false
 
-    private val _state = MutableStateFlow<PinEntryState>(
-        if (isSetupMode) PinEntryState.Entering(isSetupMode = true)
-        else PinEntryState.Checking()
-    )
+    private val _state = MutableStateFlow<PinEntryState>(PinEntryState.Checking())
     val state = _state.asStateFlow()
 
     private val _events = Channel<PinEntryEvent>()
@@ -45,16 +41,13 @@ class PinEntryViewModel(
         loadUserAndCheckRequirement()
     }
 
-    /** Setup mode only ever happens for the parent who just created the family; otherwise use the loaded or fetched role. */
+    /** The role loaded at init, or fetched again if that load failed. */
     private suspend fun resolveRole(): Result<UserRole, DataError.Network> {
-        if (isSetupMode) return Result.Success(UserRole.PARENT)
         userRole?.let { return Result.Success(it) }
         return authRepository.getUser(userId).map { it.role }
     }
 
     private fun loadUserAndCheckRequirement() {
-        if (isSetupMode) return
-
         viewModelScope.launch {
             authRepository.getUser(userId)
                 .onSuccess { user ->
@@ -64,12 +57,12 @@ class PinEntryViewModel(
                         logger.d { "PIN not required for child, bypassing" }
                         _events.send(PinEntryEvent.PinVerified(user.role))
                     } else {
-                        _state.value = PinEntryState.Entering(isSetupMode = false)
+                        _state.value = PinEntryState.Entering()
                     }
                 }
                 .onFailure { e ->
                     logger.e { "Failed to fetch user profile: $e" }
-                    _state.value = PinEntryState.Entering(error = e.toUiText(), isSetupMode = false)
+                    _state.value = PinEntryState.Entering(error = e.toUiText())
                 }
         }
     }
@@ -109,28 +102,22 @@ class PinEntryViewModel(
         val pin = currentState.pin
 
         viewModelScope.launch {
-            logger.d { "Submitting PIN (isSetupMode=$isSetupMode)" }
-            _state.value = PinEntryState.Verifying(pin, isSetupMode = isSetupMode)
+            logger.d { "Submitting PIN" }
+            _state.value = PinEntryState.Verifying(pin)
 
-            val result = if (isSetupMode) {
-                authRepository.setupPin(userId, pin)
-            } else {
-                authRepository.verifyPin(userId, pin)
-            }
-
-            result
+            authRepository.verifyPin(userId, pin)
                 .onSuccess {
                     logger.d { "PIN operation successful" }
                     resolveRole()
                         .onSuccess { role -> _events.send(PinEntryEvent.PinVerified(role)) }
                         .onFailure { error ->
                             logger.e { "Failed to resolve role for user $userId: $error" }
-                            _state.value = PinEntryState.Entering(pin = pin, error = error.toUiText(), isSetupMode = isSetupMode)
+                            _state.value = PinEntryState.Entering(pin = pin, error = error.toUiText())
                         }
                 }
                 .onFailure { error ->
                     logger.e { "PIN operation failed for user $userId: $error" }
-                    _state.value = PinEntryState.Entering(pin = pin, error = error.toUiText(), isSetupMode = isSetupMode)
+                    _state.value = PinEntryState.Entering(pin = pin, error = error.toUiText())
                 }
         }
     }

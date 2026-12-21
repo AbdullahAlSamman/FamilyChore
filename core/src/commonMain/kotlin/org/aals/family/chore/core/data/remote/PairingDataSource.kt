@@ -23,11 +23,12 @@ class PairingDataSource(
 ) {
     suspend fun createFamily(
         familyName: String,
-        parentNickname: String
+        parentNickname: String,
+        hashedPin: String
     ): Result<CreateFamilyResponse, DataError.Network> {
         return httpClient.post(
             route = "auth/family/create",
-            body = CreateFamilyRequest(familyName, parentNickname)
+            body = CreateFamilyRequest(familyName, parentNickname, hashedPin)
         )
     }
 

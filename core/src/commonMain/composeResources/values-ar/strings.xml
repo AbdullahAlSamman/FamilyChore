@@ -40,6 +40,7 @@
     <string name="auth_nickname_invalid_error">يجب أن يحتوي اللقب على أحرف فقط</string>
     <string name="auth_pin_invalid_length_error">يجب أن يتكون رمز PIN من 4 إلى 8 أرقام</string>
     <string name="auth_pin_not_digits_error">يجب أن يحتوي رمز PIN على أرقام فقط</string>
+    <string name="auth_pin_mismatch_error">رمزا PIN غير متطابقين</string>
 
     <!-- Validation Errors - Chore -->
     <string name="chore_name_empty_error">اسم المهمة لا يمكن أن يكون فارغاً</string>
@@ -77,6 +78,8 @@
     <string name="create_family_title">أنشئ عائلتك</string>
     <string name="create_family_name_label">اسم العائلة</string>
     <string name="create_family_nickname_label">لقبك (ولي الأمر)</string>
+    <string name="create_family_pin_label">رمز PIN الخاص بك (من 4 إلى 8 أرقام)</string>
+    <string name="create_family_pin_confirm_label">أعد إدخال رمز PIN</string>
     <string name="create_family_action">إنشاء عائلة</string>
 
     <!-- QR Scanner -->

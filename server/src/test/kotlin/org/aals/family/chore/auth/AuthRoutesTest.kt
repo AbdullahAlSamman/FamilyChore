@@ -122,7 +122,7 @@ class AuthRoutesTest {
 
     @Test
     fun `create family needs no token and returns a device credential and a parent session`() = authApp {
-        val response = postJson("/auth/family/create", CreateFamilyRequest("Browns", "Ann"), token = null)
+        val response = postJson("/auth/family/create", CreateFamilyRequest("Browns", "Ann", pin), token = null)
 
         assertEquals(HttpStatusCode.OK, response.status)
         val body = response.decode<CreateFamilyResponse>()
@@ -296,17 +296,26 @@ class AuthRoutesTest {
     }
 
     @Test
-    fun `the founding parent sets a PIN with the create-family session and signs in with it`() = authApp {
-        val created = postJson("/auth/family/create", CreateFamilyRequest("Browns", "Ann"), token = null)
+    fun `the founding parent's PIN is stored with the family and works at once`() = authApp {
+        val created = postJson("/auth/family/create", CreateFamilyRequest("Browns", "Ann", pin), token = null)
             .decode<CreateFamilyResponse>()
-        val founder = created.parentUser.id
 
-        assertEquals(HttpStatusCode.Forbidden, postJson("/auth/pin/setup", SetupPinRequest(founder, pin), created.deviceToken).status)
-        assertEquals(HttpStatusCode.OK, postJson("/auth/pin/setup", SetupPinRequest(founder, pin), created.sessionToken).status)
+        val signIn = postJson("/auth/pin/verify", VerifyPinRequest(created.parentUser.id, pin), created.deviceToken)
 
-        val signIn = postJson("/auth/pin/verify", VerifyPinRequest(founder, pin), created.deviceToken)
         assertEquals(HttpStatusCode.OK, signIn.status)
-        assertEquals(StoredToken.Session(created.familyId, founder), tokens.resolve(signIn.decode<SessionResponse>().sessionToken))
+        assertEquals(
+            StoredToken.Session(created.familyId, created.parentUser.id),
+            tokens.resolve(signIn.decode<SessionResponse>().sessionToken)
+        )
+    }
+
+    @Test
+    fun `a family is not created without a valid founder PIN`() = authApp {
+        val response = postJson("/auth/family/create", CreateFamilyRequest("Browns", "Ann", "1234"), token = null)
+
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertTrue(response.bodyAsText().contains("\"pin\""))
+        assertEquals(listOf("Smiths", "Joneses"), families.getAllFamilies().map { it.name })
     }
 
     // PIN verify

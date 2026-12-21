@@ -7,7 +7,9 @@ import org.aals.family.chore.core.domain.model.UserRole
 @Serializable
 data class CreateFamilyRequest(
     val familyName: String,
-    val parentNickname: String
+    val parentNickname: String,
+    /** SHA-256 of the founder's PIN: set with the family, so no window exists without a parent PIN. */
+    val pin: String
 )
 
 @Serializable

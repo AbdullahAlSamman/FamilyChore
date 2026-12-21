@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -23,12 +26,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.create_family_action
 import familychore.core.generated.resources.create_family_name_label
 import familychore.core.generated.resources.create_family_nickname_label
+import familychore.core.generated.resources.create_family_pin_confirm_label
+import familychore.core.generated.resources.create_family_pin_label
 import familychore.core.generated.resources.create_family_title
 import org.aals.family.chore.core.presentation.ObserveAsEvents
 import org.jetbrains.compose.resources.stringResource
@@ -38,14 +45,14 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun CreateFamilyRoot(
     onNavigateBack: () -> Unit,
-    onFamilyCreated: (String, String) -> Unit,
+    onFamilyCreated: () -> Unit,
     viewModel: CreateFamilyViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
-            is CreateFamilyEvent.FamilyCreated -> onFamilyCreated(event.familyId, event.userId)
+            CreateFamilyEvent.FamilyCreated -> onFamilyCreated()
             CreateFamilyEvent.NavigateBack -> onNavigateBack()
         }
     }
@@ -83,6 +90,7 @@ fun CreateFamilyScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -106,6 +114,30 @@ fun CreateFamilyScreen(
                 singleLine = true,
                 isError = state.nicknameError != null,
                 supportingText = state.nicknameError?.let { { Text(it.asString()) } }
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = state.pin,
+                onValueChange = { onAction(CreateFamilyAction.OnPinChange(it)) },
+                label = { Text(stringResource(Res.string.create_family_pin_label)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                isError = state.pinError != null,
+                supportingText = state.pinError?.let { { Text(it.asString()) } }
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = state.pinConfirmation,
+                onValueChange = { onAction(CreateFamilyAction.OnPinConfirmationChange(it)) },
+                label = { Text(stringResource(Res.string.create_family_pin_confirm_label)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                isError = state.pinConfirmationError != null,
+                supportingText = state.pinConfirmationError?.let { { Text(it.asString()) } }
             )
             Spacer(modifier = Modifier.height(32.dp))
             if (state.isLoading) {

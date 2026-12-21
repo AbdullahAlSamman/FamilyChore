@@ -35,6 +35,16 @@ class CreateFamilyViewModel(
             is CreateFamilyAction.OnParentNicknameChange -> {
                 _state.update { it.copy(parentNickname = action.nickname, nicknameError = null) }
             }
+            is CreateFamilyAction.OnPinChange -> {
+                if (action.pin.length <= AuthValidator.PIN_MAX_LENGTH) {
+                    _state.update { it.copy(pin = action.pin, pinError = null, pinConfirmationError = null) }
+                }
+            }
+            is CreateFamilyAction.OnPinConfirmationChange -> {
+                if (action.pin.length <= AuthValidator.PIN_MAX_LENGTH) {
+                    _state.update { it.copy(pinConfirmation = action.pin, pinConfirmationError = null) }
+                }
+            }
             CreateFamilyAction.OnCreateClick -> createFamily()
             CreateFamilyAction.OnBackClick -> {
                 viewModelScope.launch {
@@ -48,14 +58,22 @@ class CreateFamilyViewModel(
         val familyName = _state.value.familyName.trim()
         val parentNickname = _state.value.parentNickname.trim()
 
+        val pin = _state.value.pin
+
         val familyNameError = AuthValidator.validateFamilyName(familyName)
         val nicknameError = AuthValidator.validateNickname(parentNickname)
+        val pinError = AuthValidator.validatePin(pin)
+        val pinConfirmationError = if (pinError == null) {
+            AuthValidator.validatePinConfirmation(pin, _state.value.pinConfirmation)
+        } else null
 
-        if (familyNameError != null || nicknameError != null) {
+        if (familyNameError != null || nicknameError != null || pinError != null || pinConfirmationError != null) {
             _state.update { 
                 it.copy(
                     familyNameError = familyNameError?.toUiText(),
-                    nicknameError = nicknameError?.toUiText()
+                    nicknameError = nicknameError?.toUiText(),
+                    pinError = pinError?.toUiText(),
+                    pinConfirmationError = pinConfirmationError?.toUiText()
                 )
             }
             return
@@ -65,10 +83,10 @@ class CreateFamilyViewModel(
 
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
-            authRepository.createFamily(familyName, parentNickname)
-                .onSuccess { user ->
+            authRepository.createFamily(familyName, parentNickname, pin)
+                .onSuccess {
                     _state.update { it.copy(isLoading = false) }
-                    _events.send(CreateFamilyEvent.FamilyCreated(user.familyId, user.id))
+                    _events.send(CreateFamilyEvent.FamilyCreated)
                 }
                 .onFailure { error ->
                     _state.update { it.copy(isLoading = false, error = error.toUiText()) }

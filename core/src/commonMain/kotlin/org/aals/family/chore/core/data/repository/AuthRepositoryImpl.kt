@@ -28,8 +28,9 @@ class AuthRepositoryImpl(
     private val logger: Logger
 ) : AuthRepository {
 
-    override suspend fun createFamily(familyName: String, parentNickname: String): Result<User, DataError.Network> {
+    override suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network> {
         logger.d { "Creating family: $familyName with parent: $parentNickname" }
+        val hashedPin = pin.toSha256()
         
         if (tokenStorage.getOfflineMode() == true) {
             val familyId = randomUUID()
@@ -39,11 +40,11 @@ class AuthRepositoryImpl(
                 familyId = familyId,
                 nickname = parentNickname,
                 role = UserRole.PARENT,
-                requiresPin = false
+                requiresPin = true
             )
             
             familyDao.upsertFamily(FamilyEntity(id = familyId, name = familyName))
-            userDao.upsertUser(user.toEntity())
+            userDao.upsertUser(user.toEntity().copy(pin = hashedPin))
             
             tokenStorage.saveFamilyId(familyId)
             tokenStorage.saveUserId(userId)
@@ -51,7 +52,7 @@ class AuthRepositoryImpl(
             return Result.Success(user)
         }
 
-        return pairingDataSource.createFamily(familyName, parentNickname).map { response ->
+        return pairingDataSource.createFamily(familyName, parentNickname, hashedPin).map { response ->
             logger.d { "Family created successfully: ${response.familyId}" }
             tokenStorage.saveFamilyId(response.familyId)
             tokenStorage.saveUserId(response.parentUser.id)

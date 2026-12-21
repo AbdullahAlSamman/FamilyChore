@@ -155,10 +155,7 @@ class ChoreRepositoryImpl(
                     Result.Success(Unit)
                 }
                 result is Result.Error && result.error.isServerRejection() -> {
-                    // Server rejected the change (rule violation / not found): restore the previous local state.
-                    // Exception: the system's own change to a chore the server never had (404). The chore exists
-                    // only on this device, so its local status is the only record; undoing it would make the daily
-                    // auto-reject send the same request again on every dashboard load.
+                    // Refused: restore, except a system change to a chore the server never had (404), else the auto-reject resends it daily.
                     val keepSystemChangeToLocalOnlyChore =
                         adminId == SYSTEM_ACTOR_ID && result.error == DataError.Network.NOT_FOUND
                     if (keepSystemChangeToLocalOnlyChore) {
@@ -170,8 +167,7 @@ class ChoreRepositoryImpl(
                     result
                 }
                 else -> {
-                    // No connection or 5xx: the server may or may not have it. Keep it queued; the next sync
-                    // sends it again (the server accepts a repeated status).
+                    // No connection or 5xx: keep it queued; the next sync sends it again (the server accepts a repeated status).
                     logger.w { "Status $newStatus for chore $choreId queued: ${(result as Result.Error).error}" }
                     Result.Success(Unit)
                 }
@@ -352,10 +348,7 @@ class ChoreRepositoryImpl(
         connectivityRepository.isServerReachable.dropWhile { !it }.first { !it }
     }
 
-    /**
-     * Upserts a server DTO unless this device still has a queued change for the chore (T51): the queued
-     * change is newer than the server's copy and is sent by the next sync. Caller holds [syncMutex].
-     */
+    /** Upserts a server DTO unless a newer change for the chore is still queued here (T51). Caller holds [syncMutex]. */
     private suspend fun upsertRemote(familyId: String, dto: ChoreDto) {
         val local = choreDao.getChoreById(dto.id, familyId)
         if (local != null && local.syncState != SyncState.SYNCED.name) {
@@ -365,10 +358,7 @@ class ChoreRepositoryImpl(
         writeRemote(familyId, dto, local)
     }
 
-    /**
-     * Writes a server DTO as [SyncState.SYNCED] but keeps a locally saved custom picture path: the server
-     * only knows the uploaded file name, which must not overwrite the device-local file path.
-     */
+    /** Writes a server DTO as [SyncState.SYNCED] but keeps this device's picture path over the server's file name. */
     private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?) {
         val localIcon = local?.iconName
         val remote = dto.iconName

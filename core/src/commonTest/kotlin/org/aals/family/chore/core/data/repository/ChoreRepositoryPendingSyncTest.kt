@@ -38,10 +38,7 @@ import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
-/**
- * T51: chores and status changes that did not reach the server stay queued in Room and are sent by the
- * next sync, through a real [ChoreDataSource] on a scripted server.
- */
+/** T51: changes that did not reach the server stay queued in Room until the next sync (real [ChoreDataSource], scripted server). */
 class ChoreRepositoryPendingSyncTest {
 
     private lateinit var dao: FakeChoreDao
@@ -283,10 +280,7 @@ class ChoreRepositoryPendingSyncTest {
     }
 }
 
-/**
- * A chore server in memory: create (idempotent by id), status change and list. While [down] every call
- * answers 503, which the repository treats as "not sent yet".
- */
+/** In-memory chore server: create (idempotent by id), status change, list; while [down] every call answers 503. */
 private class ScriptedChoreServer {
     var down = false
     var createAnswer: HttpStatusCode? = null

@@ -12,11 +12,7 @@ interface ChoreRepository {
     fun getChoresForFamily(familyId: String): Flow<List<Chore>>
     fun getChoresForUser(userId: String): Flow<List<Chore>>
     
-    /**
-     * Saves [chore] in Room and sends it to the server. When the server cannot be reached (or fails with 5xx)
-     * the chore stays queued and is sent by the next [syncChores]; that is still a success. An error means
-     * the server refused it for good: the chore was removed from this device and [refusedChanges] reports it.
-     */
+    /** Saves and sends [chore]; unreachable or 5xx stays queued (success), an error means refused and removed (see [refusedChanges]). */
     suspend fun createChore(chore: Chore): Result<Unit, DataError>
     suspend fun uploadPhotoProof(
         familyId: String,
@@ -29,11 +25,7 @@ interface ChoreRepository {
         choreId: String,
         proofFileId: String
     ): Result<ByteArray, DataError>
-    /**
-     * Changes the status in Room and sends it to the server. A change the server cannot receive now stays
-     * queued (success) and is sent by the next [syncChores] with its original time and [adminId]. An error
-     * means the server refused it; the local status was restored (T43).
-     */
+    /** Changes and sends the status; unreachable stays queued (success), an error means refused and restored, NOT_FOUND never saved. */
     suspend fun updateChoreStatus(
         familyId: String,
         choreId: String, 

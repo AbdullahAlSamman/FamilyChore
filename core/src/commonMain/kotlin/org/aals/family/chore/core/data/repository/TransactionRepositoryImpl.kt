@@ -100,11 +100,7 @@ class TransactionRepositoryImpl(
         }
     }
 
-    /**
-     * Sends one queued transaction. The server records an id once (a retry is answered 200 without a
-     * second points change), so sending again after a lost response is safe. A refused transaction is
-     * deleted and reported. Caller holds [syncMutex].
-     */
+    /** Sends one queued transaction (safe to resend: the server records an id once); a refused one is deleted and reported. */
     private suspend fun push(entity: TransactionEntity): PushOutcome {
         awaitedChoreOutcome(entity)?.let { return it }
         return when (val result = transactionDataSource.addTransaction(entity.toDomain())) {
@@ -124,11 +120,7 @@ class TransactionRepositoryImpl(
         }
     }
 
-    /**
-     * For a transaction held for a chore status: [PushOutcome.Waiting] while that change is still queued,
-     * [PushOutcome.Cancelled] (row deleted) when the server has another status or the chore is gone, null
-     * when it may be sent. The chore pull runs before this push, so a refused status is already replaced.
-     */
+    /** Held transaction: Waiting while its chore status is queued, Cancelled (deleted) on another status or no chore, null to send. */
     private suspend fun awaitedChoreOutcome(entity: TransactionEntity): PushOutcome? {
         val choreId = entity.awaitsChoreId ?: return null
         val chore = choreDao.getChoreById(choreId, entity.familyId)

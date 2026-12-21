@@ -422,12 +422,7 @@ abstract class BaseDashboardViewModel<R : Any>(
         )
     }
 
-    /**
-     * The server is back. After a failed load, load again. Otherwise reload: the reload sends queued
-     * changes and pulls what changed during the outage into Room ([sendQueuedChanges]), and reloads the
-     * user and members (the dashboard may have opened from saved data); then tell the user. While loading,
-     * the running load already talks to the server.
-     */
+    /** Server back: load again after a failed load, else reload (sends the queue, pulls the outage, reloads members) and tell the user. */
     private fun onServerReconnected() {
         when (val current = _state.value) {
             is DashboardState.Error -> {

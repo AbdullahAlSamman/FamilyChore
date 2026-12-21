@@ -20,10 +20,7 @@ internal sealed interface PushOutcome {
     data class Refused(val error: DataError) : PushOutcome
 }
 
-/**
- * Errors where the server answered and refused the change, so sending it again cannot succeed.
- * Everything else (no connection, timeouts, 5xx, unknown) is ambiguous: the server may already have applied it.
- */
+/** The server answered and refused, so resending cannot succeed; other errors (no connection, 5xx) may have been applied. */
 internal fun DataError.isServerRejection(): Boolean = this in setOf(
     DataError.Network.BAD_REQUEST,
     DataError.Network.CONFLICT,

@@ -60,6 +60,7 @@ class ChoreRepositoryPendingSyncTest {
     fun setUp() {
         dao = FakeChoreDao()
         tokenStorage = FakeTokenStorage()
+        tokenStorage.signIn("parent1")
         server = ScriptedChoreServer()
         pictures = RecordingPictureUploads(server.calls)
         repository = ChoreRepositoryImpl(
@@ -94,7 +95,7 @@ class ChoreRepositoryPendingSyncTest {
         assertThat(server.calls).containsExactly("POST c1", "GET")
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
 
-        val update = repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
+        val update = repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
 
         assertThat(update).isEqualTo(Result.Success(Unit))
         assertThat(server.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING_APPROVAL)
@@ -107,7 +108,7 @@ class ChoreRepositoryPendingSyncTest {
         repository.createChore(chore)
         server.down = false
 
-        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
 
         assertThat(result).isEqualTo(Result.Success(Unit))
         assertThat(server.calls).containsExactly("POST c1", "PATCH c1 PENDING_APPROVAL")
@@ -121,6 +122,7 @@ class ChoreRepositoryPendingSyncTest {
         dao.upsertChore(chore.toEntity())
         server.down = true
         now = ACTION_TIME
+        tokenStorage.signIn("child1")
         repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
         server.down = false
         now = ACTION_TIME + 5 * 60 * 60 * 1000L // five hours later
@@ -140,7 +142,7 @@ class ChoreRepositoryPendingSyncTest {
     fun `a status change made before the create reached the server is sent after the create`() = runTest {
         server.down = true
         repository.createChore(chore)
-        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
         server.down = false
 
         repository.syncChores("family1")
@@ -156,7 +158,7 @@ class ChoreRepositoryPendingSyncTest {
         server.chores["c1"] = chore.toDto()
         dao.upsertChore(chore.toEntity())
         server.down = true
-        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
         // Reads work, the write still fails (5xx): the change stays queued.
         server.down = false
         server.statusAnswer = HttpStatusCode.InternalServerError
@@ -203,7 +205,7 @@ class ChoreRepositoryPendingSyncTest {
         server.chores["c1"] = chore.toDto(status = ChoreStatus.APPROVED)
         dao.upsertChore(chore.toEntity())
         server.down = true
-        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
         server.down = false
         server.statusAnswer = HttpStatusCode.Conflict
 
@@ -224,7 +226,7 @@ class ChoreRepositoryPendingSyncTest {
         server.createAnswer = HttpStatusCode.BadRequest
 
         repository.refusedChanges.test {
-            val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
+            val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
 
             // The dashboard turns NOT_FOUND into "never saved on the server"; no second message.
             assertThat(result).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
@@ -287,7 +289,7 @@ class ChoreRepositoryPendingSyncTest {
     fun `a new status after a refused earlier status on a just-created chore is applied`() = runTest {
         server.down = true
         repository.createChore(chore)
-        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
         server.down = false
         server.refuseStatus = ChoreStatus.PENDING_APPROVAL to HttpStatusCode.BadRequest
 
@@ -386,11 +388,95 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
+    fun `with no one signed in nothing is sent and nothing is deleted`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        server.down = false
+        tokenStorage.clearAuth()
+
+        repository.syncChores("family1")
+
+        assertThat(server.calls).containsExactly("GET")
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `another user's queued change waits without holding back the signed-in user's`() = runTest {
+        val other = chore.copy(id = "c2", assignedTo = "child2")
+        server.chores["c1"] = chore.toDto()
+        server.chores["c2"] = other.toDto()
+        dao.upsertChore(chore.toEntity())
+        dao.upsertChore(other.toEntity())
+        server.down = true
+        tokenStorage.signIn("child1")
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        tokenStorage.signIn("child2")
+        now += 1
+        repository.updateChoreStatus("family1", "c2", ChoreStatus.PENDING_APPROVAL, adminId = "child2")
+        server.down = false
+
+        repository.syncChores("family1")
+
+        assertThat(server.calls).containsExactly("PATCH c2 PENDING_APPROVAL", "GET")
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.PENDING_UPDATE.name)
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING_APPROVAL.name)
+
+        tokenStorage.signIn("child1")
+        repository.syncChores("family1")
+
+        assertThat(server.statusRequests.last().adminId).isEqualTo("child1")
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `changes the device made for itself before server upkeep are dropped unreported`() = runTest {
+        server.chores["c1"] = chore.toDto()
+        dao.upsertChore(
+            chore.toEntity().copy(
+                status = ChoreStatus.REJECTED.name, syncState = SyncState.PENDING_UPDATE.name,
+                pendingAdminId = SYSTEM_ACTOR_ID, pendingActionAt = 5L, confirmedStatus = ChoreStatus.PENDING.name,
+            )
+        )
+        dao.upsertChore(
+            chore.toEntity().copy(id = "t1_2026-12-21", parentChoreId = "t1", syncState = SyncState.PENDING_CREATE.name)
+        )
+
+        repository.refusedChanges.test {
+            repository.syncChores("family1")
+            expectNoEvents()
+        }
+
+        assertThat(server.calls).containsExactly("GET")
+        assertThat(dao.chores.containsKey("t1_2026-12-21")).isEqualTo(false)
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `a new status replaces another user's queued status on the same chore`() = runTest {
+        server.chores["c1"] = chore.toDto()
+        dao.upsertChore(chore.toEntity())
+        server.down = true
+        tokenStorage.signIn("child1")
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        server.down = false
+        tokenStorage.signIn("parent1")
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.REJECTED, adminId = "parent1")
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(server.calls).containsExactly("PATCH c1 REJECTED")
+        assertThat(server.statusRequests.single().adminId).isEqualTo("parent1")
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.REJECTED.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
     fun `offline mode saves chores as synced and never talks to the server`() = runTest {
         tokenStorage.setOfflineMode(true)
 
         repository.createChore(chore)
-        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL)
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "parent1")
         repository.syncChores("family1")
 
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)

@@ -186,31 +186,72 @@ class ChoreRepositoryImpl(
         }
     }
 
-    /** Sends every queued create, then every queued status change, oldest first. Caller holds [syncMutex]. */
+    /**
+     * Sends the signed-in user's queued creates, then their queued status changes, oldest first; other
+     * users' changes wait (see [sessionUserId]). Caller holds [syncMutex].
+     */
     private suspend fun pushPendingChores(familyId: String) {
-        val pending = choreDao.getPendingChores(familyId)
+        val pending = choreDao.getPendingChores(familyId).filterNot { dropIfDeviceMade(it) }
         if (pending.isEmpty()) return
-        logger.i { "Sending ${pending.size} queued chore change(s) for family $familyId" }
+        val actor = tokenStorage.sessionUserId()
+        if (actor == null) {
+            logger.i { "${pending.size} queued chore change(s) for family $familyId wait for their user to sign in" }
+            return
+        }
+        logger.i { "Sending queued chore changes of user $actor for family $familyId (${pending.size} queued)" }
         // Stop at the first unsent change: keeps order, avoids repeated timeouts.
-        for (entity in pending.filter { it.syncState == SyncState.PENDING_CREATE.name }) {
+        for (entity in pending.filter { it.syncState == SyncState.PENDING_CREATE.name && it.createdBy == actor }) {
             if (pushCreate(entity) == PushOutcome.Queued) return
         }
         val updates = choreDao.getPendingChores(familyId)
-            .filter { it.syncState == SyncState.PENDING_UPDATE.name }
+            .filter { it.syncState == SyncState.PENDING_UPDATE.name && it.pendingAdminId == actor }
             .sortedBy { it.pendingActionAt ?: it.updatedAt }
         for (entity in updates) {
             if (pushStatus(entity) == PushOutcome.Queued) return
         }
     }
 
-    /** Sends one chore's queued create, then its status change. Caller holds [syncMutex]. */
+    /**
+     * Drops, unreported, a change the device made for itself before T40 (a generated instance or a
+     * system/unattributed status); the server's chore job makes these now. Returns true if dropped.
+     */
+    private suspend fun dropIfDeviceMade(entity: ChoreEntity): Boolean {
+        when {
+            entity.syncState == SyncState.PENDING_CREATE.name && entity.parentChoreId != null -> {
+                logger.i { "Dropping device-generated chore instance ${entity.id}; the server creates instances" }
+                choreDao.deleteChore(entity.id, entity.familyId)
+            }
+            entity.syncState == SyncState.PENDING_UPDATE.name &&
+                (entity.pendingAdminId == null || entity.pendingAdminId == SYSTEM_ACTOR_ID) -> {
+                logger.i { "Dropping unattributed queued status ${entity.status} of chore ${entity.id}" }
+                choreDao.upsertChore(entity.copy(status = entity.confirmedStatus ?: entity.status).synced())
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /**
+     * Sends one chore's queued create, then its status change, before a new status. Another user's
+     * create waits (Queued); another user's status is replaced by the new one. Caller holds [syncMutex].
+     */
     private suspend fun pushPendingChore(entity: ChoreEntity, reportRefusedCreate: Boolean): PushOutcome {
+        if (dropIfDeviceMade(entity)) return PushOutcome.Pushed
+        val actor = tokenStorage.sessionUserId()
         if (entity.syncState == SyncState.PENDING_CREATE.name) {
+            if (entity.createdBy != actor) return PushOutcome.Queued
             val created = pushCreate(entity, reportRefusedCreate)
             if (created != PushOutcome.Pushed) return created
         }
         val afterCreate = choreDao.getChoreById(entity.id, entity.familyId) ?: return PushOutcome.Pushed
-        return if (afterCreate.syncState == SyncState.PENDING_UPDATE.name) pushStatus(afterCreate) else PushOutcome.Pushed
+        if (afterCreate.syncState != SyncState.PENDING_UPDATE.name) return PushOutcome.Pushed
+        if (dropIfDeviceMade(afterCreate)) return PushOutcome.Pushed
+        if (afterCreate.pendingAdminId != actor) {
+            logger.i { "Queued status ${afterCreate.status} of chore ${entity.id} by ${afterCreate.pendingAdminId} replaced by $actor's change" }
+            choreDao.upsertChore(afterCreate.copy(status = afterCreate.confirmedStatus ?: afterCreate.status).synced())
+            return PushOutcome.Pushed
+        }
+        return pushStatus(afterCreate)
     }
 
     /** Sends a queued create and its picture; a refused create is deleted and reported. Caller holds [syncMutex]. */

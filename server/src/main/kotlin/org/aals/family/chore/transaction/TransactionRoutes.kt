@@ -9,8 +9,8 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.auth.authenticate
 import org.aals.family.chore.auth.AUTH_BEARER
-import org.aals.family.chore.auth.requireFamilyMember
 import org.aals.family.chore.auth.requireParent
+import org.aals.family.chore.auth.requireSession
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
 import org.aals.family.chore.domain.repository.FamilyRepository
@@ -28,7 +28,7 @@ fun Route.transactionRoutes(
     route("/{familyId}/transactions") {
         get {
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
-            call.requireFamilyMember(familyId) ?: return@get
+            call.requireSession(familyId) ?: return@get
             val userId = call.request.queryParameters["userId"]
             
             val transactions = if (userId != null) {

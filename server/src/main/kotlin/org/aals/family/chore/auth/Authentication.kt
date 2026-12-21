@@ -24,7 +24,7 @@ const val AUTH_BEARER = "bearer"
 sealed interface CallerPrincipal {
     val familyId: String
 
-    /** A paired device with no user signed in: may list members and start a session. */
+    /** A paired device with no user signed in: may only list members and start a session, not read family data. */
     data class Device(override val familyId: String) : CallerPrincipal
 
     /** A signed-in user; [role] comes from the user row, so a role change applies at once. */

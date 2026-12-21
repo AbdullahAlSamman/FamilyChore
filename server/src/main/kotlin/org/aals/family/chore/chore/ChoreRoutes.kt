@@ -20,7 +20,6 @@ import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.validation.ChoreValidator
 import org.aals.family.chore.auth.AUTH_BEARER
-import org.aals.family.chore.auth.requireFamilyMember
 import org.aals.family.chore.auth.requireParent
 import org.aals.family.chore.auth.requireSession
 import org.aals.family.chore.core.domain.model.UserRole
@@ -51,7 +50,7 @@ fun Route.choreRoutes(
     route("/family/{familyId}/chores") {
         get {
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
-            call.requireFamilyMember(familyId) ?: return@get
+            call.requireSession(familyId) ?: return@get
             val userId = call.request.queryParameters["userId"]
             
             val chores = if (userId != null) {
@@ -296,7 +295,7 @@ fun Route.choreRoutes(
         get("/{choreId}/image") {
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
-            call.requireFamilyMember(familyId) ?: return@get
+            call.requireSession(familyId) ?: return@get
             
             val chores = choreRepository.getChoresByFamily(familyId)
             val chore = chores.find { it.id == choreId }

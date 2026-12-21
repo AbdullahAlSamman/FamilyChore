@@ -162,28 +162,32 @@ class DataRoutesAccessTest {
     // Reads
 
     @Test
-    fun `chore list needs a token of the family`() = dataApp {
+    fun `chore list needs a user session of the family`() = dataApp {
         assertEquals(HttpStatusCode.Unauthorized, getWith("/family/f1/chores", null).status)
         assertEquals(HttpStatusCode.Forbidden, getWith("/family/f1/chores", fixture.session("p2")).status)
-        assertEquals(HttpStatusCode.OK, getWith("/family/f1/chores", fixture.device()).status)
+        assertEquals(HttpStatusCode.Forbidden, getWith("/family/f1/chores", fixture.device()).status)
+        assertEquals(HttpStatusCode.OK, getWith("/family/f1/chores", fixture.session("u1")).status)
     }
 
     @Test
-    fun `transaction list needs a token of the family`() = dataApp {
+    fun `transaction list needs a user session of the family`() = dataApp {
         assertEquals(HttpStatusCode.Unauthorized, getWith("/f1/transactions", null).status)
-        assertEquals(HttpStatusCode.Forbidden, getWith("/f1/transactions", fixture.device("f2")).status)
+        assertEquals(HttpStatusCode.Forbidden, getWith("/f1/transactions", fixture.session("p2")).status)
+        assertEquals(HttpStatusCode.Forbidden, getWith("/f1/transactions", fixture.device()).status)
         assertEquals(HttpStatusCode.OK, getWith("/f1/transactions", fixture.session("u1")).status)
     }
 
     @Test
-    fun `proof and image downloads need a token of the family`() = dataApp {
+    fun `proof and image downloads need a user session of the family`() = dataApp {
         val fileId = Json.parseToJsonElement(uploadImage("/family/f1/chores/photo/proof", fixture.session("u1")).bodyAsText())
             .jsonObject.getValue("fileId").jsonPrimitive.content
         val proofPath = "/family/f1/chores/photo/proof/${fileId.removePrefix("f1/photo/")}"
 
         assertEquals(HttpStatusCode.Unauthorized, getWith(proofPath, null).status)
         assertEquals(HttpStatusCode.Forbidden, getWith(proofPath, fixture.session("p2")).status)
-        assertEquals(HttpStatusCode.OK, getWith(proofPath, fixture.device()).status)
+        assertEquals(HttpStatusCode.Forbidden, getWith(proofPath, fixture.device()).status)
+        assertEquals(HttpStatusCode.OK, getWith(proofPath, fixture.session("p1")).status)
+        assertEquals(HttpStatusCode.Forbidden, getWith("/family/f1/chores/c1/image", fixture.device()).status)
         assertEquals(HttpStatusCode.Forbidden, getWith("/family/f1/chores/c1/image", fixture.session("p2")).status)
     }
 
@@ -283,7 +287,7 @@ class DataRoutesAccessTest {
     // WebSocket
 
     @Test
-    fun `chore WebSocket needs a token of the family`() = dataApp {
+    fun `chore WebSocket needs a user session of the family`() = dataApp {
         val wsClient = createClient { install(WebSockets) }
 
         val unauthenticated = runCatching { wsClient.webSocket("/family/f1/chores/ws") {} }
@@ -295,10 +299,16 @@ class DataRoutesAccessTest {
         }
         assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, otherFamilyClose?.code)
 
-        // A family device is registered for updates: a broadcast reaches it.
+        var deviceClose: CloseReason? = null
+        wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.device()) }) {
+            deviceClose = closeReason.await()
+        }
+        assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, deviceClose?.code)
+
+        // A signed-in member is registered for updates: a broadcast reaches them.
         val update = runBlocking { chores.getChoreById("c1") }!!.toDto()
         var received: String? = null
-        wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.device()) }) {
+        wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.session("u1")) }) {
             received = withTimeout(5_000) {
                 // The server registers the session just after the upgrade; resend until it arrives.
                 val sender = launch { while (true) { sessions.broadcastChoreUpdate("f1", update); delay(50) } }

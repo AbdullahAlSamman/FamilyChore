@@ -14,7 +14,10 @@ data class CreateFamilyRequest(
 data class CreateFamilyResponse(
     val familyId: String,
     val parentUser: User,
-    val token: String
+    /** Family-scoped device credential; kept on logout so the device can sign a user in again. */
+    val deviceToken: String,
+    /** Session of [parentUser]; cleared on logout. */
+    val sessionToken: String
 )
 
 @Serializable
@@ -43,7 +46,21 @@ data class ConfirmPairingRequest(
 data class ConfirmPairingResponse(
     val familyId: String,
     val user: User,
-    val token: String
+    /** Family-scoped device credential; a user session comes from PIN verify or [StartSessionRequest]. */
+    val deviceToken: String
+)
+
+/** Signs in a child that needs no PIN; sent with the device credential. */
+@Serializable
+data class StartSessionRequest(
+    val userId: String
+)
+
+/** Answer to PIN verify and [StartSessionRequest]: the signed-in user and its session token. */
+@Serializable
+data class SessionResponse(
+    val user: User,
+    val sessionToken: String
 )
 
 @Serializable

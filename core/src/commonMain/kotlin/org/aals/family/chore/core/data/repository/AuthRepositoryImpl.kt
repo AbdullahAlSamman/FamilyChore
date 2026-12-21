@@ -55,7 +55,7 @@ class AuthRepositoryImpl(
             logger.d { "Family created successfully: ${response.familyId}" }
             tokenStorage.saveFamilyId(response.familyId)
             tokenStorage.saveUserId(response.parentUser.id)
-            tokenStorage.saveToken(response.token)
+            tokenStorage.saveToken(response.sessionToken)
             response.parentUser
         }
     }
@@ -154,7 +154,7 @@ class AuthRepositoryImpl(
             logger.d { "Pairing confirmed for family: ${response.familyId}" }
             tokenStorage.saveFamilyId(response.familyId)
             tokenStorage.saveUserId(response.user.id)
-            tokenStorage.saveToken(response.token)
+            tokenStorage.saveToken(response.deviceToken)
             response.user
         }
     }

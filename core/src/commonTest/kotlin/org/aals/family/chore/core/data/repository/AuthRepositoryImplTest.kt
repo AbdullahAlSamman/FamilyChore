@@ -71,7 +71,8 @@ class AuthRepositoryImplTest {
         val expectedResponse = CreateFamilyResponse(
             familyId = "family123",
             parentUser = User("user123", "family123", "Dad", UserRole.PARENT, 0),
-            token = "jwt_token"
+            deviceToken = "device_token",
+            sessionToken = "jwt_token"
         )
         val engine = MockEngine { request ->
             respond(

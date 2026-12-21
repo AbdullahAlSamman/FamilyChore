@@ -13,4 +13,5 @@ interface FamilyRepository {
     suspend fun getUser(id: String): User?
     suspend fun setPin(userId: String, pin: String)
     suspend fun verifyPin(userId: String, pin: String): Boolean
+    suspend fun hasPin(userId: String): Boolean
 }

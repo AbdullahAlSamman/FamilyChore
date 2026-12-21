@@ -1,27 +1,31 @@
 package org.aals.family.chore.auth
 
-import java.util.UUID
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 
-class PairingManager {
+class PairingManager(
+    private val random: SecureRandom = SecureRandom(),
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     private val tokens = ConcurrentHashMap<String, PairingSession>()
 
     data class PairingSession(
         val familyId: String,
-        val createdAt: Long = System.currentTimeMillis()
+        val createdAt: Long
     )
 
     fun generateToken(familyId: String): String {
-        val token = UUID.randomUUID().toString().take(6).uppercase() // Short code for QR
-        tokens[token] = PairingSession(familyId)
+        // QR-only, so length costs nothing; 256 bits makes guessing a live code infeasible.
+        val token = random.nextUrlToken()
+        tokens[token] = PairingSession(familyId, createdAt = clock())
         return token
     }
 
     fun validateToken(token: String): String? {
         val session = tokens[token] ?: return null
         // Expire after 10 minutes
-        if (System.currentTimeMillis() - session.createdAt > 10.minutes.inWholeMilliseconds) {
+        if (clock() - session.createdAt > 10.minutes.inWholeMilliseconds) {
             tokens.remove(token)
             return null
         }

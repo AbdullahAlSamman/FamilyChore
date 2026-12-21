@@ -1,6 +1,7 @@
 package org.aals.family.chore.data.repository
 
 import co.touchlab.kermit.Logger
+import org.aals.family.chore.auth.nextUrlToken
 import org.aals.family.chore.core.domain.util.toSha256
 import org.aals.family.chore.data.local.AuthTokensTable
 import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
@@ -11,7 +12,6 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.security.SecureRandom
-import java.util.Base64
 
 class SqlAuthTokenRepository(
     private val random: SecureRandom = SecureRandom(),
@@ -42,8 +42,7 @@ class SqlAuthTokenRepository(
     }
 
     private suspend fun issue(kind: String, familyId: String, userId: String?): String {
-        val bytes = ByteArray(TOKEN_BYTES).also(random::nextBytes)
-        val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        val token = random.nextUrlToken()
         dbQuery {
             AuthTokensTable.insert {
                 it[tokenHash] = token.toSha256()
@@ -58,7 +57,6 @@ class SqlAuthTokenRepository(
     }
 
     private companion object {
-        const val TOKEN_BYTES = 32
         const val KIND_DEVICE = "DEVICE"
         const val KIND_SESSION = "SESSION"
     }

@@ -4,7 +4,7 @@
 The `:server` module contains the Ktor backend application. It serves as the local family hub, managing data isolation and synchronization between family members.
 
 ## Key Features
-- **Pairing & Onboarding**: Handles QR-based family setup and device pairing via short-lived tokens.
+- **Pairing & Onboarding**: Handles QR-based family setup and device pairing via short-lived tokens. A pairing code is 32 `SecureRandom` bytes as Base64url (43 characters, T40; was 6 hex characters) from the shared `nextUrlToken()`, valid 10 minutes and consumed once. It only travels inside the QR, so its length costs users nothing and guessing a live code is infeasible.
 - **PIN Authentication**: Implements user-specific 4-digit PIN verification.
 - **Points Economy**: Manages family transactions (Chores, Bonuses, Penalties) and reward catalogs.
 - **Family Isolation**: Implements multi-tenancy using scoped routing and `familyId` identifiers.
@@ -32,4 +32,5 @@ The `:server` module contains the Ktor backend application. It serves as the loc
 - Integration tests are located in `src/test`.
 - Uses `ktor-server-test-host` for endpoint verification (`PhotoProofRoutesTest`: proof history stays downloadable, non-proof files in a chore folder get 404; `IdValidationRoutesTest`: over-long chore/transaction ids get 400 and are not stored, UUID ids are created, a missing chore id still gets a server id, a retried transaction gets 200 and is stored once, another family's transaction id gets 409; `SqlTransactionRepositoryTest`: the same transaction twice changes the points once, another family's id changes nothing; `ChoreIconNameRoutesTest`: a long local image path and an uploaded file with a long name are stored as the icon, exactly the cap is accepted and one character over gets 400).
 - `SqlAuthTokenRepositoryTest`: device and session tokens resolve to their family/user, unknown and revoked tokens do not, only the hash is stored, tokens are 43 url-safe characters and unique. `AuthenticationTest`: missing, unknown (incl. legacy `dummy-jwt-*`) and revoked tokens get 401, a session of a user outside the token's family gets 401, a device credential passes the family guard but not session/parent, a child passes member/session but not parent, a parent passes all, another family's token gets 403, a role change applies on the next request, a guard outside `authenticate` answers 401.
+- `PairingManagerTest`: codes are 43 url-safe characters and unique, resolve to their family up to 10 minutes and not after, are consumed once, unknown codes are rejected.
 - Coverage: `./gradlew :server:koverHtmlReport` (report in `server/build/reports/kover/html/`). The server is also part of the merged root report (`./gradlew :koverHtmlReport`).

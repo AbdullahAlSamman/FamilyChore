@@ -1,0 +1,3 @@
+/* Permission texts shown by iOS. Kept here because iOS reads them from the app bundle, not from composeResources. */
+"NSCameraUsageDescription" = "Family Chore uses the camera to scan the family QR code and to take chore photo proofs and profile pictures.";
+"NSLocalNetworkUsageDescription" = "Family Chore finds and connects to your family server on the local network.";

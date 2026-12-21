@@ -4,5 +4,25 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ar</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_familychore._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Family Chore uses the camera to scan the family QR code and to take chore photo proofs and profile pictures.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Family Chore finds and connects to your family server on the local network.</string>
 </dict>
 </plist>

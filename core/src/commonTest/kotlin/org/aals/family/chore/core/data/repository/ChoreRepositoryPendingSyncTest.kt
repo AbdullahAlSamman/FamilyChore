@@ -30,6 +30,9 @@ import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
+import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
+import org.aals.family.chore.core.domain.repository.ChoreImageRepository
+import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.TimeProvider
@@ -44,6 +47,7 @@ class ChoreRepositoryPendingSyncTest {
     private lateinit var dao: FakeChoreDao
     private lateinit var tokenStorage: FakeTokenStorage
     private lateinit var server: ScriptedChoreServer
+    private lateinit var pictures: RecordingPictureUploads
     private lateinit var repository: ChoreRepositoryImpl
     private var now = 1_000L
 
@@ -57,10 +61,11 @@ class ChoreRepositoryPendingSyncTest {
         dao = FakeChoreDao()
         tokenStorage = FakeTokenStorage()
         server = ScriptedChoreServer()
+        pictures = RecordingPictureUploads(server.calls)
         repository = ChoreRepositoryImpl(
             choreDao = dao,
             choreDataSource = server.dataSource(),
-            choreImageRepository = NoOpChoreImageRepository(),
+            choreImageRepository = pictures,
             tokenStorage = tokenStorage,
             connectivityRepository = FakeReachability(),
             timeProvider = object : TimeProvider { override fun now() = now },
@@ -257,6 +262,130 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
+    fun `a refused queued status goes back to the server status even when the pull fails`() = runTest {
+        server.chores["c1"] = chore.toDto(status = ChoreStatus.PENDING_APPROVAL)
+        dao.upsertChore(chore.toEntity().copy(status = ChoreStatus.PENDING_APPROVAL.name))
+        server.down = true
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+        server.down = false
+        server.statusAnswer = HttpStatusCode.Conflict
+        server.listAnswer = HttpStatusCode.InternalServerError
+
+        repository.refusedChanges.test {
+            repository.syncChores("family1")
+
+            assertThat(awaitItem()).isEqualTo(RefusedChange.ChoreStatusChange("family1", "Dishes"))
+        }
+        // SYNCED with the server's status: a bonus held for APPROVED is cancelled, not sent.
+        val row = dao.chores.getValue("c1")
+        assertThat(row.status).isEqualTo(ChoreStatus.PENDING_APPROVAL.name)
+        assertThat(row.syncState).isEqualTo(SyncState.SYNCED.name)
+        assertThat(row.confirmedStatus).isNull()
+    }
+
+    @Test
+    fun `a new status after a refused earlier status on a just-created chore is applied`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        server.down = false
+        server.refuseStatus = ChoreStatus.PENDING_APPROVAL to HttpStatusCode.BadRequest
+
+        repository.refusedChanges.test {
+            val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.REJECTED, adminId = "parent1")
+
+            assertThat(result).isEqualTo(Result.Success(Unit))
+            assertThat(awaitItem()).isEqualTo(RefusedChange.ChoreStatusChange("family1", "Dishes"))
+            expectNoEvents()
+        }
+        assertThat(server.calls).containsExactly("POST c1", "PATCH c1 PENDING_APPROVAL", "PATCH c1 REJECTED")
+        assertThat(server.chores.getValue("c1").status).isEqualTo(ChoreStatus.REJECTED)
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.REJECTED.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `a system status change on a queued chore whose create is refused is reported`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        server.down = false
+        server.createAnswer = HttpStatusCode.Conflict
+
+        repository.refusedChanges.test {
+            val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.REJECTED, adminId = SYSTEM_ACTOR_ID)
+
+            assertThat(result).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
+            assertThat(awaitItem()).isEqualTo(RefusedChange.ChoreCreate("family1", "Dishes"))
+        }
+        assertThat(dao.chores.containsKey("c1")).isEqualTo(false)
+    }
+
+    @Test
+    fun `a queued create sends no device path and uploads the picture after the create`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        dao.updateChoreIcon("c1", "family1", PICTURE)
+        server.down = false
+
+        repository.syncChores("family1")
+
+        assertThat(server.creates.single().iconName).isNull()
+        assertThat(server.calls).containsExactly("POST c1", "UPLOAD c1 $PICTURE", "GET")
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+        assertThat(dao.chores.getValue("c1").iconName).isEqualTo(PICTURE)
+    }
+
+    @Test
+    fun `a picture upload that does not get through keeps the create queued`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        dao.updateChoreIcon("c1", "family1", PICTURE)
+        server.down = false
+        pictures.answer = Result.Error(DataError.Network.REQUEST_TIMEOUT)
+
+        repository.syncChores("family1")
+
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+
+        pictures.answer = Result.Success(Unit)
+        repository.syncChores("family1")
+
+        assertThat(server.calls.filter { it.startsWith("UPLOAD") }).containsExactly("UPLOAD c1 $PICTURE", "UPLOAD c1 $PICTURE")
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `a refused picture upload keeps the chore without it`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        dao.updateChoreIcon("c1", "family1", PICTURE)
+        server.down = false
+        pictures.answer = Result.Error(DataError.Network.BAD_REQUEST)
+
+        repository.syncChores("family1")
+
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+        assertThat(server.calls.count { it.startsWith("UPLOAD") }).isEqualTo(1)
+    }
+
+    @Test
+    fun `a picture the server will never take does not block the queue`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        dao.updateChoreIcon("c1", "family1", PICTURE)
+        repository.createChore(chore.copy(id = "c2", createdAt = 2L))
+        server.down = false
+        pictures.answer = Result.Error(DataError.Network.PAYLOAD_TOO_LARGE)
+
+        repository.syncChores("family1")
+
+        assertThat(server.calls).containsExactly("POST c1", "UPLOAD c1 $PICTURE", "POST c2", "GET")
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+        assertThat(dao.chores.getValue("c1").iconName).isEqualTo(PICTURE)
+        assertThat(dao.chores.getValue("c2").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
     fun `offline mode saves chores as synced and never talks to the server`() = runTest {
         tokenStorage.setOfflineMode(true)
 
@@ -277,6 +406,7 @@ class ChoreRepositoryPendingSyncTest {
     private companion object {
         /** 2026-12-20 08:30 UTC. */
         const val ACTION_TIME = 1_797_755_400_000L
+        const val PICTURE = "/data/files/chore_images/c1_1.jpg"
     }
 }
 
@@ -285,9 +415,12 @@ private class ScriptedChoreServer {
     var down = false
     var createAnswer: HttpStatusCode? = null
     var statusAnswer: HttpStatusCode? = null
+    var listAnswer: HttpStatusCode? = null
+    var refuseStatus: Pair<ChoreStatus, HttpStatusCode>? = null
     val chores = linkedMapOf<String, ChoreDto>()
     val calls = mutableListOf<String>()
     val statusRequests = mutableListOf<UpdateChoreStatusRequest>()
+    val creates = mutableListOf<CreateChoreRequest>()
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonHeaders = headersOf("Content-Type", ContentType.Application.Json.toString())
 
@@ -299,6 +432,7 @@ private class ScriptedChoreServer {
                 HttpMethod.Post -> {
                     val create = json.decodeFromString<CreateChoreRequest>(body)
                     calls += "POST ${create.id}"
+                    creates += create
                     createAnswer?.let { return@MockEngine respond("", it) }
                     val dto = chores.getOrPut(create.id!!) {
                         ChoreDto(
@@ -314,12 +448,14 @@ private class ScriptedChoreServer {
                     calls += "PATCH ${change.choreId} ${change.newStatus}"
                     statusRequests += change
                     statusAnswer?.let { return@MockEngine respond("", it) }
+                    refuseStatus?.takeIf { it.first == change.newStatus }?.let { return@MockEngine respond("", it.second) }
                     val current = chores[change.choreId] ?: return@MockEngine respond("", HttpStatusCode.NotFound)
                     chores[change.choreId] = current.copy(status = change.newStatus)
                     respond("", HttpStatusCode.OK)
                 }
                 else -> {
                     calls += "GET"
+                    listAnswer?.let { return@MockEngine respond("", it) }
                     respond(json.encodeToString(ChoresResponse(chores.values.toList())), HttpStatusCode.OK, jsonHeaders)
                 }
             }
@@ -332,5 +468,17 @@ private class ScriptedChoreServer {
             baseUrlProvider = object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
             logger = Logger.withTag("ScriptedChoreServer"),
         )
+    }
+}
+
+/** Records picture uploads in the server's call log, so their order against the create is visible. */
+private class RecordingPictureUploads(
+    private val calls: MutableList<String>,
+) : ChoreImageRepository by NoOpChoreImageRepository() {
+    var answer: EmptyResult<DataError> = Result.Success(Unit)
+
+    override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> {
+        calls += "UPLOAD $choreId $filePath"
+        return answer
     }
 }

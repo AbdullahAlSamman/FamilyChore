@@ -1,6 +1,7 @@
 package org.aals.family.chore.core.data.repository
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
 import okio.FileSystem
 import okio.IOException
 import okio.Path.Companion.toPath
@@ -10,6 +11,7 @@ import okio.use
 import kotlin.time.Clock
 import org.aals.family.chore.core.data.local.ChoreImageStorage
 import org.aals.family.chore.core.data.local.dao.ChoreDao
+import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.util.DataError
@@ -51,6 +53,11 @@ class ChoreImageRepositoryImpl(
 
             choreDao.updateChoreIcon(choreId, familyId, target.toString())
             logger.d { "Saved chore image for chore $choreId -> $target" }
+
+            if (choreDao.getChoreById(choreId, familyId)?.syncState == SyncState.PENDING_CREATE.name) {
+                logger.d { "Chore $choreId is not on the server yet; its picture is sent with the queued create" }
+                return Result.Success(Unit)
+            }
 
             // Upload to server
             val uploadResult = remoteDataSource.uploadChoreImage(familyId, choreId, "${choreId}_$unique.jpg", imageBytes)
@@ -164,6 +171,24 @@ class ChoreImageRepositoryImpl(
             result
         } catch (e: Exception) {
             logger.e { "saveCustomPictureFromPath failed for chore $choreId: $e" }
+            Result.Error(DataError.Local.UNKNOWN)
+        }
+    }
+
+    override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> {
+        return try {
+            val path = filePath.toPath()
+            val fs = FileSystem.SYSTEM
+            if (!fs.exists(path)) {
+                logger.w { "Saved picture $filePath of chore $choreId is missing; not uploaded" }
+                return Result.Error(DataError.Local.UNKNOWN)
+            }
+            val bytes = fs.source(path).buffer().use { it.readByteArray() }
+            remoteDataSource.uploadChoreImage(familyId, choreId, path.name, bytes)
+        } catch (e: CancellationException) {
+            throw e // a cancelled sync leaves the create queued; never read as "upload failed"
+        } catch (e: Exception) {
+            logger.e { "uploadSavedPicture failed for chore $choreId: $e" }
             Result.Error(DataError.Local.UNKNOWN)
         }
     }

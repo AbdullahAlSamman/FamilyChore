@@ -15,7 +15,7 @@ interface ChoreImageRepository {
     /** Returns the stored chore image reference for [choreId], or null if none. */
     suspend fun getChoreImage(familyId: String, choreId: String): String?
 
-    /** Saves a custom uploaded image locally and uploads to the server. */
+    /** Saves a custom image locally and uploads it; while the chore's create is queued the sync uploads it instead. */
     suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError>
 
     /** Stores a bundled preset infographic reference for [choreId]. */
@@ -32,4 +32,7 @@ interface ChoreImageRepository {
 
     /** Saves a custom picture for [choreId] from a local file path. */
     suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError>
+
+    /** Uploads a picture already saved on this device ([filePath]) for [choreId]; the local file is kept. */
+    suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String): EmptyResult<DataError>
 }

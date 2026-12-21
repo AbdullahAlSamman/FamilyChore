@@ -49,7 +49,7 @@ New input field: add row here + validator in `core:domain/validation`.
 Strings only in `composeResources/values/strings.xml` + `values-ar/strings.xml`. `snake_case`, `[feature]_[description]` or `[feature]_[type]_[description]` (`login_btn_submit`); generic (`ok`, `cancel`, `save`) unprefixed. ViewModels use `UiText`.
 
 ## Testing
-JUnit5, AssertK, Turbine, `UnconfinedTestDispatcher`, Ktor MockEngine, in-memory Room, Okio FakeFileSystem. Fakes over mocks. Run `:core:allTests`, `:feature:dashboard:allTests`. Known unrelated failure: iOS `DataStoreTokenStorageTest` (relative paths).
+JUnit5, AssertK, Turbine, `UnconfinedTestDispatcher`, Ktor MockEngine, in-memory Room, Okio FakeFileSystem. Fakes over mocks. Run `:core:allTests`, `:feature:dashboard:allTests`. Kotlin/Native test names: no `,` `(` `)` `.` `;` `:` in backtick names.
 
 ## Run
 - Android: `./gradlew :app:androidApp:assembleDebug`

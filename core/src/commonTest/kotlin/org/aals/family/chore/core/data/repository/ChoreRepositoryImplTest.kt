@@ -86,7 +86,7 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `a dropped socket is recovered, re-checks health, catches up and reconnects`() = runTest {
+    fun `a dropped socket is recovered - re-checks health - catches up and reconnects`() = runTest {
         dataSource.sessions += flow { throw IllegalStateException("EOFException") }
         dataSource.sessions += liveSession
 
@@ -249,7 +249,7 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `status change the server does not know (404) is undone locally`() = runTest {
+    fun `status change the server does not know with 404 is undone locally`() = runTest {
         dao.upsertChore(dto.copy(status = ChoreStatus.PENDING_APPROVAL).toEntity())
         val repository = repositoryAnsweringStatusWith(HttpStatusCode.NotFound)
 
@@ -260,7 +260,7 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `status change is kept locally and queued when the server fails ambiguously (500)`() = runTest {
+    fun `status change is kept locally and queued when the server fails ambiguously with 500`() = runTest {
         dao.upsertChore(dto.copy(status = ChoreStatus.PENDING_APPROVAL).toEntity())
         val repository = repositoryAnsweringStatusWith(HttpStatusCode.InternalServerError)
 
@@ -273,7 +273,7 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `system auto-reject of a chore only this device has (404) stays rejected so it is not retried`() = runTest {
+    fun `system auto-reject of a chore only this device has with 404 stays rejected so it is not retried`() = runTest {
         dao.upsertChore(dto.copy(status = ChoreStatus.PENDING).toEntity())
         val repository = repositoryAnsweringStatusWith(HttpStatusCode.NotFound)
 
@@ -284,7 +284,7 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `system auto-reject the server refuses as a conflict (409) is still undone`() = runTest {
+    fun `system auto-reject the server refuses as a conflict with 409 is still undone`() = runTest {
         dao.upsertChore(dto.copy(status = ChoreStatus.PENDING).toEntity())
         val repository = repositoryAnsweringStatusWith(HttpStatusCode.Conflict)
 

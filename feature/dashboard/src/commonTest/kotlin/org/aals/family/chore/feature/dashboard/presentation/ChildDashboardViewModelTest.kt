@@ -212,7 +212,7 @@ class ChildDashboardViewModelTest {
     }
 
     @Test
-    fun `denied camera permission keeps the camera closed, clears the proof target and resets the request count`() = runTest {
+    fun `denied camera permission keeps the camera closed - clears the proof target and resets the request count`() = runTest {
         val viewModel = createViewModel()
         viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
 

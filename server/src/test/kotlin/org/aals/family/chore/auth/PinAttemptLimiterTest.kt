@@ -1,5 +1,9 @@
 package org.aals.family.chore.auth
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,6 +47,26 @@ class PinAttemptLimiterTest {
         assertFalse(limiter.recordFailure("u1"))
         assertFalse(limiter.recordFailure("u1"))
         assertNull(limiter.remainingLockout("u1"))
+    }
+
+    @Test
+    fun `parallel guesses cannot get more checks than the limit`() = runBlocking {
+        var checked = 0
+        coroutineScope {
+            repeat(20) {
+                launch {
+                    limiter.attempt("u1") {
+                        if (limiter.remainingLockout("u1") == null) {
+                            checked++
+                            delay(1) // the database check lets the other guesses run
+                            limiter.recordFailure("u1")
+                        }
+                    }
+                }
+            }
+        }
+
+        assertEquals(3, checked)
     }
 
     @Test

@@ -93,7 +93,7 @@ class PhotoProofRoutesTest {
 
     private suspend fun ApplicationTestBuilder.download(fileId: String) =
         client.get("/family/f1/chores/c1/proof/${fileId.removePrefix("f1/c1/")}") {
-            bearerAuth(fixture.device())
+            bearerAuth(fixture.session("p1"))
         }.status
 
     @Test

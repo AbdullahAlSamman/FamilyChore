@@ -20,10 +20,10 @@ fun Route.choreSyncRoutes(sessionManager: ChoreSessionManager) = authenticate(AU
                 close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Missing familyId"))
                 return@webSocket
             }
-            // The upgrade already passed authentication; any token of this family may listen.
+            // The upgrade already passed authentication; only a signed-in user of this family may listen.
             val caller = call.principal<CallerPrincipal>()
-            if (caller?.familyId != familyId) {
-                Logger.w { "Closed chore WebSocket for family $familyId: caller belongs to ${caller?.familyId}" }
+            if (caller !is CallerPrincipal.User || caller.familyId != familyId) {
+                Logger.w { "Closed chore WebSocket for family $familyId: no user session of this family (caller family ${caller?.familyId})" }
                 close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not allowed"))
                 return@webSocket
             }

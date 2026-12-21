@@ -32,6 +32,7 @@ dependencies {
     implementation(libs.hikaricp)
     
     testImplementation(libs.ktor.serverTestHost)
+    testImplementation(libs.ktor.client.websockets)
     testImplementation(libs.kotlin.testJunit)
 }
 

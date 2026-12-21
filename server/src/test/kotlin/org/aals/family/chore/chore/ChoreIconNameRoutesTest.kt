@@ -1,5 +1,9 @@
 package org.aals.family.chore.chore
 
+import io.ktor.client.request.bearerAuth
+import io.ktor.server.application.install
+import org.aals.family.chore.auth.TestFamilies
+import org.aals.family.chore.auth.configureAuthentication
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.post
@@ -39,13 +43,15 @@ class ChoreIconNameRoutesTest {
 
     private val testDir = File("data_test_icon_name")
     private lateinit var repository: SqlChoreRepository
+    private val fixture = TestFamilies()
 
     @BeforeTest
     fun setUp() {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(ChoresTable, ChoreProofsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable) }
+        fixture.insert()
         repository = SqlChoreRepository()
     }
 
@@ -56,11 +62,13 @@ class ChoreIconNameRoutesTest {
 
     private fun ApplicationTestBuilder.setUpRoutes() {
         install(ContentNegotiation) { json() }
-        routing { choreRoutes(repository, ChoreSessionManager(), LocalDiskFileStorage(File(testDir, "storage"))) }
+        application { configureAuthentication(fixture.tokens, fixture.families) }
+        routing { choreRoutes(repository, fixture.families, ChoreSessionManager(), LocalDiskFileStorage(File(testDir, "storage"))) }
     }
 
     private suspend fun ApplicationTestBuilder.createChore(id: String, iconName: String) =
         client.post("/family/f1/chores") {
+            bearerAuth(fixture.session("p1"))
             contentType(ContentType.Application.Json)
             setBody(
                 """{"id":"$id","familyId":"f1","name":"Dishes","description":null,"points":10,""" +
@@ -103,6 +111,7 @@ class ChoreIconNameRoutesTest {
 
         val response = client.submitFormWithBinaryData(
             url = "/family/f1/chores/$id/image",
+            block = { bearerAuth(fixture.session("p1")) },
             formData = formData {
                 append("file", byteArrayOf(1, 2, 3), Headers.build {
                     append(HttpHeaders.ContentType, "image/jpeg")

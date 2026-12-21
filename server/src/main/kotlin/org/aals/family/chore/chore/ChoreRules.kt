@@ -13,6 +13,13 @@ internal fun isChildSubmission(current: ChoreStatus, newStatus: ChoreStatus): Bo
     current in CHILD_SUBMIT_FROM &&
         (newStatus == ChoreStatus.PENDING_APPROVAL || newStatus == ChoreStatus.COMPLETED)
 
+private val CHILD_TARGETS = setOf(ChoreStatus.IN_PROGRESS, ChoreStatus.PENDING_APPROVAL, ChoreStatus.COMPLETED)
+
+/** True when a child may make this change on their own chore: start or submit open work. Deciding is for parents. */
+internal fun isChildTransition(current: ChoreStatus, newStatus: ChoreStatus): Boolean =
+    current in CHILD_SUBMIT_FROM && newStatus in CHILD_TARGETS ||
+        current == newStatus && newStatus in CHILD_TARGETS
+
 /**
  * Legal status transitions. Same-status updates are idempotent no-ops.
  * APPROVED and REJECTED are terminal.

@@ -11,6 +11,10 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import io.ktor.server.auth.authenticate
+import org.aals.family.chore.auth.AUTH_BEARER
+import org.aals.family.chore.auth.requireFamilyMember
+import org.aals.family.chore.auth.requireSession
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.domain.repository.ChoreRepository
 import org.aals.family.chore.storage.FileStorage
@@ -38,12 +42,13 @@ fun Route.photoProofRoutes(
     choreRepository: ChoreRepository,
     sessionManager: ChoreSessionManager,
     fileStorage: FileStorage
-) {
+) = authenticate(AUTH_BEARER) {
     route("/family/{familyId}/chores/{choreId}/proof") {
 
         post {
             val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val caller = call.requireSession(familyId) ?: return@post
 
             val familyChores = choreRepository.getChoresByFamily(familyId)
             val chore = familyChores.find { it.id == choreId }
@@ -52,6 +57,11 @@ fun Route.photoProofRoutes(
                     HttpStatusCode.NotFound,
                     ErrorResponse("Chore not found")
                 )
+            }
+            // Only the assignee submits proof of their own work.
+            if (chore.assignedTo != caller.userId) {
+                Logger.w { "Refused proof upload on chore $choreId by ${caller.role} ${caller.userId} (assignee ${chore.assignedTo})" }
+                return@post call.respond(HttpStatusCode.Forbidden, ErrorResponse("Not allowed"))
             }
 
             if (chore.status != ChoreStatus.PENDING && chore.status != ChoreStatus.IN_PROGRESS) {
@@ -137,6 +147,7 @@ fun Route.photoProofRoutes(
             }
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            call.requireFamilyMember(familyId) ?: return@get
 
             if (fileIdParams.any { it.isBlank() || it == "." || it == ".." || it.contains('\\') }) {
                 return@get call.respond(HttpStatusCode.BadRequest)

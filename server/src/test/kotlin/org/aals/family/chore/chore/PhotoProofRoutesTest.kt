@@ -1,5 +1,9 @@
 package org.aals.family.chore.chore
 
+import io.ktor.client.request.bearerAuth
+import io.ktor.server.application.install
+import org.aals.family.chore.auth.TestFamilies
+import org.aals.family.chore.auth.configureAuthentication
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
@@ -39,13 +43,15 @@ class PhotoProofRoutesTest {
     private val testDir = File("data_test_proof_routes")
     private lateinit var repository: SqlChoreRepository
     private lateinit var storage: LocalDiskFileStorage
+    private val fixture = TestFamilies()
 
     @BeforeTest
     fun setUp() {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(ChoresTable, ChoreProofsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable) }
+        fixture.insert()
         repository = SqlChoreRepository()
         storage = LocalDiskFileStorage(File(testDir, "storage"))
         runBlocking {
@@ -66,12 +72,14 @@ class PhotoProofRoutesTest {
 
     private fun ApplicationTestBuilder.setUpRoutes() {
         install(ContentNegotiation) { json() }
+        application { configureAuthentication(fixture.tokens, fixture.families) }
         routing { photoProofRoutes(repository, ChoreSessionManager(), storage) }
     }
 
     private suspend fun ApplicationTestBuilder.upload(name: String): String {
         val response = client.submitFormWithBinaryData(
             url = "/family/f1/chores/c1/proof",
+            block = { bearerAuth(fixture.session("u1")) },
             formData = formData {
                 append("file", byteArrayOf(1, 2, 3), Headers.build {
                     append(HttpHeaders.ContentType, "image/jpeg")
@@ -84,7 +92,9 @@ class PhotoProofRoutesTest {
     }
 
     private suspend fun ApplicationTestBuilder.download(fileId: String) =
-        client.get("/family/f1/chores/c1/proof/${fileId.removePrefix("f1/c1/")}").status
+        client.get("/family/f1/chores/c1/proof/${fileId.removePrefix("f1/c1/")}") {
+            bearerAuth(fixture.device())
+        }.status
 
     @Test
     fun `declined and new proofs both stay downloadable`() = testApplication {

@@ -15,6 +15,7 @@ import org.aals.family.chore.core.data.remote.TransactionDataSource
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
 import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.util.DataError
@@ -54,7 +55,12 @@ class TransactionRepositoryImpl(
             return Result.Success(Unit)
         }
         return syncMutex.withLock {
-            pushPendingTransactions(familyId)
+            val session = tokenStorage.getSession()
+            if (session == null) {
+                logger.i { "No one signed in; transactions of family $familyId sync after the next sign-in" }
+                return@withLock Result.Success(Unit)
+            }
+            pushPendingTransactions(familyId, session)
             // Server rows replace local ones as SYNCED; queued rows are not on the server yet.
             transactionDataSource.getTransactions(familyId)
                 .onSuccess { transactions ->
@@ -81,7 +87,9 @@ class TransactionRepositoryImpl(
                 awaitsChoreStatus = awaits?.status?.name
             )
             transactionDao.insertTransaction(queued)
-            when (val outcome = push(queued)) {
+            // Signed out meanwhile: waits for its user.
+            val session = tokenStorage.sessionFor(queued.adminId) ?: return@withLock Result.Success(Unit)
+            when (val outcome = push(queued, session)) {
                 is PushOutcome.Refused -> Result.Error(outcome.error)
                 PushOutcome.Cancelled -> Result.Error(DataError.Network.CONFLICT)
                 else -> Result.Success(Unit)
@@ -89,26 +97,21 @@ class TransactionRepositoryImpl(
         }
     }
 
-    /** Sends the signed-in user's queued transactions, oldest first; others wait (see [sessionUserId]). Caller holds [syncMutex]. */
-    private suspend fun pushPendingTransactions(familyId: String) {
+    /** Sends the signed-in user's queued transactions, oldest first; others wait (see [sessionFor]). Caller holds [syncMutex]. */
+    private suspend fun pushPendingTransactions(familyId: String, session: UserSession) {
         val pending = transactionDao.getPendingTransactions(familyId)
         if (pending.isEmpty()) return
-        val actor = tokenStorage.sessionUserId()
-        if (actor == null) {
-            logger.i { "${pending.size} queued transaction(s) for family $familyId wait for their user to sign in" }
-            return
-        }
-        logger.i { "Sending queued transactions of user $actor for family $familyId (${pending.size} queued)" }
+        logger.i { "Sending queued transactions of user ${session.userId} for family $familyId (${pending.size} queued)" }
         // Stop at the first unsent one: keeps order, avoids repeated timeouts.
-        for (entity in pending.filter { it.adminId == actor }) {
-            if (push(entity) == PushOutcome.Queued) return // Waiting or Cancelled: go on with the next
+        for (entity in pending.filter { it.adminId == session.userId }) {
+            if (push(entity, session) == PushOutcome.Queued) return // Waiting or Cancelled: go on with the next
         }
     }
 
     /** Sends one queued transaction (resend-safe, server is idempotent by id); a refused one is deleted and reported. */
-    private suspend fun push(entity: TransactionEntity): PushOutcome {
+    private suspend fun push(entity: TransactionEntity, session: UserSession): PushOutcome {
         awaitedChoreOutcome(entity)?.let { return it }
-        return when (val result = transactionDataSource.addTransaction(entity.toDomain())) {
+        return when (val result = transactionDataSource.addTransaction(entity.toDomain(), session.token)) {
             is Result.Success -> {
                 transactionDao.markSynced(entity.id, entity.familyId)
                 PushOutcome.Pushed

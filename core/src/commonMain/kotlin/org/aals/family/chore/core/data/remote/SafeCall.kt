@@ -6,6 +6,7 @@ import io.ktor.client.call.body
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -37,11 +38,13 @@ suspend inline fun <reified Response : Any> HttpClient.get(
 
 suspend inline fun <reified Request, reified Response : Any> HttpClient.post(
     route: String,
-    body: Request
+    body: Request,
+    bearerToken: String? = null
 ): Result<Response, DataError.Network> {
     return safeCall {
         post {
             url(route)
+            bearerToken?.let { bearerAuth(it) }
             setBody(body)
         }
     }
@@ -49,11 +52,13 @@ suspend inline fun <reified Request, reified Response : Any> HttpClient.post(
 
 suspend inline fun <reified Request, reified Response : Any> HttpClient.patch(
     route: String,
-    body: Request
+    body: Request,
+    bearerToken: String? = null
 ): Result<Response, DataError.Network> {
     return safeCall {
         patch {
             url(route)
+            bearerToken?.let { bearerAuth(it) }
             setBody(body)
         }
     }

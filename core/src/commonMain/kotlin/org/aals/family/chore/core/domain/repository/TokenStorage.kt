@@ -1,6 +1,7 @@
 package org.aals.family.chore.core.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import org.aals.family.chore.core.domain.model.UserSession
 
 /**
  * Paired mode holds two server tokens: the device credential (family-scoped, kept across sign-outs)
@@ -22,6 +23,10 @@ interface TokenStorage {
     suspend fun getOfflineMode(): Boolean?
     suspend fun saveToken(token: String)
     suspend fun getToken(): String?
+    /** Stores token and user in one write, so no reader pairs one user with another's token. */
+    suspend fun saveSession(session: UserSession)
+    /** Token and user from one read; null when no one is signed in. */
+    suspend fun getSession(): UserSession?
     suspend fun saveDeviceToken(token: String)
     suspend fun getDeviceToken(): String?
     suspend fun saveFamilyId(familyId: String)

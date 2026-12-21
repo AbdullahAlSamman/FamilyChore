@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.TokenStorage
 
 class DataStoreTokenStorage(
@@ -52,6 +53,21 @@ class DataStoreTokenStorage(
 
     override suspend fun getToken(): String? {
         return dataStore.data.map { it[KEY_TOKEN] }.first()
+    }
+
+    override suspend fun saveSession(session: UserSession) {
+        dataStore.edit {
+            it[KEY_TOKEN] = session.token
+            it[KEY_USER_ID] = session.userId
+        }
+    }
+
+    override suspend fun getSession(): UserSession? {
+        val preferences = dataStore.data.first()
+        return UserSession(
+            token = preferences[KEY_TOKEN] ?: return null,
+            userId = preferences[KEY_USER_ID] ?: return null
+        )
     }
 
     override suspend fun saveDeviceToken(token: String) {

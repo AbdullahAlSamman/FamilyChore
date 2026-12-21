@@ -13,6 +13,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -396,8 +397,75 @@ class ChoreRepositoryPendingSyncTest {
 
         repository.syncChores("family1")
 
-        assertThat(server.calls).containsExactly("GET")
+        assertThat(server.calls).isEqualTo(emptyList())
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `signing out during a sync keeps the unsent changes queued`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        repository.createChore(chore.copy(id = "c2", createdAt = 2L))
+        server.down = false
+        tokenStorage.saveDeviceToken("device")
+        server.onCreate = { id ->
+            if (id == "c1") {
+                tokenStorage.clearAuth()
+                server.endedSessions += "session-parent1"
+            }
+        }
+
+        repository.refusedChanges.test {
+            repository.syncChores("family1")
+            expectNoEvents()
+        }
+
+        // Never sent as the device: that is refused with 403 and would delete the chore.
+        assertThat(server.authorizations.filterNotNull().toSet()).isEqualTo(setOf("Bearer session-parent1"))
+        assertThat(dao.chores.getValue("c2").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `a status change made after signing out waits for its user`() = runTest {
+        server.chores["c1"] = chore.toDto()
+        dao.upsertChore(chore.toEntity())
+        tokenStorage.clearAuth()
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(server.calls).isEqualTo(emptyList())
+
+        tokenStorage.signIn("child1")
+        repository.syncChores("family1")
+        assertThat(server.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING_APPROVAL)
+    }
+
+    @Test
+    fun `a picture upload cut off by signing out keeps the create queued`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        dao.updateChoreIcon("c1", "family1", PICTURE)
+        server.down = false
+        pictures.answer = Result.Error(DataError.Network.UNAUTHORIZED)
+
+        repository.syncChores("family1")
+
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+        assertThat(pictures.sessionTokens).containsExactly("session-parent1")
+    }
+
+    @Test
+    fun `an instance from the server shows its template's picture saved on this device`() = runTest {
+        dao.upsertChore(chore.toEntity().copy(iconName = PICTURE))
+        server.chores["c1"] = chore.toDto().copy(iconName = "uuid_c1_1.jpg")
+        server.chores["c1_1"] = chore.copy(id = "c1_1").toDto().copy(parentChoreId = "c1", iconName = "uuid_c1_1.jpg")
+        server.chores["c1_2"] = chore.copy(id = "c1_2").toDto().copy(parentChoreId = "c1", iconName = "bundled:clean")
+
+        repository.syncChores("family1")
+
+        assertThat(dao.chores.getValue("c1_1").iconName).isEqualTo(PICTURE)
+        assertThat(dao.chores.getValue("c1_2").iconName).isEqualTo("bundled:clean")
     }
 
     @Test
@@ -471,6 +539,111 @@ class ChoreRepositoryPendingSyncTest {
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
     }
 
+    /** The child submitted while the server was down; then the parent signed in on the same device. */
+    private suspend fun childSubmissionQueuedThenParentSignsIn() {
+        server.chores["c1"] = chore.toDto()
+        dao.upsertChore(chore.toEntity())
+        server.down = true
+        tokenStorage.signIn("child1")
+        now = ACTION_TIME
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        tokenStorage.signIn("parent1")
+        now = ACTION_TIME + 5 * 60 * 60 * 1000L
+    }
+
+    @Test
+    fun `approving a child's queued submission sends the submission first`() = runTest {
+        childSubmissionQueuedThenParentSignsIn()
+        server.down = false
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(server.calls).containsExactly("PATCH c1 PENDING_APPROVAL", "PATCH c1 APPROVED")
+        // The active window is checked at the time the child submitted.
+        assertThat(server.statusRequests.first().clientMinutesOfDay).isEqualTo(localMinutesOfDay(ACTION_TIME))
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `an approval made while the server is down still sends the child's submission first`() = runTest {
+        childSubmissionQueuedThenParentSignsIn()
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+        server.down = false
+
+        repository.refusedChanges.test {
+            repository.syncChores("family1")
+            expectNoEvents()
+        }
+
+        assertThat(server.calls).containsExactly("PATCH c1 PENDING_APPROVAL", "PATCH c1 APPROVED", "GET")
+        assertThat(server.statusRequests.first().clientMinutesOfDay).isEqualTo(localMinutesOfDay(ACTION_TIME))
+        assertThat(server.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `an approval of a submission the server refuses is undone and returned as the error`() = runTest {
+        childSubmissionQueuedThenParentSignsIn()
+        server.down = false
+        server.refuseStatus = ChoreStatus.PENDING_APPROVAL to HttpStatusCode.BadRequest // outside the active window
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.VALIDATION_ERROR))
+        assertThat(server.calls).containsExactly("PATCH c1 PENDING_APPROVAL")
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `approving a chore nobody submitted does not submit it`() = runTest {
+        server.chores["c1"] = chore.toDto()
+        dao.upsertChore(chore.toEntity())
+
+        val result = repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.CONFLICT))
+        assertThat(server.calls).containsExactly("PATCH c1 APPROVED")
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING.name)
+    }
+
+    @Test
+    fun `an approval whose submission got through but whose answer was lost is only resent as approval`() = runTest {
+        childSubmissionQueuedThenParentSignsIn()
+        server.down = false
+        server.refuseStatus = ChoreStatus.APPROVED to HttpStatusCode.InternalServerError
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+        // The server did apply it.
+        server.chores["c1"] = chore.toDto(status = ChoreStatus.APPROVED)
+        server.refuseStatus = null
+        server.calls.clear()
+
+        repository.syncChores("family1")
+
+        assertThat(server.calls).containsExactly("PATCH c1 APPROVED", "GET")
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `a submitted and approved chore whose create is still queued is sent in order`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        tokenStorage.signIn("child1")
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        tokenStorage.signIn("parent1")
+        now += 1
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.APPROVED, adminId = "parent1")
+        server.down = false
+
+        repository.syncChores("family1")
+
+        assertThat(server.calls).containsExactly("POST c1", "PATCH c1 PENDING_APPROVAL", "PATCH c1 APPROVED", "GET")
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
+    }
+
     @Test
     fun `offline mode saves chores as synced and never talks to the server`() = runTest {
         tokenStorage.setOfflineMode(true)
@@ -507,18 +680,35 @@ private class ScriptedChoreServer {
     val calls = mutableListOf<String>()
     val statusRequests = mutableListOf<UpdateChoreStatusRequest>()
     val creates = mutableListOf<CreateChoreRequest>()
+    val authorizations = mutableListOf<String?>()
+    /** Session tokens signed out on the server: answered 401. */
+    val endedSessions = mutableSetOf<String>()
+    /** Runs while a create is being answered. */
+    var onCreate: suspend (String?) -> Unit = {}
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonHeaders = headersOf("Content-Type", ContentType.Application.Json.toString())
+
+    /** Same rules as the server's `isValidTransition` (`ChoreRules.kt`). */
+    private fun allows(current: ChoreStatus, new: ChoreStatus): Boolean = current == new || when (current) {
+        ChoreStatus.PENDING, ChoreStatus.IN_PROGRESS -> new != ChoreStatus.APPROVED && new != ChoreStatus.PENDING
+        ChoreStatus.PENDING_APPROVAL -> new in setOf(ChoreStatus.APPROVED, ChoreStatus.REJECTED, ChoreStatus.PENDING)
+        ChoreStatus.COMPLETED -> new in setOf(ChoreStatus.APPROVED, ChoreStatus.REJECTED)
+        ChoreStatus.APPROVED, ChoreStatus.REJECTED -> false
+    }
 
     fun dataSource(): ChoreDataSource {
         val client = HttpClient(MockEngine { request ->
             if (down) return@MockEngine respond("", HttpStatusCode.ServiceUnavailable)
+            val authorization = request.headers[HttpHeaders.Authorization]
+            if (request.method != HttpMethod.Get) authorizations += authorization
+            if (authorization?.removePrefix("Bearer ") in endedSessions) return@MockEngine respond("", HttpStatusCode.Unauthorized)
             val body = request.body.toByteArray().decodeToString()
             when (request.method) {
                 HttpMethod.Post -> {
                     val create = json.decodeFromString<CreateChoreRequest>(body)
                     calls += "POST ${create.id}"
                     creates += create
+                    onCreate(create.id)
                     createAnswer?.let { return@MockEngine respond("", it) }
                     val dto = chores.getOrPut(create.id!!) {
                         ChoreDto(
@@ -536,6 +726,7 @@ private class ScriptedChoreServer {
                     statusAnswer?.let { return@MockEngine respond("", it) }
                     refuseStatus?.takeIf { it.first == change.newStatus }?.let { return@MockEngine respond("", it.second) }
                     val current = chores[change.choreId] ?: return@MockEngine respond("", HttpStatusCode.NotFound)
+                    if (!allows(current.status, change.newStatus)) return@MockEngine respond("", HttpStatusCode.Conflict)
                     chores[change.choreId] = current.copy(status = change.newStatus)
                     respond("", HttpStatusCode.OK)
                 }
@@ -563,7 +754,12 @@ private class RecordingPictureUploads(
 ) : ChoreImageRepository by NoOpChoreImageRepository() {
     var answer: EmptyResult<DataError> = Result.Success(Unit)
 
-    override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> {
+    val sessionTokens = mutableListOf<String>()
+
+    override suspend fun uploadSavedPicture(
+        familyId: String, choreId: String, filePath: String, sessionToken: String
+    ): EmptyResult<DataError> {
+        sessionTokens += sessionToken
         calls += "UPLOAD $choreId $filePath"
         return answer
     }

@@ -175,7 +175,12 @@ class ChoreImageRepositoryImpl(
         }
     }
 
-    override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> {
+    override suspend fun uploadSavedPicture(
+        familyId: String,
+        choreId: String,
+        filePath: String,
+        sessionToken: String
+    ): EmptyResult<DataError> {
         return try {
             val path = filePath.toPath()
             val fs = FileSystem.SYSTEM
@@ -184,7 +189,7 @@ class ChoreImageRepositoryImpl(
                 return Result.Error(DataError.Local.UNKNOWN)
             }
             val bytes = fs.source(path).buffer().use { it.readByteArray() }
-            remoteDataSource.uploadChoreImage(familyId, choreId, path.name, bytes)
+            remoteDataSource.uploadChoreImage(familyId, choreId, path.name, bytes, sessionToken)
         } catch (e: CancellationException) {
             throw e // cancelled: the create stays queued, not an upload failure
         } catch (e: Exception) {

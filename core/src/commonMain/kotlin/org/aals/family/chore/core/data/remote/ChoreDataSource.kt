@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.forms.append
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -106,20 +107,24 @@ open class ChoreDataSource(
     }
 
     open suspend fun createChore(
-        request: CreateChoreRequest
+        request: CreateChoreRequest,
+        sessionToken: String
     ): Result<ChoreDto, DataError.Network> {
         return httpClient.post(
             route = "family/${request.familyId}/chores",
-            body = request
+            body = request,
+            bearerToken = sessionToken
         )
     }
 
     open suspend fun updateChoreStatus(
-        request: UpdateChoreStatusRequest
+        request: UpdateChoreStatusRequest,
+        sessionToken: String
     ): Result<Unit, DataError.Network> {
         return httpClient.patch(
             route = "family/${request.familyId}/chores/${request.choreId}/status",
-            body = request
+            body = request,
+            bearerToken = sessionToken
         )
     }
 
@@ -127,10 +132,12 @@ open class ChoreDataSource(
         familyId: String,
         choreId: String,
         fileName: String,
-        imageBytes: ByteArray
+        imageBytes: ByteArray,
+        sessionToken: String? = null
     ): Result<Unit, DataError.Network> {
         return safeCall<Unit> {
             httpClient.post("family/$familyId/chores/$choreId/image") {
+                sessionToken?.let { bearerAuth(it) }
                 setBody(
                     MultiPartFormDataContent(
                         formData {

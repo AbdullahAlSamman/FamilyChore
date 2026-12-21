@@ -12,6 +12,7 @@ import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
+import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
@@ -59,8 +60,7 @@ class AuthRepositoryImpl(
             logger.d { "Family created successfully: ${response.familyId}" }
             tokenStorage.saveFamilyId(response.familyId)
             tokenStorage.saveDeviceToken(response.deviceToken)
-            tokenStorage.saveUserId(response.parentUser.id)
-            tokenStorage.saveToken(response.sessionToken)
+            tokenStorage.saveSession(UserSession(response.sessionToken, response.parentUser.id))
             response.parentUser
         }
     }
@@ -209,8 +209,7 @@ class AuthRepositoryImpl(
     }
 
     private suspend fun saveSession(session: SessionResponse) {
-        tokenStorage.saveToken(session.sessionToken)
-        tokenStorage.saveUserId(session.user.id)
+        tokenStorage.saveSession(UserSession(session.sessionToken, session.user.id))
     }
 
     override suspend fun getCurrentUser(): Result<User, DataError.Network> {

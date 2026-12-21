@@ -33,6 +33,6 @@ interface ChoreImageRepository {
     /** Saves a custom picture for [choreId] from a local file path. */
     suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError>
 
-    /** Uploads the saved local picture [filePath] for [choreId]; keeps the local file. */
-    suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String): EmptyResult<DataError>
+    /** Uploads the saved local picture [filePath] for [choreId] with the queue's [sessionToken]; keeps the local file. */
+    suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String, sessionToken: String): EmptyResult<DataError>
 }

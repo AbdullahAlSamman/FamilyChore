@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.setMain
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
+import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -149,6 +150,13 @@ class MainViewModelTest {
 
         override suspend fun saveToken(token: String) { _token.value = token }
         override suspend fun getToken(): String? = _token.value
+        override suspend fun saveSession(session: UserSession) {
+            saveToken(session.token)
+            saveUserId(session.userId)
+        }
+        override suspend fun getSession(): UserSession? {
+            return UserSession(getToken() ?: return null, getUserId() ?: return null)
+        }
         override suspend fun saveDeviceToken(token: String) { deviceToken = token }
         override suspend fun getDeviceToken(): String? = deviceToken
         override suspend fun saveFamilyId(familyId: String) { _familyId.value = familyId }

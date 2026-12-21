@@ -238,8 +238,8 @@
     <string name="sync_refused_chore_status">رفض الخادم تغييرًا على المهمة "%1$s". تظهر الحالة المحفوظة على الخادم.</string>
     <string name="sync_refused_points">رفض الخادم تغيير النقاط (%1$d)، لذلك حُذف من هذا الجهاز.</string>
     <string name="proof_btn_previous">الإثباتات السابقة</string>
-    <string name="camera_error_unsupported_ios">الكاميرا غير مدعومة على iOS حاليًا</string>
+    <string name="camera_error_no_camera">لا توجد كاميرا على هذا الجهاز</string>
     <string name="camera_error_unsupported_desktop">الكاميرا غير مدعومة على سطح المكتب</string>
-    <string name="qr_error_unsupported_ios">ماسح رمز QR غير مدعوم على iOS حاليًا</string>
+    <string name="qr_error_no_camera">لا توجد كاميرا على هذا الجهاز. اتصل باستخدام عنوان الخادم بدلًا من ذلك.</string>
     <string name="qr_error_unsupported_desktop">ماسح رمز QR غير مدعوم على سطح المكتب</string>
 </resources>

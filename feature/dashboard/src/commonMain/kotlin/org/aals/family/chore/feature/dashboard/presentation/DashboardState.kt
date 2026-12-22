@@ -40,12 +40,16 @@ data class AddChoreFormState(
     val activeWindowStart: String = "",
     val activeWindowEnd: String = "",
     val penalty: String = "0",
+    val penaltyError: UiText? = null,
     val requiresPhotoProof: Boolean = false,
     val iconName: String? = null,
     val tempImagePath: String? = null,
 ) {
+    /** Declining takes the penalty only outside a time window, so only then the form offers it. */
+    val hasTimeWindow: Boolean get() = activeWindowStart.isNotBlank() || activeWindowEnd.isNotBlank()
+
     val hasErrors: Boolean
-        get() = listOf(nameError, pointsError, assigneeError, activeDaysError, dueDateError, timeWindowError).any { it != null }
+        get() = listOf(nameError, pointsError, assigneeError, activeDaysError, dueDateError, timeWindowError, penaltyError).any { it != null }
 }
 
 @Immutable

@@ -164,7 +164,7 @@ class ParentDashboardViewModel(
             is DashboardAction.OnChoreWindowEndChange -> updateAddChoreForm {
                 it.copy(activeWindowEnd = action.time, timeWindowError = validateTimeWindow(it.activeWindowStart, action.time))
             }
-            is DashboardAction.OnChorePenaltyChange -> updateAddChoreForm { it.copy(penalty = action.penalty) }
+            is DashboardAction.OnChorePenaltyChange -> updateAddChoreForm { it.copy(penalty = action.penalty, penaltyError = null) }
             is DashboardAction.OnChoreRequiresPhotoProofToggle -> updateAddChoreForm { it.copy(requiresPhotoProof = action.required) }
             is DashboardAction.OnMemberNicknameChange -> {
                 updateRole { it.copy(addMemberForm = it.addMemberForm.copy(nickname = action.nickname, nicknameError = null)) }
@@ -318,6 +318,8 @@ class ParentDashboardViewModel(
             activeWindowStart = if (custom) activeWindowStart else "",
             activeWindowEnd = if (custom) activeWindowEnd else "",
             timeWindowError = timeWindowError.takeIf { custom },
+            penalty = if (custom) penalty else "0",
+            penaltyError = penaltyError.takeIf { custom },
         )
     }
 
@@ -630,9 +632,11 @@ class ParentDashboardViewModel(
             activeDaysError = ChoreValidator.validateActiveDays(open.form.recurrence, open.form.activeDays)?.toUiText(),
             timeWindowError = validateTimeWindow(open.form.activeWindowStart, open.form.activeWindowEnd),
             dueDateError = validateDueDate(open.form.dueDate),
+            penaltyError = if (open.form.hasTimeWindow) ChoreValidator.validatePenalty(open.form.penalty)?.toUiText() else null,
         )
         val points = form.points.trim().toIntOrNull()
-        if (form.hasErrors || points == null || assigneeId == null) {
+        val penalty = if (form.hasTimeWindow) form.penalty.trim().toIntOrNull() else 0
+        if (form.hasErrors || points == null || penalty == null || assigneeId == null) {
             updateRole { it.copy(addChore = open.copy(form = form, submitError = null)) }
             return
         }
@@ -653,7 +657,7 @@ class ParentDashboardViewModel(
             activeDays = form.activeDays.sorted(),
             activeWindowStart = form.activeWindowStart.toMinutesOfDay(),
             activeWindowEnd = form.activeWindowEnd.toMinutesOfDay(),
-            penalty = 0, // the form has no penalty field yet (#74)
+            penalty = penalty,
             requiresPhotoProof = form.requiresPhotoProof,
             // A custom picture is attached after the create (saveChoreImageFromPath), never sent as a temp path.
             iconName = form.iconName,

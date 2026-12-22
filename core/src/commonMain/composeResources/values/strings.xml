@@ -150,6 +150,8 @@
     <string name="task_management_add_chore">Add Chore</string>
     <string name="task_management_name_label">Chore Name</string>
     <string name="task_management_points_label">Points</string>
+    <string name="task_management_penalty_label">Penalty points</string>
+    <string name="task_management_penalty_hint">Taken off if you decline the chore outside its time window. 0 means no penalty.</string>
     <string name="task_management_save_action">Save Chore</string>
     <string name="task_management_assign_to">Assign to:</string>
     <string name="task_management_empty">No chores created yet.</string>

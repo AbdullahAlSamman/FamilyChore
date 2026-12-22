@@ -9,6 +9,7 @@ import org.aals.family.chore.core.domain.util.Error
  * Rules (CLAUDE.md "Validation"):
  * - `name`: letters (any language) + numbers (+ spaces), max 80, at least one letter.
  * - `points`: integer, > 0 and <= 1000.
+ * - `penalty`: integer, 0 (none) to 1000.
  * - `activeDays`: ISO days 1-7; a weekly chore needs at least one.
  * - `assignee`: a non-blank member id is required.
  * - `iconName`: optional, max [ChoreValidator.ICON_NAME_MAX_LENGTH] (preset key, stored file name or a device file path).
@@ -24,6 +25,11 @@ sealed interface ChoreValidationError : Error {
         INVALID_NUMBER,
         NEGATIVE,
         ZERO,
+        TOO_HIGH
+    }
+    enum class PenaltyError : ChoreValidationError {
+        INVALID_NUMBER,
+        NEGATIVE,
         TOO_HIGH
     }
     enum class ActiveDaysError : ChoreValidationError {
@@ -43,6 +49,7 @@ object ChoreValidator {
 
     const val NAME_MAX_LENGTH = 80
     const val POINTS_MAX = 1000
+    const val PENALTY_MAX = 1000
 
     /**
      * Generous on purpose: the icon can be a device file path until the image upload replaces it, and
@@ -80,6 +87,19 @@ object ChoreValidator {
     fun validatePoints(points: String): ChoreValidationError.PointsError? {
         val number = points.trim().toIntOrNull() ?: return ChoreValidationError.PointsError.INVALID_NUMBER
         return validatePoints(number)
+    }
+
+    /** Validates the penalty: 0 (none) to [PENALTY_MAX]. */
+    fun validatePenalty(penalty: Int): ChoreValidationError.PenaltyError? = when {
+        penalty < 0 -> ChoreValidationError.PenaltyError.NEGATIVE
+        penalty > PENALTY_MAX -> ChoreValidationError.PenaltyError.TOO_HIGH
+        else -> null
+    }
+
+    /** Validates the penalty as typed: anything that is not a whole number is [ChoreValidationError.PenaltyError.INVALID_NUMBER]. */
+    fun validatePenalty(penalty: String): ChoreValidationError.PenaltyError? {
+        val number = penalty.trim().toIntOrNull() ?: return ChoreValidationError.PenaltyError.INVALID_NUMBER
+        return validatePenalty(number)
     }
 
     /** Validates the ISO weekdays (1=Monday .. 7=Sunday), each at most once: a weekly chore needs at least one. */

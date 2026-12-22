@@ -106,6 +106,18 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
+    fun `a queued chore reaches the server with its penalty and comes back with it`() = runTest {
+        server.down = true
+        repository.createChore(chore.copy(penalty = 7))
+        server.down = false
+
+        repository.syncChores("family1")
+
+        assertThat(server.chores.getValue("c1").penalty).isEqualTo(7)
+        assertThat(dao.chores.getValue("c1").penalty).isEqualTo(7)
+    }
+
+    @Test
     fun `a status change on a chore the server never got sends the create first`() = runTest {
         server.down = true
         repository.createChore(chore)
@@ -750,6 +762,7 @@ private class ScriptedChoreServer {
                             id = create.id!!, familyId = create.familyId, name = create.name,
                             description = create.description, points = create.points, status = ChoreStatus.PENDING,
                             assignedTo = create.assignedTo, createdBy = create.createdBy, createdAt = 1L, updatedAt = 1L,
+                            penalty = create.penalty,
                         )
                     }
                     respond(json.encodeToString(dto), HttpStatusCode.Created, jsonHeaders)

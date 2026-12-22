@@ -10,6 +10,7 @@ import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
 import org.aals.family.chore.domain.repository.AddTransactionResult
+import org.aals.family.chore.domain.repository.ChoreIconChange
 import org.aals.family.chore.domain.repository.ChoreRepository
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -168,25 +169,27 @@ class SqlChoreRepository(
         familyId: String,
         iconName: String,
         actorId: String
-    ): Boolean = dbQuery {
+    ): ChoreIconChange? = dbQuery {
         val current = ChoresTable.selectAll()
             .where { (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }
-            .singleOrNull() ?: return@dbQuery false
+            .singleOrNull() ?: return@dbQuery null
+        val previous = current[ChoresTable.iconName]
         ChoresTable.update({ (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }) {
             it[this.iconName] = iconName
             it[updatedAt] = System.currentTimeMillis()
         }
-        recordIconChange(familyId, choreId, actorId, current[ChoresTable.iconName], iconName)
-        true
+        recordIconChange(familyId, choreId, actorId, previous, iconName)
+        ChoreIconChange(previous, updateInstanceIcons(choreId, familyId, previous, iconName, actorId) + choreId)
     }
 
-    override suspend fun updateInstanceIcons(
+    /** Runs inside the template's DB transaction; returns the changed instances. */
+    private fun updateInstanceIcons(
         templateId: String,
         familyId: String,
         oldIconName: String?,
         newIconName: String,
         actorId: String
-    ): Int = dbQuery {
+    ): Set<String> {
         val replaceable = ChoresTable.iconName.isNull().let { none ->
             if (oldIconName == null) none else none or (ChoresTable.iconName eq oldIconName)
         }
@@ -200,7 +203,7 @@ class SqlChoreRepository(
             }
             recordIconChange(familyId, id, actorId, previous, newIconName)
         }
-        instances.size
+        return instances.map { (id, _) -> id }.toSet()
     }
 
     private fun recordIconChange(familyId: String, choreId: String, actorId: String, previous: String?, current: String) =

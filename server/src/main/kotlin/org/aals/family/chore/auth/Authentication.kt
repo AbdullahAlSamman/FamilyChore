@@ -72,6 +72,11 @@ suspend fun ApplicationCall.requireParent(familyId: String): CallerPrincipal.Use
     return caller
 }
 
+/** For data of [ownerId]: a child gets only their own, a parent the whole family's; otherwise 403. */
+suspend fun ApplicationCall.requireOwnerOrParent(caller: CallerPrincipal.User, ownerId: String): CallerPrincipal.User? =
+    if (caller.role == UserRole.PARENT || caller.userId == ownerId) caller
+    else deny(HttpStatusCode.Forbidden, "child ${caller.userId} asked for data of $ownerId")
+
 private suspend fun ApplicationCall.deny(status: HttpStatusCode, reason: String): Nothing? {
     Logger.w { "Denied ${request.httpMethod.value} ${request.path()} ($status): $reason" }
     respond(status, ErrorResponse(if (status == HttpStatusCode.Unauthorized) "Not signed in" else "Not allowed"))

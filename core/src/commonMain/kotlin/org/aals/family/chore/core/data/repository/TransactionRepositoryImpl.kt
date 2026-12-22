@@ -65,7 +65,7 @@ class TransactionRepositoryImpl(
             transactionDataSource.getTransactions(familyId)
                 .onSuccess { transactions ->
                     transactionDao.insertTransactions(transactions.map { it.toEntity() })
-                    val unrecorded = transactionDao.deleteUnrecordedDecisions(familyId)
+                    val unrecorded = transactionDao.deleteUnrecordedDecisions(familyId, pulledBy = session.userId)
                     if (unrecorded > 0) logger.w { "Removed $unrecorded points entries of family $familyId the server did not record" }
                     settleOldDecisions(familyId, session, recordedIds = transactions.map { it.id }.toSet())
                 }

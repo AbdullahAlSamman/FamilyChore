@@ -28,9 +28,15 @@ interface TransactionDao {
     @Query("UPDATE transactions SET syncState = 'SYNCED' WHERE id = :id AND familyId = :familyId")
     suspend fun markSynced(id: String, familyId: String)
 
-    /** Local copies of decisions that no pull has replaced; returns how many were deleted. */
-    @Query("DELETE FROM transactions WHERE familyId = :familyId AND syncState = 'SYNCED' AND awaitsChoreId = id")
-    suspend fun deleteUnrecordedDecisions(familyId: String): Int
+    /**
+     * Local copies of decisions that the pull of [pulledBy] did not replace; returns how many were deleted.
+     * A child's pull holds only their own entries, so it says nothing about anyone else's.
+     */
+    @Query(
+        "DELETE FROM transactions WHERE familyId = :familyId AND syncState = 'SYNCED' AND awaitsChoreId = id " +
+            "AND (userId = :pulledBy OR EXISTS (SELECT 1 FROM UserEntity WHERE id = :pulledBy AND role = 'PARENT'))"
+    )
+    suspend fun deleteUnrecordedDecisions(familyId: String, pulledBy: String): Int
 
     @Query("DELETE FROM transactions WHERE id = :id AND familyId = :familyId")
     suspend fun deleteTransaction(id: String, familyId: String)

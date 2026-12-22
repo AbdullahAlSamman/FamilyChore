@@ -296,6 +296,20 @@ class TransactionRepositoryImplTest {
     }
 
     @Test
+    fun `a child's pull keeps a sibling's points until someone who can see them pulls`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+        repository.addTransaction(tx("c1"), awaitsApproval)
+        tokenStorage.signIn("u2") // gets only their own entries: none
+
+        repository.syncTransactions("f1")
+        assertThat(dao.rows.keys.toList()).isEqualTo(listOf("c1"))
+
+        tokenStorage.signIn("p1")
+        repository.syncTransactions("f1") // the whole family's, and the server has no such entry
+        assertThat(dao.rows.isEmpty()).isEqualTo(true)
+    }
+
+    @Test
     fun `a late message with an older chore status does not cancel a new bonus`() = runTest {
         // The approval was confirmed, then the socket delivered the submission before it.
         choreDao.upsertChore(choreRow(ChoreStatus.PENDING_APPROVAL, SyncState.SYNCED))
@@ -429,9 +443,11 @@ internal class FakeTransactionDao : TransactionDao {
     override suspend fun markSynced(id: String, familyId: String) {
         rows[id]?.takeIf { it.familyId == familyId }?.let { rows[id] = it.copy(syncState = SyncState.SYNCED.name) }
     }
-    override suspend fun deleteUnrecordedDecisions(familyId: String): Int {
+    var parentIds = setOf("p1", "p2")
+    override suspend fun deleteUnrecordedDecisions(familyId: String, pulledBy: String): Int {
         val unrecorded = rows.values.filter {
-            it.familyId == familyId && it.syncState == SyncState.SYNCED.name && it.awaitsChoreId == it.id
+            it.familyId == familyId && it.syncState == SyncState.SYNCED.name && it.awaitsChoreId == it.id &&
+                (it.userId == pulledBy || pulledBy in parentIds)
         }
         unrecorded.forEach { rows.remove(it.id) }
         return unrecorded.size

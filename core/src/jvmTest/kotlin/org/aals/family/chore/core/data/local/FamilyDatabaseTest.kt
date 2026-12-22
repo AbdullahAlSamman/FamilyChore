@@ -155,7 +155,13 @@ class FamilyDatabaseTest {
             )
         )
 
-        assertThat(dao.deleteUnrecordedDecisions("f1")).isEqualTo(1)
+        database.userDao().upsertUser(UserEntity("p1", "f1", "Mama", "PARENT", pin = null, requiresPin = true))
+        database.userDao().upsertUser(UserEntity("u2", "f1", "Sami", "CHILD", pin = null, requiresPin = false))
+
+        assertThat(dao.deleteUnrecordedDecisions("f1", pulledBy = "u2")).isEqualTo(0) // u1's entry is not in u2's pull
+        assertThat(dao.deleteUnrecordedDecisions("f1", pulledBy = "p1")).isEqualTo(1)
+        dao.insertTransaction(row("copy", "SYNCED", awaits = "copy"))
+        assertThat(dao.deleteUnrecordedDecisions("f1", pulledBy = "u1")).isEqualTo(1)
 
         dao.getTransactionsForUser("u1").test {
             assertThat(awaitItem().map { it.id }.toSet()).isEqualTo(setOf("queued", "server", "other"))

@@ -5,7 +5,7 @@ title: "[Bug] Monthly chores, and weekly ones with no day chosen, are generated 
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/72
 branch: bug/T72_common-fixes
 last_pass: 2026-12-22
-passes: 2
+passes: 3
 verdict: PASS
 modes: [single, multi]
 scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, AUTH-03, FAM-01, FAM-04, CHORE-01, CHORE-02, CHORE-09, CHORE-10, CHORE-11, CHORE-12, PROOF-01, PROOF-04, PROOF-06, REVIEW-01, REVIEW-02, NAV-03, L10N-01, T72-a, T72-b, T72-c, T72-d, T72-e, T72-f]
@@ -64,3 +64,15 @@ Penalty rule from the code review: Decline and missed chores look at the due day
 ### Not tested
 - A window that ends while Tasks is open: the buttons appear after a tab switch or a chore change (unit test), not by themselves
 - An app from before this change next to an EXCUSED chore: it cannot read the chore list (from the code)
+
+## Pass 3 (2026-12-22): PASS
+
+A chore without a due date now counts from its first window; in pass 2 it still depended on the time of day.
+
+- Commit `a25bd25` (uncommitted changes: yes); device `Medium_Phone` API 37, debug build; modes multi, fresh family
+- Gate: ticket ok, modes partial (single: unit tests only), permissions n/a, re-entry n/a, smoke partial (ONB-02, AUTH-01, FAM-01, CHORE-01 only), l10n n/a (no string change), logcat ok (0 FATAL)
+- Pre-flight: JVM tests of core, feature/auth, feature/dashboard and server ok; iOS simulator tests of core and feature/dashboard ok; assembleDebug ok
+- Test changes: ChoreWindowTest, ParentDashboardViewModelTest
+
+### Scenarios
+- CHORE-12, REVIEW-02 PASS without a due date: created two days earlier (set in the test database), window 22:00-23:00, decided at 06:49. Apply penalty on the open chore and Decline on the submitted one both give REJECTED and -5

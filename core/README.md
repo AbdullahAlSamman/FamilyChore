@@ -56,7 +56,7 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
 - `SafeCallTest`: Tests Ktor response mapping using `MockEngine` (incl. 404 to `NOT_FOUND`).
 - `IdValidatorTest`: UUID, 50/51 characters, old concatenated format, blank.
 - `ChoreGenerationPlanTest` (T40): a daily template gets fresh PENDING instances for today and tomorrow (no copied proof), active days limit them, weekly chores without a day get none, monthly ones only their day (31st in short months, leap year, across a month end), existing instances are not created again, one-off/custom chores and instances are not templates, only open instances due before today are missed (PENDING_APPROVAL waits), days are cut at local midnight across a DST change (Europe/Berlin), a move to another time zone (west, east, across midnight) neither repeats nor misses a day, ids from before #85 are still recognised.
-- `ChoreWindowTest`: when a chore's time window is over (due day, no due date, created after the window, open end, past midnight, instance) and which chores are missed.
+- `ChoreWindowTest`: when a chore's time window is over (due day, no due date: the first window, created after the window, open end, past midnight, instance) and which chores are missed.
 - `ChoreRepositoryLocalProofTest` (#53): single-device proofs are saved, read back and decided without the network, declined ones stay in the history, a second proof under review, an unwritable folder and a file of another chore are refused.
 - `ChoreGenerationUseCaseTest`: recurring instance ids of a UUID template fit 50 characters and are the same on every device; with a server or no mode chosen nothing is generated or rejected.
 - `UiTextTest`: Basic validation of string wrappers.

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.error_missing_params
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,19 +53,25 @@ class UserSelectionViewModel(
     val events = _events.receiveAsFlow()
 
     private var currentConnectivityStatus = ConnectivityStatus()
+    private var loadJob: Job? = null
+    private var pendingCountsJob: Job? = null
+
+    // Picking a profile means no one is signed in: end any session left from before (also on the server).
+    private val signOutJob = viewModelScope.launch {
+        if (pairingToken == null) authRepository.signOut()
+    }
 
     init {
         observeConnectivity()
-        viewModelScope.launch {
-            // Picking a profile means no one is signed in: end any session left from before (also on the server).
-            if (pairingToken == null) authRepository.signOut()
-            loadUsers()
-        }
+        loadUsers()
     }
 
     private fun observeConnectivity() {
+        var wasReachable = true
         observeConnectivityUseCase()
             .onEach { status ->
+                val reconnected = !wasReachable && status.isServerReachable && !status.isOfflineMode
+                wasReachable = status.isServerReachable
                 currentConnectivityStatus = status
                 _state.update { currentState ->
                     when (currentState) {
@@ -81,6 +88,10 @@ class UserSelectionViewModel(
                             isServerReachable = status.isServerReachable,
                         )
                     }
+                }
+                if (reconnected && familyId != null && pairingToken == null) {
+                    logger.i { "Server reachable again; reloading the members of family $familyId" }
+                    loadUsers(keepShownList = true)
                 }
             }
             .launchIn(viewModelScope)
@@ -117,13 +128,19 @@ class UserSelectionViewModel(
         }
     }
 
-    private fun loadUsers() {
+    /** With [keepShownList] a list on screen stays there while loading and if loading fails. */
+    private fun loadUsers(keepShownList: Boolean = false) {
         logger.d { "Loading users for selection (token: ${pairingToken != null}, familyId: $familyId)" }
-        viewModelScope.launch {
-            _state.value = UserSelectionState.Loading(
-                isOfflineMode = currentConnectivityStatus.isOfflineMode,
-                isServerReachable = currentConnectivityStatus.isServerReachable,
-            )
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            if (!keepShownList || _state.value !is UserSelectionState.Success) {
+                _state.value = UserSelectionState.Loading(
+                    isOfflineMode = currentConnectivityStatus.isOfflineMode,
+                    isServerReachable = currentConnectivityStatus.isServerReachable,
+                )
+            }
+            // A session that is still ending could answer 401, which reads as a lost pairing below.
+            signOutJob.join()
             val result = when {
                 pairingToken != null -> authRepository.getPairingUsers(pairingToken)
                 familyId != null -> authRepository.getFamilyMembers(familyId)
@@ -148,6 +165,7 @@ class UserSelectionViewModel(
                     _state.value = UserSelectionState.Success(
                         users = users,
                         picturePaths = pictures,
+                        pendingCounts = (_state.value as? UserSelectionState.Success)?.pendingCounts.orEmpty(),
                         isFromDiscovery = isFirstTimeOnboarding || pairingToken != null,
                         isOfflineMode = currentConnectivityStatus.isOfflineMode,
                         isServerReachable = currentConnectivityStatus.isServerReachable,
@@ -167,6 +185,10 @@ class UserSelectionViewModel(
                         _events.send(UserSelectionEvent.PairingLost)
                         return@onFailure
                     }
+                    if (_state.value is UserSelectionState.Success) {
+                        logger.w { "Members of family $familyId not reloaded: $error" }
+                        return@onFailure
+                    }
                     _state.value = UserSelectionState.Error(
                         message = error.toUiText(),
                         isOfflineMode = currentConnectivityStatus.isOfflineMode,
@@ -177,7 +199,8 @@ class UserSelectionViewModel(
     }
 
     private fun observePendingCounts(familyId: String, users: List<org.aals.family.chore.core.domain.model.User>) {
-        viewModelScope.launch {
+        pendingCountsJob?.cancel()
+        pendingCountsJob = viewModelScope.launch {
             choreRepository.getChoresForFamily(familyId).collect { chores ->
                 val counts = mutableMapOf<String, Int>()
                 users.forEach { user ->

@@ -37,7 +37,10 @@ class FakeAuthRepository : AuthRepository {
 
     override suspend fun getSavedFamilyMembers(familyId: String): List<User> = users
 
+    var getFamilyMembersCalls = 0
+
     override suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network> {
+        getFamilyMembersCalls++
         return error?.let { Result.Error(it) } ?: Result.Success(users)
     }
 
@@ -96,9 +99,12 @@ class FakeAuthRepository : AuthRepository {
     }
 
     var signOutCalls = 0
+    /** When set, [signOut] suspends until it completes. */
+    var signOutGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     override suspend fun signOut() {
         signOutCalls++
+        signOutGate?.await()
     }
 
     override suspend fun getCurrentUser(): Result<User, DataError.Network> {

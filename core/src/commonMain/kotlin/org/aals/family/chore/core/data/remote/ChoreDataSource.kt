@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.data.remote.dto.ChoresResponse
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
+import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -124,7 +125,8 @@ open class ChoreDataSource(
         return httpClient.patch(
             route = "family/${request.familyId}/chores/${request.choreId}/status",
             body = request,
-            bearerToken = sessionToken
+            bearerToken = sessionToken,
+            headers = mapOf(SERVER_RECORDS_POINTS_HEADER to "true")
         )
     }
 

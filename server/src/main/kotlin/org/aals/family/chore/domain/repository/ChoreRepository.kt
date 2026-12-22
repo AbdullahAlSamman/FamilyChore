@@ -12,13 +12,17 @@ interface ChoreRepository {
 
     suspend fun createChore(chore: Chore, actorId: String): Chore
 
-    /** Also records the points of a parent's approval or rejection, in the same DB transaction. */
+    /**
+     * Also records the points of a parent's approval or rejection, in the same DB transaction, unless
+     * [recordPoints] is false (an app from before T39 posts its own entry).
+     */
     suspend fun updateChoreStatus(
         choreId: String,
         familyId: String,
         newStatus: ChoreStatus,
         actorId: String,
-        expectedStatus: ChoreStatus? = null
+        expectedStatus: ChoreStatus? = null,
+        recordPoints: Boolean = true
     ): Boolean
     suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String, actorId: String): Boolean
     /** Gives instances of [templateId] that have no icon or [oldIconName] the template's [newIconName]; returns how many. */

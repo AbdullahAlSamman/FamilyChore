@@ -13,6 +13,7 @@ import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.data.remote.dto.ChoresResponse
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
+import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
 import org.aals.family.chore.core.domain.model.Chore
@@ -207,7 +208,8 @@ fun Route.choreRoutes(
                 familyId = familyId,
                 newStatus = request.newStatus,
                 actorId = caller.userId,
-                expectedStatus = existingChore.status
+                expectedStatus = existingChore.status,
+                recordPoints = call.request.headers[SERVER_RECORDS_POINTS_HEADER] != null
             )
 
             if (!success) {

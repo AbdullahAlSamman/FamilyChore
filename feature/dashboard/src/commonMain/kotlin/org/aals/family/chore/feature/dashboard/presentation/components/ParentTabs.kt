@@ -1,5 +1,6 @@
 package org.aals.family.chore.feature.dashboard.presentation.components
 
+import androidx.compose.foundation.layout.FlowRow
 import org.aals.family.chore.core.domain.model.proofSubmissions
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -149,11 +150,12 @@ fun ParentTasksContent(
     Column(modifier = Modifier.padding(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 stringResource(Res.string.task_management_title),
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge
             )
             Button(onClick = { onAction(DashboardAction.OpenAddChore) }, enabled = state.shared.canModify) {
@@ -204,7 +206,11 @@ fun ParentTasksContent(
                             }
                             if (chore.status == org.aals.family.chore.core.domain.model.ChoreStatus.PENDING_APPROVAL) {
                                 Spacer(modifier = Modifier.size(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     if (chore.proofSubmissions().isNotEmpty()) {
                                         OutlinedButton(onClick = { onAction(DashboardAction.ViewPhotoProof(chore)) }) {
                                             Text(stringResource(Res.string.view_proof))
@@ -392,34 +398,21 @@ fun FamilyMemberCard(
     canModify: Boolean
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MemberAvatar(
-                user = user,
-                picturePath = picturePath,
-                size = 48.dp,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(user.nickname, style = MaterialTheme.typography.titleMedium)
-                val roleText = when (user.role) {
-                    UserRole.PARENT -> stringResource(Res.string.role_parent)
-                    UserRole.CHILD -> stringResource(Res.string.role_child)
-                }
-                Text(roleText, style = MaterialTheme.typography.bodySmall)
-            }
-            
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (user.role == UserRole.CHILD) {
-                    Text(stringResource(Res.string.pin_label), style = MaterialTheme.typography.labelSmall)
-                    Switch(
-                        checked = user.requiresPin,
-                        onCheckedChange = { onAction(DashboardAction.UpdateUserPinRequirement(user.id, it)) },
-                        modifier = Modifier.layoutScale(0.7f),
-                        enabled = canModify
-                    )
+                MemberAvatar(
+                    user = user,
+                    picturePath = picturePath,
+                    size = 48.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(user.nickname, style = MaterialTheme.typography.titleMedium)
+                    val roleText = when (user.role) {
+                        UserRole.PARENT -> stringResource(Res.string.role_parent)
+                        UserRole.CHILD -> stringResource(Res.string.role_child)
+                    }
+                    Text(roleText, style = MaterialTheme.typography.bodySmall)
                 }
                 IconButton(
                     onClick = { onAction(DashboardAction.ChangeMemberPin(user.id)) },
@@ -443,11 +436,23 @@ fun FamilyMemberCard(
                     Icon(Icons.Default.QrCode, contentDescription = stringResource(Res.string.family_management_invite_member))
                 }
             }
+            if (user.role == UserRole.CHILD) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(Res.string.pin_label),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Switch(
+                        checked = user.requiresPin,
+                        onCheckedChange = { onAction(DashboardAction.UpdateUserPinRequirement(user.id, it)) },
+                        enabled = canModify
+                    )
+                }
+            }
         }
     }
 }
-
-internal fun Modifier.layoutScale(scale: Float) = this.then(Modifier.size((scale * 48).dp)) // Rough scale hack
 
 @Composable
 fun BehaviorTabContent(

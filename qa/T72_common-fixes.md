@@ -5,10 +5,10 @@ title: "[Bug] Monthly chores, and weekly ones with no day chosen, are generated 
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/72
 branch: bug/T72_common-fixes
 last_pass: 2026-12-22
-passes: 1
+passes: 2
 verdict: PASS
 modes: [single, multi]
-scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, AUTH-03, FAM-01, FAM-04, CHORE-01, CHORE-02, CHORE-09, CHORE-10, CHORE-11, PROOF-01, PROOF-04, PROOF-06, REVIEW-01, NAV-03, L10N-01, T72-a, T72-b, T72-c, T72-d, T72-e, T72-f]
+scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, AUTH-03, FAM-01, FAM-04, CHORE-01, CHORE-02, CHORE-09, CHORE-10, CHORE-11, CHORE-12, PROOF-01, PROOF-04, PROOF-06, REVIEW-01, REVIEW-02, NAV-03, L10N-01, T72-a, T72-b, T72-c, T72-d, T72-e, T72-f]
 findings: []
 ---
 
@@ -45,3 +45,22 @@ Covers #72, #82, #74, #83, #81, #79, #55, #66 and #65.
 - FAM-04 in single-device mode, PROOF-06 message in Arabic: unit test and string only
 - A Release build on iOS
 - An app from before this change on the new server: its weekly chore without a day is refused (from the code and the route test)
+
+## Pass 2 (2026-12-22): PASS
+
+Penalty rule from the code review: Decline and missed chores look at the due day, not only at the time of day.
+
+- Commit `ef9aac3` (uncommitted changes: yes); device `Medium_Phone` API 37, debug build; modes multi. Chores with a window that had already ended were written into the test server's database
+- Gate: ticket ok, modes partial (single: unit tests only), permissions n/a, re-entry ok (relaunch), smoke partial (AUTH-01, AUTH-02 only), l10n ok, logcat ok (0 FATAL)
+- Pre-flight: JVM tests of core, feature/auth, feature/dashboard and server ok; iOS simulator tests of core and feature/dashboard ok; assembleDebug ok
+- Test changes: ChoreWindowTest (new), ChorePointsTest, ChoreRepositoryPendingSyncTest, ParentDashboardViewModelTest, ChoreRulesTest, ChoreDataRoutesTest
+
+### Scenarios
+- AUTH-01, AUTH-02 PASS
+- CHORE-12 PASS: hint and both buttons only on the chores whose window was over, not on one due later today; Apply penalty gives REJECTED and -5, Excuse gives EXCUSED and no points, one audit row each with the parent as actor; no Submit for the child
+- REVIEW-02 partial: decline after the window gives REJECTED and -5; decline on a later day and before the window ends: unit tests only
+- L10N-01 PASS for the hint and both buttons; the status names are still English, known in #46
+
+### Not tested
+- A window that ends while Tasks is open: the buttons appear after a tab switch or a chore change (unit test), not by themselves
+- An app from before this change next to an EXCUSED chore: it cannot read the chore list (from the code)

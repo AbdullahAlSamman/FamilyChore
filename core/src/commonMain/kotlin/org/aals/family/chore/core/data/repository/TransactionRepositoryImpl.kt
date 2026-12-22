@@ -1,6 +1,7 @@
 package org.aals.family.chore.core.data.repository
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -54,7 +55,19 @@ class TransactionRepositoryImpl(
         if (tokenStorage.getOfflineMode() == true) {
             return Result.Success(Unit)
         }
-        return syncMutex.withLock {
+        return try {
+            pushAndPull(familyId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Returned, not thrown: a failed write must not end the live updates that call this.
+            logger.e(e) { "Transaction sync of family $familyId failed" }
+            Result.Error(DataError.Local.UNKNOWN)
+        }
+    }
+
+    private suspend fun pushAndPull(familyId: String): Result<Unit, DataError> =
+        syncMutex.withLock {
             val session = tokenStorage.getSession()
             if (session == null) {
                 logger.i { "No one signed in; transactions of family $familyId sync after the next sign-in" }
@@ -71,7 +84,6 @@ class TransactionRepositoryImpl(
                 }
                 .map { Unit }
         }
-    }
 
     override suspend fun addTransaction(
         transaction: Transaction,

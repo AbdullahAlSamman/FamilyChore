@@ -200,6 +200,13 @@ class TransactionRepositoryImplTest {
     }
 
     @Test
+    fun `a pull the device cannot store is returned as an error`() = runTest {
+        dao.insertError = IllegalStateException("disk full")
+
+        assertThat(repository.syncTransactions("f1")).isEqualTo(Result.Error(DataError.Local.UNKNOWN))
+    }
+
+    @Test
     fun `a queued transaction the server refuses is removed and reported`() = runTest {
         dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
         repository.addTransaction(tx("t1", amount = -5))
@@ -434,7 +441,9 @@ internal class FakeTransactionDao : TransactionDao {
         insertedTransactions.add(transaction)
         rows[transaction.id] = transaction
     }
+    var insertError: Exception? = null
     override suspend fun insertTransactions(transactions: List<TransactionEntity>) {
+        insertError?.let { throw it }
         insertedTransactions.addAll(transactions)
         transactions.forEach { rows[it.id] = it }
     }

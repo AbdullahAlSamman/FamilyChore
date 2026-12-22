@@ -58,6 +58,14 @@ fun ChoreValidationError.PointsError.toUiText(): UiText {
     }
 }
 
+fun ChoreValidationError.PenaltyError.toUiText(): UiText {
+    return when (this) {
+        ChoreValidationError.PenaltyError.NEGATIVE -> UiText.StringResource(Res.string.chore_points_negative_error)
+        ChoreValidationError.PenaltyError.TOO_HIGH -> UiText.StringResource(Res.string.chore_points_too_high_error)
+        ChoreValidationError.PenaltyError.INVALID_NUMBER -> UiText.StringResource(Res.string.error_invalid_number)
+    }
+}
+
 fun ChoreValidationError.ActiveDaysError.toUiText(): UiText {
     return when (this) {
         ChoreValidationError.ActiveDaysError.MISSING,

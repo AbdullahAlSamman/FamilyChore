@@ -179,4 +179,16 @@ class ChoreValidatorTest {
                 .isEqualTo(ChoreValidationError.ActiveDaysError.INVALID_DAY)
         }
     }
+
+    // --- validatePenalty ---
+
+    @Test
+    fun `a penalty is a whole number from 0 to 1000`() {
+        listOf("0", " 5 ", "1000").forEach { assertThat(ChoreValidator.validatePenalty(it)).isNull() }
+        assertThat(ChoreValidator.validatePenalty("-1")).isEqualTo(ChoreValidationError.PenaltyError.NEGATIVE)
+        assertThat(ChoreValidator.validatePenalty("1001")).isEqualTo(ChoreValidationError.PenaltyError.TOO_HIGH)
+        listOf("", "five", "1.5").forEach {
+            assertThat(ChoreValidator.validatePenalty(it)).isEqualTo(ChoreValidationError.PenaltyError.INVALID_NUMBER)
+        }
+    }
 }

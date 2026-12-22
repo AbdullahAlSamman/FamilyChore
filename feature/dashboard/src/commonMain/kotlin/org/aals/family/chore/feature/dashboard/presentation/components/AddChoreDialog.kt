@@ -70,6 +70,8 @@ import familychore.core.generated.resources.requires_photo_proof_label
 import familychore.core.generated.resources.task_management_add_chore
 import familychore.core.generated.resources.task_management_assign_to
 import familychore.core.generated.resources.task_management_name_label
+import familychore.core.generated.resources.task_management_penalty_hint
+import familychore.core.generated.resources.task_management_penalty_label
 import familychore.core.generated.resources.task_management_points_label
 import familychore.core.generated.resources.task_management_save_action
 import familychore.core.generated.resources.time_hint
@@ -287,6 +289,21 @@ internal fun AddChoreDialog(
                         }
                     }
                     form.timeWindowError?.let { FormError(it) }
+                    if (form.hasTimeWindow) {
+                        Spacer(Modifier.size(8.dp))
+                        OutlinedTextField(
+                            value = form.penalty,
+                            onValueChange = { onAction(DashboardAction.OnChorePenaltyChange(it)) },
+                            label = { Text(stringResource(Res.string.task_management_penalty_label)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = form.penaltyError != null,
+                            supportingText = {
+                                Text(form.penaltyError?.asString() ?: stringResource(Res.string.task_management_penalty_hint))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
 
                 Spacer(Modifier.size(8.dp))

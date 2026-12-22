@@ -81,6 +81,7 @@ fun Route.choreRoutes(
 
             val nameError = ChoreValidator.validateName(request.name)
             val pointsError = ChoreValidator.validatePoints(request.points)
+            val penaltyError = ChoreValidator.validatePenalty(request.penalty)
             val activeDaysError = ChoreValidator.validateActiveDays(request.recurrence, request.activeDays)
             val assigneeError = ChoreValidator.validateAssignee(request.assignedTo)
             val iconNameError = ChoreValidator.validateIconName(request.iconName)
@@ -97,12 +98,13 @@ fun Route.choreRoutes(
                 )
             )
 
-            if (nameError != null || pointsError != null || activeDaysError != null || assigneeError != null || iconNameError != null ||
+            if (nameError != null || pointsError != null || penaltyError != null || activeDaysError != null || assigneeError != null || iconNameError != null ||
                 assigneeOutsideFamily || idErrors.isNotEmpty()
             ) {
                 val validationErrors = mutableListOf<ValidationErrorDto>()
                 nameError?.let { validationErrors.add(ValidationErrorDto("name", it.name, "Invalid name")) }
                 pointsError?.let { validationErrors.add(ValidationErrorDto("points", it.name, "Invalid points")) }
+                penaltyError?.let { validationErrors.add(ValidationErrorDto("penalty", it.name, "Invalid penalty")) }
                 activeDaysError?.let { validationErrors.add(ValidationErrorDto("activeDays", it.name, "Invalid active days")) }
                 assigneeError?.let { validationErrors.add(ValidationErrorDto("assignedTo", it.name, "Invalid assignee")) }
                 if (assigneeOutsideFamily) {

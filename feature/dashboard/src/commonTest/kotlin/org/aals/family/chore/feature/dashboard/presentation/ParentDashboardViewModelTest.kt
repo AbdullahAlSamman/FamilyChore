@@ -1,10 +1,9 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
-import org.aals.family.chore.core.presentation.toUiText
-import org.aals.family.chore.core.domain.validation.ChoreValidationError
+import familychore.core.generated.resources.chore_active_days_missing_error
+import familychore.core.generated.resources.chore_points_too_high_error
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import familychore.core.generated.resources.Res
-import familychore.core.generated.resources.chore_active_days_missing_error
 import familychore.core.generated.resources.chore_create_failed
 import familychore.core.generated.resources.chore_image_update_failed
 import familychore.core.generated.resources.chore_update_failed
@@ -622,6 +621,49 @@ class ParentDashboardViewModelTest {
         viewModel.onAction(DashboardAction.CreateChore)
 
         assertThat(choreRepository.createdChores.single().recurrence).isEqualTo(Recurrence.MONTHLY)
+    }
+
+    private fun openTimeWindow() {
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.CUSTOM))
+        viewModel.onAction(DashboardAction.OnChoreWindowStartChange("08:00"))
+        viewModel.onAction(DashboardAction.OnChoreWindowEndChange("10:00"))
+    }
+
+    @Test
+    fun `a chore with a time window is saved with its penalty`() = runTest {
+        fillAddChore()
+        openTimeWindow()
+        viewModel.onAction(DashboardAction.OnChorePenaltyChange(" 5 "))
+
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        assertThat(choreRepository.createdChores.single().penalty).isEqualTo(5)
+    }
+
+    @Test
+    fun `an invalid penalty keeps the form open with the error until it is changed`() = runTest {
+        fillAddChore()
+        openTimeWindow()
+        viewModel.onAction(DashboardAction.OnChorePenaltyChange("1001"))
+
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(choreRepository.createdChores.isEmpty()).isTrue()
+        assertThat((openAddChore().form.penaltyError as UiText.StringResource).id).isEqualTo(Res.string.chore_points_too_high_error)
+
+        viewModel.onAction(DashboardAction.OnChorePenaltyChange("100"))
+        assertThat(openAddChore().form.penaltyError).isNull()
+    }
+
+    @Test
+    fun `a penalty typed before the time window went away is not saved`() = runTest {
+        fillAddChore()
+        openTimeWindow()
+        viewModel.onAction(DashboardAction.OnChorePenaltyChange("abc"))
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.DAILY))
+
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        assertThat(choreRepository.createdChores.single().penalty).isEqualTo(0)
     }
 
     @Test

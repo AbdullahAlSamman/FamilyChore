@@ -83,13 +83,13 @@ class RecurringChoreRoutesTest {
         block()
     }
 
-    private suspend fun ApplicationTestBuilder.createChore(recurrence: String, activeDays: String = "[]"): HttpResponse =
+    private suspend fun ApplicationTestBuilder.createChore(recurrence: String, activeDays: String = "[]", penalty: Int = 0): HttpResponse =
         client.post("/family/f1/chores") {
             bearerAuth(fixture.session("p1"))
             contentType(ContentType.Application.Json)
             setBody(
                 """{"id":"t1","familyId":"f1","name":"Dishes","description":null,"points":10,""" +
-                    """"assignedTo":"u1","createdBy":"p1","recurrence":"$recurrence","activeDays":$activeDays}"""
+                    """"assignedTo":"u1","createdBy":"p1","recurrence":"$recurrence","activeDays":$activeDays,"penalty":$penalty}"""
             )
         }
 
@@ -142,6 +142,21 @@ class RecurringChoreRoutesTest {
         }
         assertNull(chores.getChoreById("t1"))
         assertEquals(HttpStatusCode.Created, createChore("WEEKLY", "[1,2,3,4,5,6,7]").status)
+    }
+
+    @Test
+    fun `the penalty is stored and one out of range is refused with 400`() = choreApp {
+        listOf(-1 to "NEGATIVE", 1001 to "TOO_HIGH").forEach { (penalty, code) ->
+            val refused = createChore("NONE", penalty = penalty)
+
+            assertEquals(HttpStatusCode.BadRequest, refused.status)
+            assertContains(refused.bodyAsText(), "penalty")
+            assertContains(refused.bodyAsText(), code)
+        }
+        assertNull(chores.getChoreById("t1"))
+
+        assertEquals(HttpStatusCode.Created, createChore("NONE", penalty = 7).status)
+        assertEquals(7, chores.getChoreById("t1")?.penalty)
     }
 
     @Test

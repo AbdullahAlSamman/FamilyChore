@@ -21,9 +21,12 @@ import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ProfilePictureRepository
+import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ConnectivityStatus
+import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.feature.auth.presentation.PinlessSignIn
 import org.aals.family.chore.feature.auth.presentation.signInWithoutPin
 import org.aals.family.chore.core.domain.util.onFailure
@@ -37,6 +40,9 @@ class UserSelectionViewModel(
     private val observeConnectivityUseCase: ObserveConnectivityUseCase,
     private val savedStateHandle: SavedStateHandle,
     private val profilePictureRepository: ProfilePictureRepository,
+    private val filterChoresForUser: FilterChoresForUserUseCase,
+    private val choreGenerationUseCase: ChoreGenerationUseCase,
+    private val timeProvider: TimeProvider,
     private val logger: Logger,
 ) : ViewModel() {
 
@@ -198,16 +204,20 @@ class UserSelectionViewModel(
         }
     }
 
-    private fun observePendingCounts(familyId: String, users: List<org.aals.family.chore.core.domain.model.User>) {
+    private fun observePendingCounts(familyId: String, users: List<User>) {
         pendingCountsJob?.cancel()
         pendingCountsJob = viewModelScope.launch {
+            // Single-device mode only (the use case checks): without it a new day has no instances to count yet.
+            choreGenerationUseCase(familyId)
             choreRepository.getChoresForFamily(familyId).collect { chores ->
                 val counts = mutableMapOf<String, Int>()
                 users.forEach { user ->
                     val count = if (user.role == UserRole.PARENT) {
                         chores.count { it.status == ChoreStatus.PENDING_APPROVAL }
                     } else {
-                        chores.count { it.assignedTo == user.id && (it.status == ChoreStatus.PENDING || it.status == ChoreStatus.IN_PROGRESS) }
+                        // The same chores as on the child's Today tab.
+                        filterChoresForUser(chores, user, timeProvider.now())
+                            .count { it.assignedTo == user.id && (it.status == ChoreStatus.PENDING || it.status == ChoreStatus.IN_PROGRESS) }
                     }
                     if (count > 0) {
                         counts[user.id] = count

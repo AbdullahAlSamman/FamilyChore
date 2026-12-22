@@ -35,6 +35,7 @@ import org.aals.family.chore.core.domain.sync.BackgroundSyncScheduler
 import org.aals.family.chore.core.data.repository.SessionRepositoryImpl
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 import org.aals.family.chore.core.domain.repository.SessionRepository
+import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.LoggingInitializer
 import org.aals.family.chore.core.domain.util.TimeProvider
@@ -67,5 +68,6 @@ val coreModule = module {
     singleOf(::SessionRepositoryImpl) { bind<SessionRepository>() }
     singleOf(::ChoreBackgroundSyncScheduler) { bind<BackgroundSyncScheduler>() }
     factoryOf(::ObserveConnectivityUseCase)
+    factoryOf(::FilterChoresForUserUseCase)
     singleOf(::ChoreGenerationUseCase)
 }

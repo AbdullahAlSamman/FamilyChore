@@ -47,7 +47,7 @@ import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.presentation.UiText
-import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 

@@ -11,13 +11,18 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.ProfilePictureRepository
+import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
+import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.util.TimeProvider
+import org.aals.family.chore.core.domain.util.startOfTodayEpochMillis
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.core.presentation.toUiText
 import org.aals.family.chore.feature.auth.presentation.FakeAuthRepository
@@ -29,6 +34,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.Recurrence
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -44,7 +50,12 @@ class UserSelectionViewModelTest {
     private lateinit var tokenStorage: FakeTokenStorage
     private lateinit var observeConnectivityUseCase: ObserveConnectivityUseCase
     private val profilePictureRepository = FakeProfilePictureRepository()
+    private val now = 1_700_000_000_000L
+    private val timeProvider = object : TimeProvider { override fun now() = now }
     private val pairingToken = "test_pairing_token"
+
+    private fun choreGeneration() =
+        ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider)
 
     @BeforeTest
     fun setUp() {
@@ -71,6 +82,9 @@ class UserSelectionViewModelTest {
             observeConnectivityUseCase,
             SavedStateHandle(mapOf("pairingToken" to pairingToken)),
             profilePictureRepository,
+            FilterChoresForUserUseCase(),
+            choreGeneration(),
+            timeProvider,
             Logger.withTag("Test")
         )
 
@@ -91,6 +105,9 @@ class UserSelectionViewModelTest {
             observeConnectivityUseCase,
             SavedStateHandle(mapOf("pairingToken" to pairingToken)),
             profilePictureRepository,
+            FilterChoresForUserUseCase(),
+            choreGeneration(),
+            timeProvider,
             Logger.withTag("Test")
         )
 
@@ -108,6 +125,9 @@ class UserSelectionViewModelTest {
         observeConnectivityUseCase,
         SavedStateHandle(mapOf("familyId" to "f1")),
         profilePictureRepository,
+        FilterChoresForUserUseCase(),
+        choreGeneration(),
+        timeProvider,
         Logger.withTag("Test")
     )
 
@@ -129,6 +149,9 @@ class UserSelectionViewModelTest {
             observeConnectivityUseCase,
             SavedStateHandle(mapOf("pairingToken" to pairingToken, "invitedUserId" to "c1")),
             profilePictureRepository,
+            FilterChoresForUserUseCase(),
+            choreGeneration(),
+            timeProvider,
             Logger.withTag("Test")
         )
 
@@ -258,6 +281,52 @@ class UserSelectionViewModelTest {
     }
 
     @Test
+    fun `badges count only what a child can do today and what waits for a parent`() = runTest {
+        val today = startOfTodayEpochMillis(now)
+        val day = 86_400_000L
+        fun chore(id: String, status: ChoreStatus = ChoreStatus.PENDING, due: Long? = null, parent: String? = null, recurrence: Recurrence = Recurrence.NONE, assignedTo: String = "1") =
+            Chore(id, "f1", id, null, 5, status, assignedTo, "p1", 1L, 1L, dueDate = due, parentChoreId = parent, recurrence = recurrence)
+        authRepository.users.addAll(listOf(child, User("p1", "f1", "Mum", UserRole.PARENT, 0)))
+        choreRepository.familyChores.value = listOf(
+            chore("daily", recurrence = Recurrence.DAILY),
+            chore("dailyToday", due = today, parent = "daily", recurrence = Recurrence.DAILY),
+            chore("dailyTomorrow", due = today + day + day / 2, parent = "daily", recurrence = Recurrence.DAILY),
+            chore("started", ChoreStatus.IN_PROGRESS),
+            chore("nextWeek", due = today + 7 * day),
+            chore("waiting", ChoreStatus.PENDING_APPROVAL),
+            chore("sibling", assignedTo = "2"),
+        )
+
+        viewModel = familyViewModel()
+
+        assertThat(shown().pendingCounts).isEqualTo(mapOf("1" to 2, "p1" to 1))
+    }
+
+    private fun dailyTemplate() = Chore("daily", "f1", "Dishes", null, 5, ChoreStatus.PENDING, "1", "p1", 1L, 1L, recurrence = Recurrence.DAILY)
+
+    @Test
+    fun `in single-device mode a new daily chore counts before anyone opens a dashboard`() = runTest {
+        tokenStorage.setOfflineMode(true)
+        authRepository.users.add(child)
+        choreRepository.familyChores.value = listOf(dailyTemplate())
+
+        viewModel = familyViewModel()
+
+        assertThat(shown().pendingCounts).isEqualTo(mapOf("1" to 1))
+    }
+
+    @Test
+    fun `with a server the list creates no instances itself`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        authRepository.users.add(child)
+        choreRepository.familyChores.value = listOf(dailyTemplate())
+
+        viewModel = familyViewModel()
+
+        assertThat(choreRepository.familyChores.value).isEqualTo(listOf(dailyTemplate()))
+    }
+
+    @Test
     fun `a reload waits until the old session has ended`() = runTest {
         connectivityRepository.isServerReachableFlow.value = false
         authRepository.signOutGate = CompletableDeferred()
@@ -300,7 +369,10 @@ class FakeChoreRepository : ChoreRepository {
     val familyChores = MutableStateFlow<List<Chore>>(emptyList())
     override fun getChoresForFamily(familyId: String): Flow<List<Chore>> = familyChores
     override fun getChoresForUser(userId: String): Flow<List<Chore>> = emptyFlow()
-    override suspend fun createChore(chore: Chore): Result<Unit, DataError> = Result.Success(Unit)
+    override suspend fun createChore(chore: Chore): Result<Unit, DataError> {
+        familyChores.value += chore
+        return Result.Success(Unit)
+    }
     override suspend fun updateChoreStatus(familyId: String, choreId: String, newStatus: org.aals.family.chore.core.domain.model.ChoreStatus, adminId: String?): Result<Unit, DataError> = Result.Success(Unit)
     override suspend fun syncChores(familyId: String): Result<Unit, DataError> = Result.Success(Unit)
     override fun observeRemoteChanges(familyId: String): Flow<org.aals.family.chore.core.domain.model.RemoteChange> = emptyFlow()

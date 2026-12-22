@@ -25,7 +25,10 @@ import org.aals.family.chore.feature.auth.presentation.FakeConnectivityRepositor
 import org.aals.family.chore.feature.auth.presentation.FakeTokenStorage
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.model.Chore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.aals.family.chore.core.domain.model.ChoreStatus
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -97,9 +100,11 @@ class UserSelectionViewModelTest {
         }
     }
 
+    private val choreRepository = FakeChoreRepository()
+
     private fun familyViewModel() = UserSelectionViewModel(
         authRepository,
-        FakeChoreRepository(),
+        choreRepository,
         observeConnectivityUseCase,
         SavedStateHandle(mapOf("familyId" to "f1")),
         profilePictureRepository,
@@ -203,6 +208,79 @@ class UserSelectionViewModelTest {
             .isEqualTo((DataError.Network.SERVER_ERROR.toUiText() as UiText.StringResource).id)
     }
 
+    // The server returns while the screen is open (#45)
+
+    private val child = User("1", "f1", "Child 1", UserRole.CHILD, 0)
+    private fun shown() = viewModel.state.value as UserSelectionState.Success
+
+    @Test
+    fun `the list reloads by itself when the server returns`() = runTest {
+        connectivityRepository.isServerReachableFlow.value = false
+        authRepository.users.add(child)
+        viewModel = familyViewModel()
+        authRepository.users = mutableListOf(child, User("2", "f1", "Child 2", UserRole.CHILD, 0))
+
+        connectivityRepository.isServerReachableFlow.value = true
+
+        assertThat(shown().users.map { it.id }).isEqualTo(listOf("1", "2"))
+        assertThat(authRepository.getFamilyMembersCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun `an error screen recovers by itself when the server returns`() = runTest {
+        connectivityRepository.isServerReachableFlow.value = false
+        authRepository.error = DataError.Network.NO_INTERNET
+        viewModel = familyViewModel()
+        assertThat(viewModel.state.value is UserSelectionState.Error).isEqualTo(true)
+
+        authRepository.error = null
+        authRepository.users.add(child)
+        connectivityRepository.isServerReachableFlow.value = true
+
+        assertThat(shown().users).isEqualTo(listOf(child))
+    }
+
+    @Test
+    fun `a failed reload keeps the list and its badges on screen`() = runTest {
+        connectivityRepository.isServerReachableFlow.value = false
+        authRepository.users.add(child)
+        choreRepository.familyChores.value = listOf(
+            Chore("c1", "f1", "Dishes", null, 5, ChoreStatus.PENDING, "1", "p1", 1L, 1L)
+        )
+        viewModel = familyViewModel()
+
+        authRepository.error = DataError.Network.SERVER_ERROR
+        connectivityRepository.isServerReachableFlow.value = true
+
+        assertThat(authRepository.getFamilyMembersCalls).isEqualTo(2)
+        assertThat(shown().users).isEqualTo(listOf(child))
+        assertThat(shown().pendingCounts).isEqualTo(mapOf("1" to 1))
+    }
+
+    @Test
+    fun `a reload waits until the old session has ended`() = runTest {
+        connectivityRepository.isServerReachableFlow.value = false
+        authRepository.signOutGate = CompletableDeferred()
+        viewModel = familyViewModel()
+
+        connectivityRepository.isServerReachableFlow.value = true
+        assertThat(authRepository.getFamilyMembersCalls).isEqualTo(0)
+
+        authRepository.signOutGate?.complete(Unit)
+        assertThat(authRepository.getFamilyMembersCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `single-device mode does not reload`() = runTest {
+        tokenStorage.setOfflineMode(true)
+        connectivityRepository.isServerReachableFlow.value = false
+        viewModel = familyViewModel()
+
+        connectivityRepository.isServerReachableFlow.value = true
+
+        assertThat(authRepository.getFamilyMembersCalls).isEqualTo(1)
+    }
+
     @Test
     fun `a saved child without a PIN still goes to the PIN screen while the server is down`() = runTest {
         tokenStorage.setOfflineMode(false)
@@ -219,7 +297,8 @@ class UserSelectionViewModelTest {
 }
 
 class FakeChoreRepository : ChoreRepository {
-    override fun getChoresForFamily(familyId: String): Flow<List<Chore>> = emptyFlow()
+    val familyChores = MutableStateFlow<List<Chore>>(emptyList())
+    override fun getChoresForFamily(familyId: String): Flow<List<Chore>> = familyChores
     override fun getChoresForUser(userId: String): Flow<List<Chore>> = emptyFlow()
     override suspend fun createChore(chore: Chore): Result<Unit, DataError> = Result.Success(Unit)
     override suspend fun updateChoreStatus(familyId: String, choreId: String, newStatus: org.aals.family.chore.core.domain.model.ChoreStatus, adminId: String?): Result<Unit, DataError> = Result.Success(Unit)

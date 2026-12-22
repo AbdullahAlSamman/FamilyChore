@@ -13,19 +13,10 @@ sealed interface DashboardAction {
     data class ChangeTab(val tab: DashboardTabRoute) : DashboardAction
     data class AwardPoints(val targetUserId: String, val item: BehaviorItem) : ParentDashboardAction
     data class SelectAssignee(val userId: String) : ParentDashboardAction
-    data class CreateChore(
-        val name: String,
-        val points: Int,
-        val description: String?,
-        val assignedTo: String,
-        val recurrence: org.aals.family.chore.core.domain.model.Recurrence = org.aals.family.chore.core.domain.model.Recurrence.NONE,
-        val activeDays: List<Int> = emptyList(),
-        val activeWindowStart: Int? = null,
-        val activeWindowEnd: Int? = null,
-        val penalty: Int = 0,
-        val requiresPhotoProof: Boolean = false,
-        val iconName: String? = null
-    ) : ParentDashboardAction
+    data object OpenAddChore : ParentDashboardAction
+    data object DismissAddChore : ParentDashboardAction
+    /** Saves the chore described by the open Add Chore form. */
+    data object CreateChore : ParentDashboardAction
 
     data class RequestApproval(val choreId: String) : ChildDashboardAction
     data class ApproveChore(val choreId: String) : ParentDashboardAction
@@ -104,7 +95,7 @@ internal const val NEW_CHORE_ID = "NEW_CHORE"
 val DashboardAction.changesServerData: Boolean
     get() = when (this) {
         is DashboardAction.AwardPoints,
-        is DashboardAction.CreateChore,
+        DashboardAction.CreateChore,
         is DashboardAction.ApproveChore,
         is DashboardAction.DeclineChore,
         is DashboardAction.RequestApproval,

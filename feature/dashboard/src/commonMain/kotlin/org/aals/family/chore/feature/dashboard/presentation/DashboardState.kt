@@ -5,20 +5,36 @@ import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreProof
+import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 
+/** The Add Chore dialog. The form exists only while the dialog is open, so closing it always clears the form. */
+sealed interface AddChoreState {
+    data object Closed : AddChoreState
+
+    @Immutable
+    data class Open(
+        val form: AddChoreFormState = AddChoreFormState(),
+        val isSaving: Boolean = false,
+        val submitError: UiText? = null,
+    ) : AddChoreState
+}
+
 @Immutable
 data class AddChoreFormState(
+    val name: String = "",
     val nameError: UiText? = null,
+    val points: String = "10",
     val pointsError: UiText? = null,
+    val assigneeError: UiText? = null,
     val dueDateError: UiText? = null,
     val timeWindowError: UiText? = null,
-    val recurrence: org.aals.family.chore.core.domain.model.Recurrence = org.aals.family.chore.core.domain.model.Recurrence.NONE,
-    val activeDays: Set<Int> = emptySet(),
+    val recurrence: Recurrence = Recurrence.NONE,
+    val activeDays: Set<Int> = emptySet(), // ISO: 1=Monday .. 7=Sunday
     val dueDate: String = "",
     val activeWindowStart: String = "",
     val activeWindowEnd: String = "",
@@ -26,7 +42,10 @@ data class AddChoreFormState(
     val requiresPhotoProof: Boolean = false,
     val iconName: String? = null,
     val tempImagePath: String? = null,
-)
+) {
+    val hasErrors: Boolean
+        get() = listOf(nameError, pointsError, assigneeError, dueDateError, timeWindowError).any { it != null }
+}
 
 @Immutable
 data class AddMemberFormState(
@@ -92,7 +111,7 @@ sealed interface ProofImage {
 data class ParentRoleState(
     val selectedAssigneeId: String? = null,
     val behaviorItems: List<BehaviorItem> = emptyList(),
-    val addChoreForm: AddChoreFormState = AddChoreFormState(),
+    val addChore: AddChoreState = AddChoreState.Closed,
     val addMemberForm: AddMemberFormState = AddMemberFormState(),
     val inviteQrContent: String? = null,
     val pinSetupTarget: User? = null,

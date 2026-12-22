@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.child_pin_set_success
+import familychore.core.generated.resources.chore_create_failed
 import familychore.core.generated.resources.chore_image_updated_success
 import familychore.core.generated.resources.dashboard_load_failed_error
 import familychore.core.generated.resources.member_pin_change_success
@@ -104,11 +105,9 @@ class ParentDashboardViewModel(
 
     override fun initialRole(user: User, familyMembers: List<User>, previous: ParentRoleState?): ParentRoleState =
         ParentRoleState(
-            selectedAssigneeId = previous?.selectedAssigneeId
-                ?: familyMembers.firstOrNull { it.role == UserRole.CHILD }?.id
-                ?: familyMembers.firstOrNull()?.id,
+            selectedAssigneeId = selectAssignee(previous?.selectedAssigneeId, familyMembers),
             behaviorItems = BehaviorDefaults.defaultItems,
-            addChoreForm = previous?.addChoreForm ?: AddChoreFormState(),
+            addChore = previous?.addChore ?: AddChoreState.Closed,
             addMemberForm = previous?.addMemberForm ?: AddMemberFormState(),
             inviteQrContent = previous?.inviteQrContent,
             pinSetupTarget = previous?.pinSetupTarget,
@@ -116,6 +115,14 @@ class ParentDashboardViewModel(
             pinSetupSaving = previous?.pinSetupSaving ?: false,
             memberPictures = previous?.memberPictures ?: emptyMap(),
         )
+
+    /** The child new chores and behavior points go to, never a parent; null while the family has no child. */
+    private fun selectAssignee(previousId: String?, familyMembers: List<User>): String? {
+        // An empty list means the members could not be loaded: keep the choice.
+        if (familyMembers.isEmpty()) return previousId
+        val children = familyMembers.filter { it.role == UserRole.CHILD }
+        return (children.find { it.id == previousId } ?: children.firstOrNull())?.id
+    }
 
     override fun defaultTab(): DashboardTabRoute = ParentOverviewRoute
 
@@ -130,55 +137,34 @@ class ParentDashboardViewModel(
         when (action) {
             is DashboardAction.SelectAssignee -> {
                 updateRole { it.copy(selectedAssigneeId = action.userId) }
+                updateAddChoreForm { it.copy(assigneeError = null) }
             }
             is DashboardAction.AwardPoints -> awardPoints(action.targetUserId, action.item)
-            is DashboardAction.CreateChore -> createChore(action)
+            DashboardAction.OpenAddChore -> updateRole {
+                if (it.addChore is AddChoreState.Closed) it.copy(addChore = AddChoreState.Open()) else it
+            }
+            DashboardAction.DismissAddChore -> dismissAddChore()
+            DashboardAction.CreateChore -> createChore()
             is DashboardAction.ApproveChore -> approveChore(action.choreId)
             is DashboardAction.DeclineChore -> declineChore(action.choreId)
-            is DashboardAction.OnChoreNameChange -> {
-                updateRole { it.copy(addChoreForm = it.addChoreForm.copy(nameError = null)) }
+            is DashboardAction.OnChoreNameChange -> updateAddChoreForm { it.copy(name = action.name, nameError = null) }
+            is DashboardAction.OnChorePointsChange -> updateAddChoreForm { it.copy(points = action.points, pointsError = null) }
+            is DashboardAction.OnChoreRecurrenceChange -> updateAddChoreForm { it.withRecurrence(action.recurrence) }
+            is DashboardAction.OnChoreDueDateChange -> updateAddChoreForm {
+                it.copy(dueDate = action.date, dueDateError = validateDueDate(action.date))
             }
-            is DashboardAction.OnChorePointsChange -> {
-                updateRole { it.copy(addChoreForm = it.addChoreForm.copy(pointsError = null)) }
+            is DashboardAction.OnChoreActiveDayToggle -> updateAddChoreForm {
+                val day = action.dayNumber
+                it.copy(activeDays = if (day in it.activeDays) it.activeDays - day else it.activeDays + day)
             }
-            is DashboardAction.OnChoreRecurrenceChange -> {
-                updateRole { it.copy(addChoreForm = it.addChoreForm.copy(recurrence = action.recurrence)) }
+            is DashboardAction.OnChoreWindowStartChange -> updateAddChoreForm {
+                it.copy(activeWindowStart = action.time, timeWindowError = validateTimeWindow(action.time, it.activeWindowEnd))
             }
-            is DashboardAction.OnChoreDueDateChange -> {
-                updateRole {
-                    val error = if (action.date.isNotBlank() && isDateInPast(action.date, timeProvider.now())) {
-                        UiText.StringResource(Res.string.due_date_past_error)
-                    } else null
-                    it.copy(addChoreForm = it.addChoreForm.copy(dueDate = action.date, dueDateError = error))
-                }
+            is DashboardAction.OnChoreWindowEndChange -> updateAddChoreForm {
+                it.copy(activeWindowEnd = action.time, timeWindowError = validateTimeWindow(it.activeWindowStart, action.time))
             }
-            is DashboardAction.OnChoreActiveDayToggle -> {
-                updateRole { 
-                    val days = it.addChoreForm.activeDays.toMutableSet()
-                    if (days.contains(action.dayNumber)) days.remove(action.dayNumber) else days.add(action.dayNumber)
-                    it.copy(addChoreForm = it.addChoreForm.copy(activeDays = days))
-                }
-            }
-            is DashboardAction.OnChoreWindowStartChange -> {
-                updateRole {
-                    val form = it.addChoreForm.copy(activeWindowStart = action.time)
-                    val error = validateTimeWindow(form.activeWindowStart, form.activeWindowEnd)
-                    it.copy(addChoreForm = form.copy(timeWindowError = error))
-                }
-            }
-            is DashboardAction.OnChoreWindowEndChange -> {
-                updateRole {
-                    val form = it.addChoreForm.copy(activeWindowEnd = action.time)
-                    val error = validateTimeWindow(form.activeWindowStart, form.activeWindowEnd)
-                    it.copy(addChoreForm = form.copy(timeWindowError = error))
-                }
-            }
-            is DashboardAction.OnChorePenaltyChange -> {
-                updateRole { it.copy(addChoreForm = it.addChoreForm.copy(penalty = action.penalty)) }
-            }
-            is DashboardAction.OnChoreRequiresPhotoProofToggle -> {
-                updateRole { it.copy(addChoreForm = it.addChoreForm.copy(requiresPhotoProof = action.required)) }
-            }
+            is DashboardAction.OnChorePenaltyChange -> updateAddChoreForm { it.copy(penalty = action.penalty) }
+            is DashboardAction.OnChoreRequiresPhotoProofToggle -> updateAddChoreForm { it.copy(requiresPhotoProof = action.required) }
             is DashboardAction.OnMemberNicknameChange -> {
                 updateRole { it.copy(addMemberForm = it.addMemberForm.copy(nickname = action.nickname, nicknameError = null)) }
             }
@@ -260,18 +246,7 @@ class ParentDashboardViewModel(
             }
             is DashboardAction.SelectChorePreset -> {
                 if (action.choreId == NEW_CHORE_ID) {
-                    val currentTemp = (_state.value as? DashboardState.Success)?.role?.addChoreForm?.tempImagePath
-                    if (currentTemp != null) {
-                        viewModelScope.launch { choreRepository.clearTempChoreImage(currentTemp) }
-                    }
-                    val fullPreset = "bundled:" + action.preset.removePrefix("bundled:")
-                    updateRole {
-                        it.copy(
-                            addChoreForm = it.addChoreForm.copy(iconName = fullPreset, tempImagePath = null),
-                            choreImageTarget = null,
-                            showChorePresetPicker = false
-                        )
-                    }
+                    setDraftPicture(iconName = "bundled:" + action.preset.removePrefix("bundled:"))
                 } else {
                     saveChorePreset(action.choreId, action.preset)
                 }
@@ -279,19 +254,8 @@ class ParentDashboardViewModel(
             is DashboardAction.OnChoreImagePicked -> {
                 if (action.choreId == NEW_CHORE_ID) {
                     viewModelScope.launch {
-                        val currentTemp = (_state.value as? DashboardState.Success)?.role?.addChoreForm?.tempImagePath
-                        if (currentTemp != null) {
-                            choreRepository.clearTempChoreImage(currentTemp)
-                        }
                         choreRepository.saveTempChoreImage(action.imageBytes)
-                            .onSuccess { tempPath ->
-                                updateRole {
-                                    it.copy(
-                                        addChoreForm = it.addChoreForm.copy(tempImagePath = tempPath, iconName = null),
-                                        choreImageTarget = null
-                                    )
-                                }
-                            }
+                            .onSuccess { tempPath -> setDraftPicture(tempImagePath = tempPath) }
                             .onFailure {
                                 updateRole { it.copy(choreImageTarget = null) }
                             }
@@ -302,22 +266,57 @@ class ParentDashboardViewModel(
             }
             is DashboardAction.ClearChoreImage -> {
                 if (action.choreId == NEW_CHORE_ID) {
-                    val currentTemp = (_state.value as? DashboardState.Success)?.role?.addChoreForm?.tempImagePath
-                    if (currentTemp != null) {
-                        viewModelScope.launch { choreRepository.clearTempChoreImage(currentTemp) }
-                    }
-                    updateRole {
-                        it.copy(
-                            addChoreForm = it.addChoreForm.copy(iconName = null, tempImagePath = null),
-                            choreImageTarget = null,
-                            showChorePresetPicker = false
-                        )
-                    }
+                    setDraftPicture()
                 } else {
                     saveChorePreset(action.choreId, "")
                 }
             }
         }
+    }
+
+    /** The open Add Chore form, or null when it is closed or being saved. */
+    private fun editableAddChore(): AddChoreState.Open? =
+        (currentSuccess()?.role?.addChore as? AddChoreState.Open)?.takeIf { !it.isSaving }
+
+    /** Edits the open Add Chore form; ignored while it is closed or being saved. */
+    private fun updateAddChoreForm(update: (AddChoreFormState) -> AddChoreFormState) {
+        updateRole {
+            val open = it.addChore as? AddChoreState.Open
+            if (open == null || open.isSaving) it
+            else it.copy(addChore = open.copy(form = update(open.form), submitError = null))
+        }
+    }
+
+    /** Replaces the draft picture (a preset, a temp file or none) and deletes a temp file that is no longer used. */
+    private fun setDraftPicture(iconName: String? = null, tempImagePath: String? = null) {
+        val open = editableAddChore()
+        val unused = if (open == null) tempImagePath else open.form.tempImagePath?.takeIf { it != tempImagePath }
+        updateAddChoreForm { it.copy(iconName = iconName, tempImagePath = tempImagePath) }
+        updateRole { it.copy(choreImageTarget = null, showChorePresetPicker = false) }
+        if (unused != null) viewModelScope.launch { choreRepository.clearTempChoreImage(unused) }
+    }
+
+    private fun dismissAddChore() {
+        val open = editableAddChore() ?: return
+        updateRole { it.copy(addChore = AddChoreState.Closed) }
+        open.form.tempImagePath?.let { path ->
+            viewModelScope.launch { choreRepository.clearTempChoreImage(path) }
+        }
+    }
+
+    /** Clears the fields the new type does not show, so a hidden value is never saved or blocks saving. */
+    private fun AddChoreFormState.withRecurrence(recurrence: Recurrence): AddChoreFormState {
+        val weekly = recurrence == Recurrence.WEEKLY
+        val custom = recurrence == Recurrence.CUSTOM
+        return copy(
+            recurrence = recurrence,
+            activeDays = if (weekly) activeDays else emptySet(),
+            dueDate = if (custom) dueDate else "",
+            dueDateError = dueDateError.takeIf { custom },
+            activeWindowStart = if (custom) activeWindowStart else "",
+            activeWindowEnd = if (custom) activeWindowEnd else "",
+            timeWindowError = timeWindowError.takeIf { custom },
+        )
     }
 
     private fun openPictureSourceDialog(userId: String) {
@@ -387,7 +386,7 @@ class ParentDashboardViewModel(
     }
 
     private fun openChoreImageSourceDialog(choreId: String) {
-        val exists = choreId == NEW_CHORE_ID || ((_state.value as? DashboardState.Success)?.shared?.chores?.any { it.id == choreId } ?: false)
+        val exists = (choreId == NEW_CHORE_ID && editableAddChore() != null) || ((_state.value as? DashboardState.Success)?.shared?.chores?.any { it.id == choreId } ?: false)
         if (exists) {
             updateRole { it.copy(choreImageTarget = choreId, showChorePresetPicker = false, isSavingChoreImage = false) }
         }
@@ -603,6 +602,11 @@ class ParentDashboardViewModel(
         }
     }
 
+    private fun validateDueDate(date: String): UiText? =
+        if (date.isNotBlank() && isDateInPast(date, timeProvider.now())) {
+            UiText.StringResource(Res.string.due_date_past_error)
+        } else null
+
     private fun validateTimeWindow(startStr: String, endStr: String): UiText? {
         val startMin = startStr.toMinutesOfDay()
         val endMin = endStr.toMinutesOfDay()
@@ -612,77 +616,65 @@ class ParentDashboardViewModel(
         return null
     }
 
-    private fun createChore(action: DashboardAction.CreateChore) {
-        val currentState = _state.value as? DashboardState.Success ?: return
-        val form = currentState.role.addChoreForm
-        val now = timeProvider.now()
-        
-        val nameError = ChoreValidator.validateName(action.name)
-        val pointsError = ChoreValidator.validatePoints(action.points)
-        val assigneeError = ChoreValidator.validateAssignee(action.assignedTo)
-        val timeWindowError = validateTimeWindow(form.activeWindowStart, form.activeWindowEnd)
-        val dueDateError = if (form.dueDate.isNotBlank() && isDateInPast(form.dueDate, now)) {
-            UiText.StringResource(Res.string.due_date_past_error)
-        } else null
-        
-        if (nameError != null || pointsError != null || assigneeError != null || timeWindowError != null || dueDateError != null) {
-            updateRole {
-                it.copy(
-                    addChoreForm = it.addChoreForm.copy(
-                        nameError = nameError?.toUiText(),
-                        pointsError = pointsError?.toUiText(),
-                        timeWindowError = timeWindowError,
-                        dueDateError = dueDateError
-                    )
-                )
-            }
+    private fun createChore() {
+        val currentState = currentSuccess() ?: return
+        val open = editableAddChore() ?: return // also a second tap while saving
+        val assigneeId = currentState.role.selectedAssigneeId
+        val form = open.form.copy(
+            nameError = ChoreValidator.validateName(open.form.name)?.toUiText(),
+            pointsError = ChoreValidator.validatePoints(open.form.points)?.toUiText(),
+            assigneeError = ChoreValidator.validateAssignee(assigneeId)?.toUiText(),
+            timeWindowError = validateTimeWindow(open.form.activeWindowStart, open.form.activeWindowEnd),
+            dueDateError = validateDueDate(open.form.dueDate),
+        )
+        val points = form.points.trim().toIntOrNull()
+        if (form.hasErrors || points == null || assigneeId == null) {
+            updateRole { it.copy(addChore = open.copy(form = form, submitError = null)) }
             return
         }
 
-        viewModelScope.launch {
-            val now = timeProvider.now()
-            val form = currentState.role.addChoreForm
-            val dueDateMillis = form.dueDate.takeIf { it.isNotBlank() }?.let { dateStr ->
-                parseDateToEpochMillis(dateStr)
-            }
+        val now = timeProvider.now()
+        val chore = Chore(
+            id = randomUUID(),
+            familyId = currentState.shared.user.familyId,
+            name = form.name.trim(),
+            description = null,
+            points = points,
+            status = ChoreStatus.PENDING,
+            assignedTo = assigneeId,
+            createdBy = currentState.shared.user.id,
+            createdAt = now,
+            updatedAt = now,
+            recurrence = form.recurrence,
+            activeDays = form.activeDays.sorted(),
+            activeWindowStart = form.activeWindowStart.toMinutesOfDay(),
+            activeWindowEnd = form.activeWindowEnd.toMinutesOfDay(),
+            penalty = 0, // the form has no penalty field yet (#74)
+            requiresPhotoProof = form.requiresPhotoProof,
             // A custom picture is attached after the create (saveChoreImageFromPath), never sent as a temp path.
-            val selectedIcon = form.iconName
-            val chore = Chore(
-                id = randomUUID(),
-                familyId = currentState.shared.user.familyId,
-                name = action.name.trim(),
-                description = action.description?.trim(),
-                points = action.points,
-                status = ChoreStatus.PENDING,
-                assignedTo = action.assignedTo,
-                createdBy = currentState.shared.user.id,
-                createdAt = now,
-                updatedAt = now,
-                recurrence = action.recurrence,
-                activeDays = action.activeDays,
-                activeWindowStart = form.activeWindowStart.toMinutesOfDay(),
-                activeWindowEnd = form.activeWindowEnd.toMinutesOfDay(),
-                penalty = action.penalty,
-                requiresPhotoProof = action.requiresPhotoProof,
-                iconName = selectedIcon,
-                parentChoreId = null,
-                dueDate = dueDateMillis
-            )
-            // Clear form and errors
-            updateRole {
-                it.copy(
-                    addChoreForm = AddChoreFormState()
-                )
-            }
-            
+            iconName = form.iconName,
+            parentChoreId = null,
+            dueDate = form.dueDate.takeIf { it.isNotBlank() }?.let { parseDateToEpochMillis(it) }
+        )
+        // Set before the launch, so a double tap creates one chore.
+        updateRole { it.copy(addChore = AddChoreState.Open(form = form, isSaving = true)) }
+
+        viewModelScope.launch {
             choreRepository.createChore(chore)
                 .onSuccess {
-                    if (form.tempImagePath != null) {
-                        saveChoreImageFromPath(currentState.shared.user.familyId, chore.id, form.tempImagePath)
-                    }
+                    updateRole { it.copy(addChore = AddChoreState.Closed) }
+                    form.tempImagePath?.let { saveChoreImageFromPath(chore.familyId, chore.id, it) }
                 }
                 .onFailure { error ->
                     logger.e { "Failed to create chore: $error" }
+                    updateRole {
+                        it.copy(
+                            addChore = AddChoreState.Open(
+                                form = form,
+                                submitError = UiText.StringResource(Res.string.chore_create_failed)
+                            )
+                        )
+                    }
                 }
         }
     }

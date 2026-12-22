@@ -709,7 +709,8 @@ private fun ChoreEntity.synced(): ChoreEntity =
     copy(syncState = SyncState.SYNCED.name, pendingAdminId = null, pendingActionAt = null, confirmedStatus = null)
 
 /** A device picture path (not a preset or server file name); uploaded, never sent as `iconName`. */
-internal fun isLocalPicturePath(iconName: String): Boolean = !iconName.startsWith(BUNDLED_PREFIX) && iconName.contains("/")
+internal fun isLocalPicturePath(iconName: String): Boolean =
+    !iconName.startsWith(BUNDLED_PREFIX) && iconName.any { it == '/' || it == '\\' } // backslash: Windows desktop
 
 /** A stored file name on the server, not a preset or a path. */
 internal fun isServerPictureName(iconName: String): Boolean =

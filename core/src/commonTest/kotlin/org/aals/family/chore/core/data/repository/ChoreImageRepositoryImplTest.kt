@@ -154,4 +154,16 @@ class ChoreImageRepositoryImplTest {
         assertThat(repository().findPicture("/old/container/chore_images/$name")).isEqualTo(current)
         assertThat(repository().findPicture("/old/container/chore_images/gone.jpg")).isNull()
     }
+
+    @Test
+    fun `Windows picture paths are recognised as device files`() {
+        val path = (ChoreImageStorage("C:\\Users\\x\\.familychore").picturesDirectory() / "uuid_c1_1.jpg").toString()
+
+        assertThat(path).isEqualTo("C:\\Users\\x\\.familychore\\chore_images\\uuid_c1_1.jpg")
+        assertThat(isLocalPicturePath(path)).isTrue()
+        assertThat(isServerPictureName(path)).isFalse()
+        assertThat(isCopyOf(path, "uuid_c1_1.jpg")).isTrue()
+        assertThat(isLocalPicturePath("bundled:clean")).isFalse()
+        assertThat(isLocalPicturePath("uuid_c1_1.jpg")).isFalse()
+    }
 }

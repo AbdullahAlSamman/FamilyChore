@@ -452,8 +452,8 @@ class ChoreRepositoryImpl(
 
     /** Writes a server DTO; a replaced picture stays visible until the returned one is downloaded. Caller holds [syncMutex]. */
     private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?): MissingPicture? {
-        val ownPath = local?.iconName?.takeIf(::isLocalPicturePath)
-        val templatePath = dto.parentChoreId?.let { choreDao.getChoreIcon(it, familyId) }?.takeIf(::isLocalPicturePath)
+        val ownPath = local?.iconName.savedPicture()
+        val templatePath = dto.parentChoreId?.let { choreDao.getChoreIcon(it, familyId) }.savedPicture()
         val serverPicture = dto.iconName?.takeIf(::isServerPictureName)
         val current = serverPicture?.let { name -> listOfNotNull(ownPath, templatePath).firstOrNull { isCopyOf(it, name) } }
         val icon = when {
@@ -469,6 +469,10 @@ class ChoreRepositoryImpl(
         wantedPictures[dto.id] = serverPicture
         return MissingPicture(familyId, dto.id, serverPicture)
     }
+
+    /** Current path of a device picture; null for anything else and for a file that is gone (downloaded again). */
+    private suspend fun String?.savedPicture(): String? =
+        this?.takeIf(::isLocalPicturePath)?.let { choreImageRepository.findPicture(it) }
 
     /** By chore id, so a slow download never replaces a newer picture. Guarded by [syncMutex]. */
     private val wantedPictures = mutableMapOf<String, String>()

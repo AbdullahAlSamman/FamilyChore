@@ -367,6 +367,7 @@ internal class FakeChoreDao : ChoreDao {
 internal class NoOpChoreImageRepository : ChoreImageRepository {
     override suspend fun getChoreImage(familyId: String, choreId: String): String? = null
     override suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun findPicture(filePath: String): String? = filePath
     override suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun downloadPicture(familyId: String, choreId: String, serverName: String): Result<String, DataError> =
         Result.Error(DataError.Network.NOT_FOUND)

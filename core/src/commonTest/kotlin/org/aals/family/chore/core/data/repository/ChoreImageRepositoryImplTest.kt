@@ -6,6 +6,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
@@ -142,5 +143,15 @@ class ChoreImageRepositoryImplTest {
         repository().saveCustomPicture("family1", "t", byteArrayOf(8))
         assertThat(fs.exists(shared)).isFalse()
         assertThat(fs.read(dao.chores.getValue("t").iconName!!.toPath()) { readByteArray() }.toList()).isEqualTo(listOf<Byte>(8))
+    }
+
+    @Test
+    fun `a picture is found again after the app folder moved and not when it is gone`() = runTest {
+        val name = "uuid_c1_1.jpg"
+        val current = (repository().downloadPicture("family1", "c1", name) as Result.Success).data
+
+        assertThat(repository().findPicture(current)).isEqualTo(current)
+        assertThat(repository().findPicture("/old/container/chore_images/$name")).isEqualTo(current)
+        assertThat(repository().findPicture("/old/container/chore_images/gone.jpg")).isNull()
     }
 }

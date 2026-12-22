@@ -21,8 +21,11 @@ interface ChoreImageRepository {
     /** Stores a bundled preset infographic reference for [choreId]. */
     suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError>
 
-    /** Downloads an image from the server and stores it locally. */
-    suspend fun downloadImage(familyId: String, choreId: String): EmptyResult<DataError>
+    /** Local path of the server picture [serverName], downloaded if missing; the caller stores it on its chores. */
+    suspend fun downloadPicture(familyId: String, choreId: String, serverName: String): Result<String, DataError>
+
+    /** Deletes a saved picture no chore shows any more. */
+    suspend fun deletePicture(filePath: String)
 
     /** Saves raw image bytes to a temporary local file and returns the file path. */
     suspend fun saveTempImage(imageBytes: ByteArray): Result<String, DataError>

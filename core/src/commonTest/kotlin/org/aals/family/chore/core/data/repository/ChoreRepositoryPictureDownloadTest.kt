@@ -1,0 +1,200 @@
+package org.aals.family.chore.core.data.repository
+
+import app.cash.turbine.test
+import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
+import co.touchlab.kermit.Logger
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respondOk
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runTest
+import org.aals.family.chore.core.data.remote.BaseUrlProvider
+import org.aals.family.chore.core.data.remote.ChoreDataSource
+import org.aals.family.chore.core.data.remote.dto.ChoreDto
+import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.repository.ChoreImageRepository
+import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.util.TimeProvider
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+
+/** Custom chore pictures added on another device are downloaded with the chores (#39). */
+class ChoreRepositoryPictureDownloadTest {
+
+    private lateinit var dao: FakeChoreDao
+    private lateinit var tokenStorage: FakeTokenStorage
+    private lateinit var server: ServedChores
+    private lateinit var pictures: ServedPictures
+    private lateinit var repository: ChoreRepositoryImpl
+
+    @BeforeTest
+    fun setUp() {
+        dao = FakeChoreDao()
+        tokenStorage = FakeTokenStorage()
+        tokenStorage.signIn("child1")
+        server = ServedChores()
+        pictures = ServedPictures()
+        repository = ChoreRepositoryImpl(
+            choreDao = dao,
+            choreDataSource = server,
+            choreImageRepository = pictures,
+            tokenStorage = tokenStorage,
+            connectivityRepository = FakeReachability(),
+            timeProvider = object : TimeProvider { override fun now() = 1L },
+            logger = Logger.withTag("ChoreRepositoryPictureDownloadTest"),
+        )
+    }
+
+    private fun dto(id: String, icon: String?, parent: String? = null) = ChoreDto(
+        id = id, familyId = "family1", name = "Dishes", description = null, points = 10,
+        status = ChoreStatus.PENDING, assignedTo = "child1", createdBy = "parent1", createdAt = 1L, updatedAt = 1L,
+        iconName = icon, parentChoreId = parent,
+    )
+
+    private fun icon(id: String) = dao.chores.getValue(id).iconName
+
+    @Test
+    fun `a pulled picture is downloaded once`() = runTest {
+        server.chores = listOf(dto("c1", "u1_c1_1.jpg"))
+
+        repository.syncChores("family1")
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/u1_c1_1.jpg")
+        assertThat(pictures.downloads).containsExactly("c1 u1_c1_1.jpg")
+    }
+
+    @Test
+    fun `instances share their template's download whatever the order`() = runTest {
+        server.chores = listOf(dto("t_1", "u1_t_1.jpg", parent = "t"), dto("t", "u1_t_1.jpg"), dto("t_2", "u1_t_1.jpg", parent = "t"))
+
+        repository.syncChores("family1")
+
+        assertThat(pictures.downloads.size).isEqualTo(1)
+        assertThat(listOf("t", "t_1", "t_2").map(::icon).toSet()).isEqualTo(setOf("/pictures/u1_t_1.jpg"))
+    }
+
+    @Test
+    fun `the device that uploaded a picture keeps its own file`() = runTest {
+        server.chores = listOf(dto("c1", null))
+        repository.syncChores("family1")
+        dao.updateChoreIcon("c1", "family1", "/pictures/c1_1.jpg")
+        server.chores = listOf(dto("c1", "u1_c1_1.jpg"))
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/c1_1.jpg")
+        assertThat(pictures.downloads).isEmpty()
+    }
+
+    @Test
+    fun `a replaced picture is downloaded and the old file deleted once no chore shows it`() = runTest {
+        server.chores = listOf(dto("t", "u1_a.jpg"), dto("t_1", "u1_a.jpg", parent = "t"))
+        repository.syncChores("family1")
+        server.chores = listOf(dto("t", "u2_b.jpg"), dto("t_1", "u2_b.jpg", parent = "t"))
+        pictures.onDownload = { assertThat(icon("t")).isEqualTo("/pictures/u1_a.jpg") } // shown meanwhile
+
+        repository.syncChores("family1")
+
+        assertThat(icon("t")).isEqualTo("/pictures/u2_b.jpg")
+        assertThat(icon("t_1")).isEqualTo("/pictures/u2_b.jpg")
+        assertThat(pictures.deleted).containsExactly("/pictures/u1_a.jpg")
+    }
+
+    @Test
+    fun `presets and chores without a picture download nothing`() = runTest {
+        server.chores = listOf(dto("c1", "bundled:clean"), dto("c2", null), dto("c3", "/other/device.jpg"), dto("c4", ".."))
+
+        repository.syncChores("family1")
+
+        assertThat(pictures.downloads).isEmpty()
+        assertThat(icon("c1")).isEqualTo("bundled:clean")
+    }
+
+    @Test
+    fun `a missing picture does not stop the others and is tried again at the next sync`() = runTest {
+        server.chores = listOf(dto("c1", "u1_c1.jpg"), dto("c2", "u2_c2.jpg"))
+        pictures.errors["u1_c1.jpg"] = DataError.Network.NOT_FOUND
+
+        val result = repository.syncChores("family1")
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(icon("c2")).isEqualTo("/pictures/u2_c2.jpg")
+
+        pictures.errors.clear()
+        repository.syncChores("family1")
+        assertThat(icon("c1")).isEqualTo("/pictures/u1_c1.jpg")
+    }
+
+    @Test
+    fun `an unreachable server ends the downloads of this sync`() = runTest {
+        server.chores = listOf(dto("c1", "u1_c1.jpg"), dto("c2", "u2_c2.jpg"))
+        pictures.errors["u1_c1.jpg"] = DataError.Network.REQUEST_TIMEOUT
+
+        repository.syncChores("family1")
+
+        assertThat(pictures.downloads).containsExactly("c1 u1_c1.jpg")
+    }
+
+    @Test
+    fun `a picture replaced during its download is not shown over the newer one`() = runTest {
+        server.chores = listOf(dto("c1", "u1_a.jpg"))
+        pictures.onDownload = {
+            pictures.onDownload = {}
+            server.chores = listOf(dto("c1", "u2_b.jpg"))
+            repository.syncChores("family1") // also proves the download does not hold the sync lock
+        }
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/u2_b.jpg")
+    }
+
+    @Test
+    fun `a picture announced on the socket is downloaded`() = runTest {
+        server.live = flow {
+            emit(dto("c1", "u1_c1.jpg"))
+            awaitCancellation()
+        }
+
+        repository.observeRemoteChanges("family1").test {
+            awaitItem()
+            assertThat(icon("c1")).isEqualTo("/pictures/u1_c1.jpg")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+}
+
+private class ServedChores : ChoreDataSource(
+    HttpClient(MockEngine { respondOk() }),
+    baseUrlProvider = object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
+    logger = Logger.withTag("ServedChores"),
+) {
+    var chores = emptyList<ChoreDto>()
+    var live: Flow<ChoreDto> = flow { awaitCancellation() }
+    override suspend fun getChores(familyId: String, userId: String?): Result<List<ChoreDto>, DataError.Network> = Result.Success(chores)
+    override fun observeChoreSync(familyId: String): Flow<ChoreDto> = live
+}
+
+/** Answers with `/pictures/<server name>`, or the error set for that name. */
+private class ServedPictures : ChoreImageRepository by NoOpChoreImageRepository() {
+    val downloads = mutableListOf<String>()
+    val deleted = mutableListOf<String>()
+    val errors = mutableMapOf<String, DataError>()
+    var onDownload: suspend () -> Unit = {}
+
+    override suspend fun downloadPicture(familyId: String, choreId: String, serverName: String): Result<String, DataError> {
+        downloads += "$choreId $serverName"
+        onDownload()
+        return errors[serverName]?.let { Result.Error(it) } ?: Result.Success("/pictures/$serverName")
+    }
+
+    override suspend fun deletePicture(filePath: String) {
+        deleted += filePath
+    }
+}

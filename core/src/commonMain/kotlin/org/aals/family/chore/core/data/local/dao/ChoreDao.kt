@@ -32,4 +32,7 @@ interface ChoreDao {
 
     @Query("SELECT iconName FROM ChoreEntity WHERE id = :choreId AND familyId = :familyId")
     suspend fun getChoreIcon(choreId: String, familyId: String): String?
+
+    @Query("SELECT COUNT(*) FROM ChoreEntity WHERE iconName = :iconName")
+    suspend fun countChoresWithIcon(iconName: String): Int
 }

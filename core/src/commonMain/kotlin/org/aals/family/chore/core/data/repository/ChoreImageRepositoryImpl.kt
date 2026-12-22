@@ -17,6 +17,7 @@ import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.util.randomUUID
 
 class ChoreImageRepositoryImpl(
     private val choreDao: ChoreDao,
@@ -34,16 +35,7 @@ class ChoreImageRepositoryImpl(
             val dir = storage.picturesDirectory()
             fs.createDirectories(dir)
 
-            // Delete any previous local picture file to avoid orphaned images
             val oldPath = choreDao.getChoreIcon(choreId, familyId)
-            if (oldPath != null && !oldPath.startsWith(BUNDLED_PREFIX)) {
-                try {
-                    fs.delete(oldPath.toPath())
-                } catch (e: IOException) {
-                    logger.w { "Failed to delete old picture $oldPath for chore $choreId: $e" }
-                }
-            }
-
             val unique = Clock.System.now().toEpochMilliseconds()
             val target = "$dir/${choreId}_$unique.jpg".toPath()
 
@@ -53,6 +45,10 @@ class ChoreImageRepositoryImpl(
 
             choreDao.updateChoreIcon(choreId, familyId, target.toString())
             logger.d { "Saved chore image for chore $choreId -> $target" }
+            // An instance shares its template's file: delete it only when no chore shows it any more.
+            if (oldPath != null && isLocalPicturePath(oldPath) && choreDao.countChoresWithIcon(oldPath) == 0) {
+                deletePicture(oldPath)
+            }
 
             if (choreDao.getChoreById(choreId, familyId)?.syncState == SyncState.PENDING_CREATE.name) {
                 logger.d { "Chore $choreId is not on the server yet; its picture is sent with the queued create" }
@@ -84,42 +80,38 @@ class ChoreImageRepositoryImpl(
         }
     }
 
-    override suspend fun downloadImage(familyId: String, choreId: String): EmptyResult<DataError> {
+    override suspend fun downloadPicture(familyId: String, choreId: String, serverName: String): Result<String, DataError> {
         return try {
-            val response = remoteDataSource.downloadChoreImage(familyId, choreId)
-            if (response is Result.Error) {
-                return Result.Error(response.error)
-            }
-
-            val imageBytes = (response as Result.Success).data
-
             val fs = FileSystem.SYSTEM
             val dir = storage.picturesDirectory()
             fs.createDirectories(dir)
+            // Named like the server's file, so a later pull can tell whether this copy is still current.
+            val target = "$dir/$serverName".toPath()
+            if (fs.exists(target)) return Result.Success(target.toString())
 
-            val oldPath = choreDao.getChoreIcon(choreId, familyId)
-            if (oldPath != null && !oldPath.startsWith(BUNDLED_PREFIX)) {
-                try {
-                    fs.delete(oldPath.toPath())
-                } catch (e: IOException) {
-                    logger.w { "Failed to delete old picture $oldPath for chore $choreId: $e" }
-                }
+            val imageBytes = when (val response = remoteDataSource.downloadChoreImage(familyId, choreId)) {
+                is Result.Error -> return Result.Error(response.error)
+                is Result.Success -> response.data
             }
-
-            val unique = Clock.System.now().toEpochMilliseconds()
-            val target = "$dir/${choreId}_$unique.jpg".toPath()
-
-            fs.sink(target).buffer().use { write ->
-                write.write(imageBytes)
-            }
-
-            choreDao.updateChoreIcon(choreId, familyId, target.toString())
-            logger.d { "Downloaded and saved chore image for chore $choreId -> $target" }
-
-            Result.Success(Unit)
+            // Moved into place when complete: a file under the final name is never a partial one.
+            val partial = "$dir/${randomUUID()}.part".toPath()
+            fs.sink(partial).buffer().use { it.write(imageBytes) }
+            fs.atomicMove(partial, target)
+            logger.d { "Downloaded picture of chore $choreId -> $target" }
+            Result.Success(target.toString())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            logger.e { "downloadImage failed for chore $choreId: $e" }
+            logger.e { "downloadPicture failed for chore $choreId: $e" }
             Result.Error(DataError.Local.UNKNOWN)
+        }
+    }
+
+    override suspend fun deletePicture(filePath: String) {
+        try {
+            FileSystem.SYSTEM.delete(filePath.toPath())
+        } catch (e: IOException) {
+            logger.w { "Failed to delete old picture $filePath: $e" }
         }
     }
 

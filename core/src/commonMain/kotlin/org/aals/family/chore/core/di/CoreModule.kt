@@ -3,6 +3,7 @@ package org.aals.family.chore.core.di
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.aals.family.chore.core.data.local.ChoreProofFiles
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.HttpClientFactory
@@ -56,6 +57,7 @@ val coreModule = module {
     singleOf(::KtorServerHealthDataSource) { bind<ServerHealthDataSource>() }
     singleOf(::AuthRepositoryImpl) { bind<AuthRepository>() }
     singleOf(::TransactionRepositoryImpl) { bind<TransactionRepository>() }
+    singleOf(::ChoreProofFiles)
     singleOf(::ChoreRepositoryImpl) { bind<ChoreRepository>() }
     singleOf(::ConnectivityRepositoryImpl) { bind<ConnectivityRepository>() }
     singleOf(::ProfilePictureRepositoryImpl) { bind<ProfilePictureRepository>() }

@@ -27,14 +27,16 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `CHORE-04` Invalid chore. S/M. Add Chore, save with no name, then with 0 points. Expected: the form stays open with the error and what was typed; nothing is created.
 - `CHORE-05` Two chores in a row. S/M. `CHORE-01` twice. Expected: the second form is empty with 10 points.
 - `CHORE-06` Weekly chore. S/M. Weekly on today's weekday, save (S: relaunch). Expected: one instance due today, none on the next day.
+- `CHORE-07` Time zone change. S. Daily chore, relaunch; change the device time zone to one with the same calendar day (`adb shell cmd alarm set-timezone America/New_York`), relaunch, log in as the child. Expected: one instance for today, still open; restore the time zone.
 - `CHORE-02` Child submits a chore without proof. S/M. Child Today tab, submit the chore. Expected: PENDING_APPROVAL; parent sees it with Approve / Decline.
 - `CHORE-03` Picture from another device. M. A second device (or curl with a parent session) uploads a chore picture, then replaces it, while the app is on Tasks. Expected: the picture appears and changes without a refresh; a recurring chore's instances show it too.
 
 ## Photo proof (PROOF)
-- `PROOF-01` Add proof, grant, upload. M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; upload succeeds; chore PENDING_APPROVAL; "Previous proofs" shown.
+- `PROOF-01` Add proof, grant, submit. S/M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; the proof is saved (S: on the device, M: on the server); chore PENDING_APPROVAL; "Previous proofs" shown.
 - `PROOF-02` Add proof, deny. S/M. Child Add Proof, Don't allow. Expected: camera stays closed; no dialog after tab switch or Settings round trip.
 - `PROOF-03` Add proof again after deny. S/M. After `PROOF-02`, tap Add Proof again (clear `USER_FIXED` first if Android set it). Expected: permission asked again.
-- `PROOF-04` Parent views proof. M. Parent Tasks, View Proof. Expected: Photo Proof Verification dialog with the child's photo and submission count.
+- `PROOF-04` Parent views proof. S/M. Parent Tasks, View Proof. Expected: Photo Proof Verification dialog with the child's photo and submission count.
+- `PROOF-05` Declined proof, new photo. S/M. After `PROOF-04`, Decline; the child adds a new photo; parent opens View Proof and approves. Expected: child sees "Previous proofs" and Add Proof again; the viewer pages through both photos with their outcomes; points are added once.
 
 ## Review (REVIEW)
 - `REVIEW-01` Approve. S/M. Parent approves a PENDING_APPROVAL chore. Expected: APPROVED; child points increase; History shows the transaction.

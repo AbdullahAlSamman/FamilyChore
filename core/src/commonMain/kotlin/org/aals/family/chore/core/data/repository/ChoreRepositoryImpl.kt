@@ -2,6 +2,7 @@ package org.aals.family.chore.core.data.repository
 
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.Flow
+import org.aals.family.chore.core.data.local.ChoreProofFiles
 import org.aals.family.chore.core.data.local.dao.ChoreDao
 import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.local.entity.SyncState
@@ -11,13 +12,16 @@ import org.aals.family.chore.core.data.mapper.encodeProofs
 import org.aals.family.chore.core.data.mapper.toDomain
 import org.aals.family.chore.core.data.mapper.toDto
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
+import org.aals.family.chore.core.data.remote.dto.ChoreProofDto
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.ProofOutcome
 import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
 import org.aals.family.chore.core.domain.model.UserSession
+import org.aals.family.chore.core.domain.model.proofSubmissions
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
@@ -54,6 +58,7 @@ class ChoreRepositoryImpl(
     private val choreDao: ChoreDao,
     private val choreDataSource: ChoreDataSource,
     private val choreImageRepository: ChoreImageRepository,
+    private val proofFiles: ChoreProofFiles,
     private val tokenStorage: TokenStorage,
     private val connectivityRepository: ConnectivityRepository,
     private val timeProvider: TimeProvider,
@@ -106,8 +111,8 @@ class ChoreRepositoryImpl(
         val now = timeProvider.now()
 
         if (tokenStorage.getOfflineMode() == true) {
-            choreDao.getChoreById(choreId, familyId)?.let {
-                choreDao.upsertChore(it.copy(status = newStatus.name, updatedAt = now))
+            syncMutex.withLock {
+                choreDao.getChoreById(choreId, familyId)?.let { choreDao.upsertChore(it.withLocalStatus(newStatus, now)) }
             }
             return Result.Success(Unit)
         }
@@ -539,6 +544,7 @@ class ChoreRepositoryImpl(
         fileName: String,
         photoBytes: ByteArray
     ): Result<String, DataError> {
+        if (tokenStorage.getOfflineMode() == true) return saveLocalProof(familyId, choreId, fileName, photoBytes)
         return choreDataSource.uploadPhotoProof(
             familyId, choreId, fileName, photoBytes,
             clientMinutesOfDay = localMinutesOfDay(timeProvider.now()),
@@ -546,11 +552,46 @@ class ChoreRepositoryImpl(
         )
     }
 
+    /** Single-device mode: submits the proof in Room, as the server does for an upload. */
+    private suspend fun saveLocalProof(
+        familyId: String,
+        choreId: String,
+        fileName: String,
+        photoBytes: ByteArray
+    ): Result<String, DataError> = syncMutex.withLock {
+        val chore = choreDao.getChoreById(choreId, familyId) ?: return@withLock Result.Error(DataError.Local.NOT_FOUND)
+        if (chore.status !in OPEN_STATUSES) {
+            logger.w { "Proof for chore $choreId refused: it is ${chore.status}" }
+            return@withLock Result.Error(DataError.Network.CONFLICT)
+        }
+        proofFiles.save(fileName, photoBytes).map {
+            val now = timeProvider.now()
+            choreDao.upsertChore(
+                chore.copy(
+                    status = ChoreStatus.PENDING_APPROVAL.name,
+                    updatedAt = now,
+                    proofFileId = fileName,
+                    proofs = encodeProofs(decodeProofs(chore.proofs) + ChoreProofDto(fileId = fileName, uploadedAt = now))
+                )
+            )
+            logger.i { "Proof $fileName of chore $choreId (family $familyId) submitted on this device" }
+            fileName
+        }
+    }
+
     override suspend fun downloadPhotoProof(
         familyId: String,
         choreId: String,
         proofFileId: String
     ): Result<ByteArray, DataError> {
+        if (tokenStorage.getOfflineMode() == true) {
+            val chore = choreDao.getChoreById(choreId, familyId)?.toChore()
+            // Only files recorded as this chore's proofs, as on the server.
+            if (chore == null || chore.proofSubmissions().none { it.fileId == proofFileId }) {
+                return Result.Error(DataError.Local.NOT_FOUND)
+            }
+            return proofFiles.read(proofFileId)
+        }
         return choreDataSource.downloadPhotoProof(familyId, choreId, proofFileId)
     }
 
@@ -761,6 +802,30 @@ private val SUBMITTED_STATUSES = setOf(ChoreStatus.PENDING_APPROVAL.name, ChoreS
  */
 private fun ChoreEntity.holdsSubmission(): Boolean = pendingActionAt != null &&
     (status in SUBMITTED_STATUSES || (status == ChoreStatus.APPROVED.name && pendingActionAt != updatedAt))
+
+/** Single-device status change; keep the proof rules equal to the server's `SqlChoreRepository.updateChoreStatus`. */
+private fun ChoreEntity.withLocalStatus(newStatus: ChoreStatus, now: Long): ChoreEntity {
+    val sentBack = status in SUBMITTED_STATUSES && newStatus.name in OPEN_STATUSES
+    val outcome = when {
+        status == newStatus.name -> null
+        sentBack -> ProofOutcome.DECLINED
+        newStatus == ChoreStatus.APPROVED -> ProofOutcome.APPROVED
+        newStatus == ChoreStatus.REJECTED -> ProofOutcome.REJECTED
+        else -> null
+    }
+    val history = decodeProofs(proofs)
+    return copy(
+        status = newStatus.name,
+        updatedAt = now,
+        proofFileId = proofFileId.takeUnless { sentBack },
+        proofs = if (outcome == null || proofFileId == null) proofs else encodeProofs(
+            history.map {
+                val underReview = it.fileId == proofFileId && it.outcome == ProofOutcome.SUBMITTED
+                if (underReview) it.copy(outcome = outcome, decidedAt = now) else it
+            }
+        )
+    )
+}
 
 /** This row with [newStatus] queued; a create still queued stays one. */
 private fun ChoreEntity.withQueuedStatus(newStatus: ChoreStatus, adminId: String?, now: Long): ChoreEntity = copy(

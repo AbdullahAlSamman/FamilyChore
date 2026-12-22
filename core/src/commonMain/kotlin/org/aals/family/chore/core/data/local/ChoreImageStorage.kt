@@ -14,4 +14,7 @@ class ChoreImageStorage(
 ) {
     /** Absolute path of the app-private pictures directory. */
     fun picturesDirectory(): Path = "$baseDir/chore_images".toPath()
+
+    /** Absolute path of the photo proofs taken in single-device mode. */
+    fun proofsDirectory(): Path = "$baseDir/chore_proofs".toPath()
 }

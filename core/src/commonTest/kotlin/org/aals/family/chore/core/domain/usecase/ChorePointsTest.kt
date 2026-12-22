@@ -21,14 +21,14 @@ class ChorePointsTest {
     @Test
     fun `an approval gives the assignee the chore's points`() {
         assertThat(chorePointsTransaction(chore, ChoreStatus.APPROVED, "p2", 7L)).isEqualTo(
-            Transaction("c1", "f1", "u1", "p2", 10, TransactionType.BONUS, 7L, "Chore Approved: Dishes")
+            Transaction("c1", "f1", "u1", "p2", 10, TransactionType.BONUS, 7L, "Dishes")
         )
     }
 
     @Test
     fun `a rejection by a parent takes the penalty`() {
         assertThat(chorePointsTransaction(chore, ChoreStatus.REJECTED, "p2", 7L)).isEqualTo(
-            Transaction("c1", "f1", "u1", "p2", -4, TransactionType.PENALTY, 7L, "Chore Missed/Declined: Dishes")
+            Transaction("c1", "f1", "u1", "p2", -4, TransactionType.PENALTY, 7L, "Dishes")
         )
     }
 

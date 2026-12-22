@@ -269,7 +269,7 @@ class ParentDashboardViewModelTest {
             // The same entry the server records with the approval, held until it confirms that.
             assertThat(bonus).isEqualTo(
                 Transaction(
-                    "chore_child1_1", "family1", "child1", "parent1", 20, TransactionType.BONUS, now, "Chore Approved: Clean Room"
+                    "chore_child1_1", "family1", "child1", "parent1", 20, TransactionType.BONUS, now, "Clean Room"
                 )
             )
             assertThat(transactionRepository.awaitedStatuses[bonus.id])

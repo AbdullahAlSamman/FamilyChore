@@ -190,7 +190,7 @@ class SqlChoreRepositoryTest {
 
         val entry = ledger().single()
         assertEquals(
-            Transaction("c1", "f1", "u1", "p1", 5, TransactionType.BONUS, entry.timestamp, "Chore Approved: Dishes"),
+            Transaction("c1", "f1", "u1", "p1", 5, TransactionType.BONUS, entry.timestamp, "Dishes"),
             entry
         )
         assertEquals(5, pointsOf("u1"))

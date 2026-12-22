@@ -201,6 +201,8 @@
     <string name="transaction_type_penalty">جزاء</string>
     <string name="transaction_id_prefix">المعرف: %1$s</string>
     <string name="transaction_no_note">بدون ملاحظة</string>
+    <string name="history_chore_approved">تمت الموافقة على المهمة: %1$s</string>
+    <string name="history_chore_declined">رُفضت المهمة: %1$s</string>
 
     <!-- Pairing -->
     <string name="family_default_name">العائلة</string>

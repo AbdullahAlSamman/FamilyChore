@@ -31,6 +31,7 @@ import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.camera
 import familychore.core.generated.resources.cancel
 import familychore.core.generated.resources.choose_preset
+import familychore.core.generated.resources.gallery
 import familychore.core.generated.resources.pick_from_gallery
 import familychore.core.generated.resources.picture_source_title
 import io.github.vinceglb.filekit.compose.rememberFilePickerLauncher
@@ -56,7 +57,7 @@ fun PictureSourceDialog(
     val scope = rememberCoroutineScope()
     val picker = rememberFilePickerLauncher(
         type = PickerType.Image,
-        title = "Gallery",
+        title = stringResource(Res.string.gallery),
         onResult = { file ->
             if (file != null) {
                 scope.launch {

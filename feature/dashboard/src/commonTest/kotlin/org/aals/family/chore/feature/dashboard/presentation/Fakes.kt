@@ -193,7 +193,9 @@ class FakeChoreRepository : ChoreRepository {
         return Result.Success(Unit)
     }
 
+    var savePresetError: DataError? = null
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> {
+        savePresetError?.let { return Result.Error(it) }
         val updated = chores.value.map { if (it.id == choreId) it.copy(iconName = "bundled:$presetKey") else it }
         chores.value = updated
         return Result.Success(Unit)

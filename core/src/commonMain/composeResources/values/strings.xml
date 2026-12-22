@@ -218,6 +218,7 @@
     <string name="choose_preset">Choose a Preset</string>
     <string name="preset_avatar">Preset %1$s</string>
     <string name="picture_updated_success">Profile picture updated</string>
+    <string name="chore_image_update_failed">Could not change the task image. The previous image is shown.</string>
     <string name="chore_image_updated_success">Task image updated</string>
     <string name="chore_image_source_title">Set Task Image</string>
     <string name="choose_chore_preset">Choose a Chore Image</string>
@@ -245,6 +246,7 @@
     <string name="chore_update_not_on_server">This task was never saved on the server, so the change was undone.</string>
     <string name="sync_refused_chore_create">The server refused the task "%1$s", so it was removed from this device.</string>
     <string name="sync_refused_chore_status">The server refused a change to the task "%1$s". The server's status is shown.</string>
+    <string name="sync_refused_chore_picture">The server refused the new image of the task "%1$s". The server's image is shown.</string>
     <string name="sync_refused_points">The server refused a points change (%1$d), so it was removed from this device.</string>
     <string name="proof_btn_previous">Previous proofs</string>
     <string name="camera_error_no_camera">No camera found on this device</string>

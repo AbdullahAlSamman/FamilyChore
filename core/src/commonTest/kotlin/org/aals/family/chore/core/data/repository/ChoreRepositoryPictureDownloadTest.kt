@@ -19,6 +19,7 @@ import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.ChoreSyncMessage
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -300,6 +301,52 @@ class ChoreRepositoryPictureDownloadTest {
 
         assertThat(icon("t")).isEqualTo("bundled:")
         assertThat(icon("t_1")).isEqualTo("bundled:")
+        assertThat(pictures.deleted).containsExactly("/pictures/u1_a.jpg")
+    }
+
+    @Test
+    fun `a preset deletes the photo it replaces once no chore shows it`() = runTest {
+        for (offline in listOf(false, true)) {
+            pictures.deleted.clear()
+            tokenStorage.setOfflineMode(offline)
+            dao.upsertChore(dto("c1", "/pictures/a.jpg").toEntity())
+            dao.upsertChore(dto("c2", "/pictures/a.jpg").toEntity())
+
+            repository.saveChoreImagePreset("family1", "c1", "")
+            assertThat(pictures.deleted).isEmpty() // c2 still shows it
+
+            repository.saveChoreImagePreset("family1", "c2", "laundry")
+            assertThat(pictures.deleted).containsExactly("/pictures/a.jpg")
+        }
+    }
+
+    @Test
+    fun `a refused preset shows the previous photo again at once and keeps its file`() = runTest {
+        dao.upsertChore(dto("c1", "/pictures/a.jpg").toEntity())
+        pictures.uploadError = DataError.Network.NOT_FOUND
+
+        val result = repository.saveChoreImagePreset("family1", "c1", "laundry")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
+        assertThat(icon("c1")).isEqualTo("/pictures/a.jpg")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+        assertThat(pictures.deleted).isEmpty()
+    }
+
+    @Test
+    fun `a queued preset refused by a later sync is reported and the server's picture returns`() = runTest {
+        server.chores = listOf(dto("c1", "bundled:clean"))
+        repository.syncChores("family1")
+        pictures.uploadError = DataError.Network.NO_INTERNET
+        repository.saveChoreImagePreset("family1", "c1", "laundry")
+        pictures.uploadError = DataError.Network.NOT_FOUND
+
+        repository.syncChores("family1")
+
+        repository.refusedChanges.test {
+            assertThat(awaitItem()).isEqualTo(RefusedChange.ChorePicture("family1", "Dishes"))
+        }
+        assertThat(icon("c1")).isEqualTo("bundled:clean")
     }
 
     @Test

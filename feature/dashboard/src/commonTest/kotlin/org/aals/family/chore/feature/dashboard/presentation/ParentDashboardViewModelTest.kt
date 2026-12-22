@@ -3,6 +3,7 @@ package org.aals.family.chore.feature.dashboard.presentation
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.chore_create_failed
+import familychore.core.generated.resources.chore_image_update_failed
 import familychore.core.generated.resources.chore_update_failed
 import familychore.core.generated.resources.chore_update_not_on_server
 import familychore.core.generated.resources.day_monday
@@ -351,6 +352,21 @@ class ParentDashboardViewModelTest {
             assertThat(awaitItem()).isMessage(Res.string.chore_update_failed)
         }
         assertThat(transactionRepository.addedTransactions.isEmpty()).isTrue()
+    }
+
+    @Test
+    fun `a refused preset or removal shows a message`() = runTest {
+        val chore = pendingApprovalChore()
+        choreRepository.chores.value = listOf(chore)
+        choreRepository.savePresetError = DataError.Network.NOT_FOUND
+        viewModel.onAction(DashboardAction.Refresh)
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.SelectChorePreset(chore.id, "bundled:laundry"))
+            assertThat(awaitItem()).isMessage(Res.string.chore_image_update_failed)
+            viewModel.onAction(DashboardAction.ClearChoreImage(chore.id))
+            assertThat(awaitItem()).isMessage(Res.string.chore_image_update_failed)
+        }
     }
 
     @Test

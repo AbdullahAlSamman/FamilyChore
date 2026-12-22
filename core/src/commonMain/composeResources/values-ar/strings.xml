@@ -226,6 +226,7 @@
     <string name="presets">صور جاهزة</string>
     <string name="camera">الكاميرا</string>
     <string name="picture_picker_gallery">المعرض</string>
+    <string name="chore_image_update_failed">تعذر تغيير صورة المهمة. تظهر الصورة السابقة.</string>
     <string name="chore_image_updated_success">تم تحديث صورة المهمة</string>
     <string name="chore_image_source_title">تعيين صورة المهمة</string>
     <string name="choose_chore_preset">اختر صورة مهمة</string>
@@ -245,6 +246,7 @@
     <string name="chore_update_not_on_server">لم تُحفظ هذه المهمة على الخادم، لذلك تم التراجع عن التغيير.</string>
     <string name="sync_refused_chore_create">رفض الخادم المهمة "%1$s"، لذلك حُذفت من هذا الجهاز.</string>
     <string name="sync_refused_chore_status">رفض الخادم تغييرًا على المهمة "%1$s". تظهر الحالة المحفوظة على الخادم.</string>
+    <string name="sync_refused_chore_picture">رفض الخادم الصورة الجديدة للمهمة "%1$s". تظهر الصورة المحفوظة على الخادم.</string>
     <string name="sync_refused_points">رفض الخادم تغيير النقاط (%1$d)، لذلك حُذف من هذا الجهاز.</string>
     <string name="proof_btn_previous">الإثباتات السابقة</string>
     <string name="camera_error_no_camera">لا توجد كاميرا على هذا الجهاز</string>

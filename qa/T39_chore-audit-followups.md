@@ -5,10 +5,10 @@ title: "T32 follow-ups: auth, audit, tenancy scoping, tests"
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/39
 branch: feature/T39_chore-audit-followups
 last_pass: 2026-12-22
-passes: 1
-verdict: PASS WITH FINDINGS
+passes: 2
+verdict: PASS
 modes: [single, multi]
-scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, CHORE-03, REVIEW-01, REVIEW-02, SYNC-02, NAV-03, L10N-01, T39-a, T39-b, T39-c]
+scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, CHORE-03, REVIEW-01, REVIEW-02, SYNC-02, NAV-03, L10N-01, T39-a, T39-b, T39-c, T39-d, T39-e, T39-f, T39-g, T39-h]
 findings: ["#71", "#72", "#73", "#74", "#75", "#76", "#77", "#78", "#79", "#80", "#81", "#82", "#83"]
 ---
 
@@ -58,3 +58,31 @@ Client review coverage: the client Kotlin sources of PR #34 that still exist, an
 
 ### Test data left behind
 - Emulator app: single-device family Solofam (Mama PIN 1234, Sami). The T40 leftovers (family Workfam) were cleared.
+
+## Pass 2 (2026-12-22): PASS
+
+Checks the fixes for the nine code review findings on PR #84.
+
+- Commit `86495ca` (uncommitted changes: yes); device `Medium_Phone` API 37, debug build; modes multi (server from `installDist` with its own data folder), single not run
+- Gate: ticket ok, modes partial (multi only), permissions n/a (no permission change), re-entry ok (relaunch, sign out and in), smoke partial (review and submit flows), l10n n/a (no new texts), logcat ok (0 FATAL)
+- Pre-flight, final code: JVM tests 556, failures and errors 0 (core 262, feature/auth 47, feature/dashboard 100, app/shared 14, server 133); iOS simulator tests 368, 0 failed (core 268, feature/dashboard 100); assembleDebug and desktop compile ok
+- Builds: T39-d to T39-g ran before the `addTransaction` fix found in T39-h; the second T39-h run and REVIEW-01 (Rug) ran with it. One later change, removing an unrecorded penalty also while a child is signed in, is unit tested only
+- Test changes: ChoreRepositoryPictureDownloadTest, ChoreImageRepositoryImplTest, ChoreRepositoryPendingSyncTest, TransactionRepositoryImplTest, FamilyDatabaseTest, ParentDashboardViewModelTest, ChoreDataRoutesTest, SqlChoreRepositoryTest
+
+### Scenarios
+Other devices were simulated with curl, using sessions added to the test server's database.
+- T39-d Purge, then install the final build. The pass itself ran with a version 2 schema and a migration, dropped afterwards: the schema stays at version 1 until the first release. PASS: opens at version 1 with the new column, 0 FATAL
+- T39-e New picture while the server cannot store it (500), chore already has a server picture. PASS: two uploads fail (the pick and the next load), the new one stays over that load's pull of the old name, is uploaded at the load after the server works, same bytes on both sides; a later picture from another device replaces it and the old file is deleted
+- REVIEW-01 PASS: points in the app at once, one entry on the server
+- T39-f Decline while the server is frozen and has already rejected the chore. PASS: -3 in the app's database, removed at the next dashboard load, ledgers equal (not checked on screen)
+- T39-g An app from before T39 approves (no header) and posts its own entry. PASS: 20 points once
+- T39-h Child's submission queued on the parent's device, server killed, parent approves after the restart. First run FAIL: audit right (`on behalf of` the child), but a late socket message cancelled the local points until a reload. Fixed (`addTransaction` holds the entry until the next sync), second run PASS: 47 points on both sides at once
+- CHORE-03 PASS (replacement)
+
+### Not tested
+- iOS folder move and Windows paths: unit tests only; whether Windows shows a picture from a `C:\...` path is unverified
+- One failing download not stopping the others, and points queued before T39: unit tests only
+- Arabic, recurring instances, and single-device flows
+
+### Test data left behind
+- None: the app data was purged at the end (families Solofam and Fixfam).

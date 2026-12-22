@@ -86,6 +86,13 @@ fun startOfTodayEpochMillis(nowMillis: Long, timeZone: TimeZone = TimeZone.curre
     return LocalDateTime(dt.year, dt.month, dt.dayOfMonth, 0, 0, 0).toInstant(timeZone).toEpochMilliseconds()
 }
 
+/** The next local midnight; not always 24h after today's (daylight saving). */
+fun startOfTomorrowEpochMillis(nowMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Long {
+    // 28h past midnight always lands on the next calendar day, also across DST changes.
+    val tomorrowSample = startOfTodayEpochMillis(nowMillis, timeZone) + 28 * 3_600_000L
+    return startOfTodayEpochMillis(tomorrowSample, timeZone)
+}
+
 /**
  * Returns true if the given date string (`yyyy-MM-dd`) represents a date before today.
  */

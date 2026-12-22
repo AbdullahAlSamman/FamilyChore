@@ -116,4 +116,18 @@ class ChoreGenerationPlanTest {
         assertThat(dueBefore).containsExactlyInAnyOrder(millis(2026, 3, 28, 0, berlin), millis(2026, 3, 29, 0, berlin))
         assertThat(dueOn).containsExactlyInAnyOrder(millis(2026, 3, 29, 0, berlin), millis(2026, 3, 30, 0, berlin))
     }
+
+    @Test
+    fun `tomorrow planned today has the same instance id as today planned tomorrow`() {
+        val berlin = TimeZone.of("Europe/Berlin")
+        // Into and out of the 23h day (March) and the 25h day (October).
+        listOf(3 to 28, 3 to 29, 10 to 24, 10 to 25).forEach { (month, day) ->
+            val plannedAhead = planChoreGeneration(listOf(template()), millis(2026, month, day, 23, berlin), berlin)
+                .newInstances.maxBy { it.dueDate!! }
+            val plannedOnTheDay = planChoreGeneration(listOf(template()), millis(2026, month, day + 1, 1, berlin), berlin)
+                .newInstances.minBy { it.dueDate!! }
+
+            assertThat(plannedAhead.id).isEqualTo(plannedOnTheDay.id)
+        }
+    }
 }

@@ -2,6 +2,9 @@ package org.aals.family.chore.feature.dashboard.domain.usecase
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
@@ -59,5 +62,25 @@ class FilterChoresForUserUseCaseTest {
         val result = useCase(chores, parent, now).map { it.id }
 
         assertThat(result).containsExactly("template", "instanceAwaiting")
+    }
+
+    @Test
+    fun `today ends at the next local midnight across daylight saving changes`() {
+        val berlin = TimeZone.of("Europe/Berlin")
+        fun at(month: Int, day: Int, hour: Int) =
+            LocalDateTime(2026, month, day, hour, 0, 0).toInstant(berlin).toEpochMilliseconds()
+
+        // 2026-03-29 has 23 hours, 2026-10-25 has 25.
+        listOf(3 to 29, 10 to 25).forEach { (month, day) ->
+            val chores = listOf(
+                chore("today", parent = "t", due = at(month, day, 0)),
+                chore("oneOffTonight", due = at(month, day, 23)),
+                chore("tomorrow", parent = "t", due = at(month, day + 1, 0)),
+            )
+
+            val result = useCase(chores, child, at(month, day, 12), berlin).map { it.id }
+
+            assertThat(result).containsExactly("today", "oneOffTonight")
+        }
     }
 }

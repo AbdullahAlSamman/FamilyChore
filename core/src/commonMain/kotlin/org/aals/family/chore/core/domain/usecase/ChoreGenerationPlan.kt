@@ -1,13 +1,12 @@
 package org.aals.family.chore.core.domain.usecase
 
-import kotlinx.datetime.Instant
-import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
-import kotlinx.datetime.toLocalDateTime
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
+import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
+import org.aals.family.chore.core.domain.util.startOfTodayEpochMillis
+import org.aals.family.chore.core.domain.util.startOfTomorrowEpochMillis
 
 /** Daily chore upkeep: recurring instances to auto-reject and instances to create. */
 data class ChoreGenerationPlan(
@@ -22,16 +21,10 @@ data class ChoreGenerationPlan(
  * and `ChoreGenerationUseCase` (single-device mode) apply the same rules and instance ids.
  */
 fun planChoreGeneration(chores: List<Chore>, now: Long, timeZone: TimeZone): ChoreGenerationPlan {
-    val localNow = Instant.fromEpochMilliseconds(now).toLocalDateTime(timeZone)
-    val isoDayOfWeek = localNow.dayOfWeek.ordinal + 1 // 1=Monday, 7=Sunday
+    val isoDayOfWeek = localIsoDayOfWeek(now, timeZone) // 1=Monday, 7=Sunday
     val tomorrowIsoDayOfWeek = if (isoDayOfWeek == 7) 1 else isoDayOfWeek + 1
-
-    val startOfDayMillis = LocalDateTime(localNow.year, localNow.month, localNow.dayOfMonth, 0, 0, 0)
-        .toInstant(timeZone).toEpochMilliseconds()
-    // 28h past midnight always lands on the next calendar day, also across DST changes.
-    val tomorrowSample = Instant.fromEpochMilliseconds(startOfDayMillis + 28 * 3600 * 1000L).toLocalDateTime(timeZone)
-    val startOfTomorrowMillis = LocalDateTime(tomorrowSample.year, tomorrowSample.month, tomorrowSample.dayOfMonth, 0, 0, 0)
-        .toInstant(timeZone).toEpochMilliseconds()
+    val startOfDayMillis = startOfTodayEpochMillis(now, timeZone)
+    val startOfTomorrowMillis = startOfTomorrowEpochMillis(now, timeZone)
 
     val templates = chores.filter {
         it.parentChoreId == null && it.recurrence != Recurrence.NONE && it.recurrence != Recurrence.CUSTOM

@@ -75,6 +75,21 @@ class ChoreGenerationUseCaseTest {
         }
     }
 
+    @Test
+    fun `overdue open instances are rejected and one waiting for approval is not`() = runTest {
+        fun overdue(id: String, status: ChoreStatus) =
+            template("t1").copy(id = id, parentChoreId = "t1", dueDate = 1L, status = status)
+        val repository = RecordingChoreRepository(
+            listOf(overdue("open", ChoreStatus.PENDING), overdue("waiting", ChoreStatus.PENDING_APPROVAL))
+        )
+
+        ChoreGenerationUseCase(repository, preferences(offline = true), object : TimeProvider { override fun now() = now })("family1")
+
+        val statuses = repository.getChoresForFamily("family1").first().associate { it.id to it.status }
+        assertThat(statuses["open"]).isEqualTo(ChoreStatus.REJECTED)
+        assertThat(statuses["waiting"]).isEqualTo(ChoreStatus.PENDING_APPROVAL)
+    }
+
     private suspend fun preferences(offline: Boolean?) =
         AppPreferencesRepositoryImpl(FakeTokenStorage().apply { setOfflineMode(offline) })
 }

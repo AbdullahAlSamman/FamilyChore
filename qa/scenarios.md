@@ -16,11 +16,13 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 ## Profile login (AUTH)
 - `AUTH-01` Parent PIN login. S/M. Select Profile, parent, enter PIN, Submit. Expected: parent dashboard.
 - `AUTH-02` Child login without PIN. S/M. Select Profile, child. Expected: child dashboard, Today tab.
+- `AUTH-03` Profile badge. S/M. Create a daily chore for a child, relaunch. Expected: the child's badge counts today's instance only (1), the parent's the chores waiting for approval.
 
 ## Family management (FAM)
 - `FAM-01` Add child. S/M. Family tab, Add Member, Child, nickname, Save. Expected: child listed; in M mode the invite QR dialog opens.
 - `FAM-02` Member picture by camera, grant. S/M. Family tab, Change Picture, Camera, allow, Take Photo. Expected: camera opens; photo becomes the avatar.
 - `FAM-03` Member picture by camera, deny. S/M. As `FAM-02`, Don't allow. Expected: camera stays closed; picture source dialog stays usable (gallery, presets).
+- `FAM-04` Change PIN over a refresh. S/M. Child without PIN requirement, Change PIN, type a PIN; make the dashboard reload (M: stop and start the server; S: unit test), Save. Expected: dialog and typed PIN stay; the PIN switch stays off.
 
 ## Chores (CHORE)
 - `CHORE-01` Create chore. S/M. Tasks tab, Add Chore, name, points, assignee, Save Chore. Expected: chore listed as PENDING for the assignee.
@@ -31,6 +33,9 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `CHORE-02` Child submits a chore without proof. S/M. Child Today tab, submit the chore. Expected: PENDING_APPROVAL; parent sees it with Approve / Decline.
 - `CHORE-03` Picture from another device. M. A second device (or curl with a parent session) uploads a chore picture, then replaces it, while the app is on Tasks. Expected: the picture appears and changes without a refresh; a recurring chore's instances show it too.
 - `CHORE-08` Change and remove a preset picture. M. Parent picks another preset for an existing chore, then Remove Image; refresh. Expected: a second client gets both changes; the picture stays changed here after the refresh; a removed picture shows the empty tile.
+- `CHORE-09` Monthly chore. S/M. Monthly, assign a child, save (S: relaunch). Expected: one instance due today, none for tomorrow.
+- `CHORE-10` Weekly without a day. S/M. Weekly, no day, save; then pick a day and save. Expected: first "Choose at least one day." in the form, then the chore is saved.
+- `CHORE-11` Penalty. S/M. Custom with a time window ending in a few minutes, penalty 5; the child submits inside the window, the parent declines after it. Expected: penalty field only with a window; REJECTED, child loses 5 points, History shows the declined chore.
 
 ## Photo proof (PROOF)
 - `PROOF-01` Add proof, grant, submit. S/M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; the proof is saved (S: on the device, M: on the server); chore PENDING_APPROVAL; "Previous proofs" shown.
@@ -38,6 +43,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `PROOF-03` Add proof again after deny. S/M. After `PROOF-02`, tap Add Proof again (clear `USER_FIXED` first if Android set it). Expected: permission asked again.
 - `PROOF-04` Parent views proof. S/M. Parent Tasks, View Proof. Expected: Photo Proof Verification dialog with the child's photo and submission count.
 - `PROOF-05` Declined proof, new photo. S/M. After `PROOF-04`, Decline; the child adds a new photo; parent opens View Proof and approves. Expected: child sees "Previous proofs" and Add Proof again; the viewer pages through both photos with their outcomes; points are added once.
+- `PROOF-06` Failed proof upload. M. Child opens the camera; make the upload fail (proxy answering 500 on `/proof`), take the photo; then let it pass and add a proof again. Expected: message to tap Add Proof again, chore still PENDING; the second photo is submitted.
 
 ## Review (REVIEW)
 - `REVIEW-01` Approve. S/M. Parent approves a PENDING_APPROVAL chore. Expected: APPROVED; child points increase; History shows the transaction.

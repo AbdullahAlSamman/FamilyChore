@@ -49,7 +49,8 @@ fun ChoreImage(
     size: Dp = 48.dp,
     modifier: Modifier = Modifier,
 ) {
-    val resolved = imagePath?.takeIf { it.isNotBlank() }
+    // The prefix alone means the picture was removed.
+    val resolved = imagePath?.takeIf { it.isNotBlank() && it != BUNDLED_PREFIX }
     val tileModifier = modifier.size(size)
 
     when {

@@ -30,7 +30,7 @@ interface ChoreDao {
     @Query("UPDATE ChoreEntity SET iconName = :iconName WHERE id = :choreId AND familyId = :familyId")
     suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String)
 
-    /** Shows a picture picked on this device; [unsentPicture] is the same path if it still has to be uploaded. */
+    /** Shows a picture or preset picked on this device; [unsentPicture] is the same value if the server still lacks it. */
     @Query("UPDATE ChoreEntity SET iconName = :iconName, unsentPicture = :unsentPicture WHERE id = :choreId AND familyId = :familyId")
     suspend fun updateOwnPicture(choreId: String, familyId: String, iconName: String, unsentPicture: String?)
 

@@ -146,4 +146,15 @@ class ChoreValidatorTest {
         assertThat(ChoreValidator.validateIconName("x".repeat(ChoreValidator.ICON_NAME_MAX_LENGTH + 1)))
             .isEqualTo(ChoreValidationError.IconNameError.TOO_LONG)
     }
+
+    @Test
+    fun `validatePresetIcon takes a preset or a removal but no file name`() {
+        assertThat(ChoreValidator.validatePresetIcon("bundled:clean")).isNull()
+        assertThat(ChoreValidator.validatePresetIcon("bundled:")).isNull()
+        for (other in listOf("", "photo.jpg", "/data/files/photo.jpg")) {
+            assertThat(ChoreValidator.validatePresetIcon(other)).isEqualTo(ChoreValidationError.IconNameError.NOT_A_PRESET)
+        }
+        assertThat(ChoreValidator.validatePresetIcon("bundled:" + "x".repeat(ChoreValidator.ICON_NAME_MAX_LENGTH)))
+            .isEqualTo(ChoreValidationError.IconNameError.TOO_LONG)
+    }
 }

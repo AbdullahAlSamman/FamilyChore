@@ -416,7 +416,7 @@ internal class NoOpChoreImageRepository : ChoreImageRepository {
     override suspend fun getChoreImage(familyId: String, choreId: String): String? = null
     override suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray, awaitsUpload: Boolean): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun findPicture(filePath: String): String? = filePath
-    override suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun savePreset(familyId: String, choreId: String, presetKey: String, awaitsUpload: Boolean): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun downloadPicture(familyId: String, choreId: String, serverName: String): Result<String, DataError> =
         Result.Error(DataError.Network.NOT_FOUND)
     override suspend fun deletePicture(filePath: String) = Unit
@@ -424,4 +424,5 @@ internal class NoOpChoreImageRepository : ChoreImageRepository {
     override suspend fun clearTempImage(filePath: String) = Unit
     override suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String, awaitsUpload: Boolean): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String, sessionToken: String): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun sendPreset(familyId: String, choreId: String, iconName: String, sessionToken: String): EmptyResult<DataError> = Result.Success(Unit)
 }

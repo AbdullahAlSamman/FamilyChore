@@ -8,6 +8,7 @@ import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.SyncEvent
 import org.aals.family.chore.core.data.remote.dto.SyncEventDto
+import org.aals.family.chore.core.data.remote.dto.UpdateChoreIconRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -162,6 +163,20 @@ open class ChoreDataSource(
                 )
             }
         }
+    }
+
+    /** Sets a preset picture, or removes the picture with an empty preset key. */
+    open suspend fun updateChoreIcon(
+        familyId: String,
+        choreId: String,
+        iconName: String,
+        sessionToken: String
+    ): Result<Unit, DataError.Network> {
+        return httpClient.patch(
+            route = "family/$familyId/chores/$choreId/icon",
+            body = UpdateChoreIconRequest(iconName),
+            bearerToken = sessionToken
+        )
     }
 
     open suspend fun downloadChoreImage(

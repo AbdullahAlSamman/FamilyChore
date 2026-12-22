@@ -28,7 +28,8 @@ sealed interface ChoreValidationError : Error {
         MISSING
     }
     enum class IconNameError : ChoreValidationError {
-        TOO_LONG
+        TOO_LONG,
+        NOT_A_PRESET
     }
 }
 
@@ -43,6 +44,7 @@ object ChoreValidator {
      */
     const val ICON_NAME_MAX_LENGTH = 4096
 
+    private const val PRESET_PREFIX = "bundled:"
     private const val NAME_MIN_LENGTH = 3
 
     /** Validates a chore name: letters/numbers (+ spaces), 3-80 length, at least one letter. */
@@ -77,6 +79,11 @@ object ChoreValidator {
     /** Validates an optional icon name: null or at most [ICON_NAME_MAX_LENGTH] characters. */
     fun validateIconName(iconName: String?): ChoreValidationError.IconNameError? =
         if (iconName != null && iconName.length > ICON_NAME_MAX_LENGTH) ChoreValidationError.IconNameError.TOO_LONG else null
+
+    /** Validates the icon of a preset change: `bundled:<preset>`, or `bundled:` alone to remove the picture. */
+    fun validatePresetIcon(iconName: String): ChoreValidationError.IconNameError? =
+        validateIconName(iconName)
+            ?: if (iconName.startsWith(PRESET_PREFIX)) null else ChoreValidationError.IconNameError.NOT_A_PRESET
 
     fun validateAssignee(assigneeId: String?): ChoreValidationError.AssigneeError? {
         return if (assigneeId.isNullOrBlank()) {

@@ -240,6 +240,80 @@ class ChoreRepositoryPictureDownloadTest {
         assertThat(icon("c1")).isEqualTo("/pictures/c1_new.jpg")
     }
 
+    // Preset changes and removals (#76)
+
+    @Test
+    fun `a preset change is sent at once`() = runTest {
+        server.chores = listOf(dto("c1", "bundled:clean"))
+        repository.syncChores("family1")
+        pictures.onUpload = { server.chores = listOf(dto("c1", "bundled:laundry")) }
+
+        assertThat(repository.saveChoreImagePreset("family1", "c1", "laundry")).isEqualTo(Result.Success(Unit))
+        repository.syncChores("family1")
+
+        assertThat(pictures.presets).containsExactly("c1 bundled:laundry")
+        assertThat(icon("c1")).isEqualTo("bundled:laundry")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+    }
+
+    @Test
+    fun `an unsent preset or removal survives pulls and is sent by the next sync`() = runTest {
+        for (key in listOf("laundry", "")) {
+            server.chores = listOf(dto("c1", "bundled:clean"))
+            pictures.presets.clear()
+            pictures.uploadError = DataError.Network.NO_INTERNET
+            dao.upsertChore(dto("c1", "bundled:clean").toEntity())
+
+            assertThat(repository.saveChoreImagePreset("family1", "c1", key)).isEqualTo(Result.Success(Unit))
+            repository.syncChores("family1")
+            assertThat(icon("c1")).isEqualTo("bundled:$key")
+
+            pictures.uploadError = null
+            pictures.onUpload = { server.chores = listOf(dto("c1", "bundled:$key")) }
+            repository.syncChores("family1")
+
+            assertThat(pictures.presets).containsExactly("c1 bundled:$key", "c1 bundled:$key", "c1 bundled:$key")
+            assertThat(icon("c1")).isEqualTo("bundled:$key")
+            assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+        }
+    }
+
+    @Test
+    fun `a refused preset goes back to the server's picture`() = runTest {
+        server.chores = listOf(dto("c1", "bundled:clean"))
+        repository.syncChores("family1")
+        pictures.uploadError = DataError.Network.NOT_FOUND
+
+        assertThat(repository.saveChoreImagePreset("family1", "c1", "laundry")).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("bundled:clean")
+    }
+
+    @Test
+    fun `a removal on another device replaces a downloaded picture`() = runTest {
+        server.chores = listOf(dto("t", "u1_a.jpg"), dto("t_1", "u1_a.jpg", parent = "t"))
+        repository.syncChores("family1")
+        server.chores = listOf(dto("t", "bundled:"), dto("t_1", "bundled:", parent = "t"))
+
+        repository.syncChores("family1")
+
+        assertThat(icon("t")).isEqualTo("bundled:")
+        assertThat(icon("t_1")).isEqualTo("bundled:")
+    }
+
+    @Test
+    fun `offline mode saves a preset without sending it`() = runTest {
+        dao.upsertChore(dto("c1", null).toEntity())
+        tokenStorage.setOfflineMode(true)
+
+        repository.saveChoreImagePreset("family1", "c1", "laundry")
+
+        assertThat(icon("c1")).isEqualTo("bundled:laundry")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+        assertThat(pictures.presets).isEmpty()
+    }
+
     @Test
     fun `offline mode saves a picture without an upload`() = runTest {
         dao.upsertChore(dto("c1", null).toEntity())
@@ -316,6 +390,24 @@ private class ServedPictures(private val dao: FakeChoreDao) : ChoreImageReposito
     ): Result<Unit, DataError> {
         val path = "/pictures/${choreId}_new.jpg"
         dao.updateOwnPicture(choreId, familyId, path, path.takeIf { awaitsUpload })
+        return Result.Success(Unit)
+    }
+
+    val presets = mutableListOf<String>()
+
+    override suspend fun savePreset(
+        familyId: String, choreId: String, presetKey: String, awaitsUpload: Boolean
+    ): Result<Unit, DataError> {
+        dao.updateOwnPicture(choreId, familyId, "bundled:$presetKey", "bundled:$presetKey".takeIf { awaitsUpload })
+        return Result.Success(Unit)
+    }
+
+    override suspend fun sendPreset(
+        familyId: String, choreId: String, iconName: String, sessionToken: String
+    ): Result<Unit, DataError> {
+        presets += "$choreId $iconName"
+        uploadError?.let { return Result.Error(it) }
+        onUpload()
         return Result.Success(Unit)
     }
 

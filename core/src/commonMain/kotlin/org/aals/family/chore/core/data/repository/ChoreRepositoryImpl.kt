@@ -233,10 +233,14 @@ class ChoreRepositoryImpl(
         }
     }
 
-    /** Uploads a chore's new picture; it stays marked unless the server has it or will never take it. */
+    /** Sends a chore's new picture or preset; it stays marked unless the server has it or will never take it. */
     private suspend fun pushUnsentPicture(entity: ChoreEntity, session: UserSession): EmptyResult<DataError> {
-        val path = entity.unsentPicture ?: return Result.Success(Unit)
-        val result = choreImageRepository.uploadSavedPicture(entity.familyId, entity.id, path, session.token)
+        val picture = entity.unsentPicture ?: return Result.Success(Unit)
+        val result = if (picture.startsWith(BUNDLED_PREFIX)) {
+            choreImageRepository.sendPreset(entity.familyId, entity.id, picture, session.token)
+        } else {
+            choreImageRepository.uploadSavedPicture(entity.familyId, entity.id, picture, session.token)
+        }
         if (result is Result.Error && result.error !in PICTURE_REFUSED_ERRORS) {
             logger.w { "New picture of chore ${entity.id} not sent yet: ${result.error}" }
             return result
@@ -302,9 +306,12 @@ class ChoreRepositoryImpl(
             is Result.Success -> {
                 // Re-read: the picture may be saved after this row was loaded.
                 val local = choreDao.getChoreById(entity.id, entity.familyId) ?: entity
-                if (pushPicture(local, session) == PushOutcome.Queued) return PushOutcome.Queued
-                val sent = local.copy(unsentPicture = null)
                 val dto = result.data
+                if (pushPicture(local, session) == PushOutcome.Queued) return PushOutcome.Queued
+                // Changed after a create whose answer was lost: stays marked for pushUnsentPictures.
+                val presetUnsent = local.iconName?.startsWith(BUNDLED_PREFIX) == true &&
+                    local.unsentPicture == local.iconName && local.iconName != dto.iconName
+                val sent = if (presetUnsent) local else local.copy(unsentPicture = null)
                 if (local.pendingActionAt != null && dto.status.name != local.status) {
                     // A status change made before the create still has to be sent.
                     choreDao.upsertChore(
@@ -493,10 +500,12 @@ class ChoreRepositoryImpl(
     /** Writes a server DTO; a replaced picture stays visible until the returned one is downloaded. Caller holds [syncMutex]. */
     private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?): MissingPicture? {
         val ownPath = local?.iconName.savedPicture()
-        if (ownPath != null && local?.unsentPicture == local?.iconName) {
+        val unsent = local?.unsentPicture?.takeIf { it == local.iconName }
+            ?.let { if (it.startsWith(BUNDLED_PREFIX)) it else ownPath }
+        if (unsent != null) {
             // The server still names the picture this one replaces.
             wantedPictures.remove(dto.id)
-            choreDao.upsertChore(dto.toEntity().copy(iconName = ownPath, unsentPicture = ownPath))
+            choreDao.upsertChore(dto.toEntity().copy(iconName = unsent, unsentPicture = unsent))
             return null
         }
         val templatePath = dto.parentChoreId?.let { choreDao.getChoreIcon(it, familyId) }.savedPicture()
@@ -610,13 +619,13 @@ class ChoreRepositoryImpl(
             choreImageRepository.saveCustomPicture(familyId, choreId, imageBytes, awaitsUpload)
         }
 
-    /** Saves a picked picture and uploads it. Success also means queued: every sync tries again. */
+    /** Saves a picked picture or preset and sends it. Success also means queued: every sync tries again. */
     private suspend fun savePicture(
         familyId: String,
         choreId: String,
         save: suspend (awaitsUpload: Boolean) -> EmptyResult<DataError>
     ): EmptyResult<DataError> {
-        if (tokenStorage.getOfflineMode() == true) return save(false)
+        if (tokenStorage.getOfflineMode() == true) return syncMutex.withLock { save(false) }
         return syncMutex.withLock {
             val saved = save(true)
             if (saved is Result.Error) return@withLock saved
@@ -631,9 +640,8 @@ class ChoreRepositoryImpl(
     }
 
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> =
-        syncMutex.withLock {
-            wantedPictures.remove(choreId)
-            choreImageRepository.savePreset(familyId, choreId, presetKey)
+        savePicture(familyId, choreId) { awaitsUpload ->
+            choreImageRepository.savePreset(familyId, choreId, presetKey, awaitsUpload)
         }
 
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> =

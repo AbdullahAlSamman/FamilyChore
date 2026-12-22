@@ -28,9 +28,11 @@ import org.aals.family.chore.auth.TestFamilies
 import org.aals.family.chore.auth.configureAuthentication
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
+import org.aals.family.chore.core.data.remote.dto.UpdateChoreIconRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.data.local.ChoreAuditTable
@@ -51,6 +53,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * T39: what the chore status, image, proof and transaction routes do for an allowed caller.
@@ -229,6 +232,60 @@ class ChoreDataRoutesTest {
         assertContentEquals(replacement, getImage().bodyAsBytes())
         assertEquals(1, storedFiles())
         assertEquals(listOf("p1", "p1"), auditActors("ICON_CHANGED"))
+    }
+
+    private suspend fun ApplicationTestBuilder.setPreset(
+        iconName: String, userId: String = "p1", choreId: String = "c1", familyId: String = "f1"
+    ) = client.patch("/family/$familyId/chores/$choreId/icon") {
+        bearerAuth(fixture.session(userId))
+        contentType(ContentType.Application.Json)
+        setBody(Json.encodeToString(UpdateChoreIconRequest(iconName)))
+    }
+
+    @Test
+    fun `a preset replaces the picture of the chore and of the instances that showed it`() = dataApp {
+        insertChore { copy(iconName = "bundled:clean", recurrence = Recurrence.DAILY) }
+        insertChore("same") { copy(iconName = "bundled:clean", parentChoreId = "c1") }
+        insertChore("own") { copy(iconName = "bundled:dishes", parentChoreId = "c1") }
+
+        assertEquals(HttpStatusCode.OK, setPreset("bundled:laundry").status)
+        assertEquals(HttpStatusCode.OK, setPreset("bundled:laundry").status) // a retry changes nothing
+
+        assertEquals("bundled:laundry", chore().iconName)
+        assertEquals("bundled:laundry", chore("same").iconName)
+        assertEquals("bundled:dishes", chore("own").iconName)
+        assertEquals(listOf("p1", "p1"), auditActors("ICON_CHANGED"))
+    }
+
+    @Test
+    fun `removing an uploaded picture deletes its file`() = dataApp {
+        insertChore()
+        upload("image", "p1")
+        assertEquals(1, storedFiles())
+
+        assertEquals(HttpStatusCode.OK, setPreset("bundled:").status)
+
+        assertEquals("bundled:", chore().iconName)
+        assertEquals(0, storedFiles())
+        assertEquals(HttpStatusCode.NotFound, getImage().status)
+    }
+
+    @Test
+    fun `only a parent of the family sets a preset and only a preset is taken`() = dataApp {
+        insertChore { copy(iconName = "bundled:clean") }
+
+        assertEquals(HttpStatusCode.Forbidden, setPreset("bundled:laundry", userId = "u1").status)
+        assertEquals(HttpStatusCode.Forbidden, setPreset("bundled:laundry", userId = "p2").status)
+        assertEquals(HttpStatusCode.NotFound, setPreset("bundled:laundry", userId = "p2", familyId = "f2").status)
+        assertEquals(HttpStatusCode.NotFound, setPreset("bundled:laundry", choreId = "gone").status)
+        for (invalid in listOf("", "photo.jpg", "/data/photo.jpg", "bundled:" + "x".repeat(5000))) {
+            val refused = setPreset(invalid)
+            assertEquals(HttpStatusCode.BadRequest, refused.status)
+            assertTrue(refused.bodyAsText().contains("iconName"))
+        }
+
+        assertEquals("bundled:clean", chore().iconName)
+        assertEquals(emptyList(), auditActors("ICON_CHANGED"))
     }
 
     @Test

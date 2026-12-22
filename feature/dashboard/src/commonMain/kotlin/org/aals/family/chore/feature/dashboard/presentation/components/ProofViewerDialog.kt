@@ -4,12 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +59,7 @@ import org.jetbrains.compose.resources.stringResource
  * Shows every photo-proof submission of a chore, newest first, so a parent can compare a new photo with
  * declined ones. [canReview] adds Approve/Decline (parent, chore waiting for review).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProofViewerDialog(
     viewer: ProofViewerState,
@@ -67,7 +72,7 @@ fun ProofViewerDialog(
     Dialog(onDismissRequest = dismiss) {
         Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(stringResource(Res.string.proof_verification_title), style = MaterialTheme.typography.titleMedium)
@@ -116,22 +121,22 @@ fun ProofViewerDialog(
                 }
 
                 Spacer(Modifier.size(16.dp))
-                Row(
+                // One level, so a narrow dialog moves whole buttons to the next line.
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     OutlinedButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) }
                     if (canReview) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = canModify, onClick = {
-                                onAction(DashboardAction.DeclineChore(viewer.chore.id))
-                                dismiss()
-                            }) { Text(stringResource(Res.string.decline)) }
-                            Button(enabled = canModify, onClick = {
-                                onAction(DashboardAction.ApproveChore(viewer.chore.id))
-                                dismiss()
-                            }) { Text(stringResource(Res.string.approve)) }
-                        }
+                        Button(enabled = canModify, onClick = {
+                            onAction(DashboardAction.DeclineChore(viewer.chore.id))
+                            dismiss()
+                        }) { Text(stringResource(Res.string.decline)) }
+                        Button(enabled = canModify, onClick = {
+                            onAction(DashboardAction.ApproveChore(viewer.chore.id))
+                            dismiss()
+                        }) { Text(stringResource(Res.string.approve)) }
                     }
                 }
             }

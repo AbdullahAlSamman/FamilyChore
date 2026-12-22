@@ -88,16 +88,17 @@ class AuthRepositoryImpl(
     override suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network> {
         logger.d { "Fetching members for family: $familyId" }
         if (tokenStorage.getOfflineMode() == true) {
-            return userDao.getUsers(familyId)
-                .flowMap { entities -> entities.map { it.toUser() } }
-                .first().let { Result.Success(it) }
+            return Result.Success(getSavedFamilyMembers(familyId))
         }
         return pairingDataSource.getFamilyMembers(familyId).map { it.users }
             .onSuccess { members -> saveFamilyMembers(familyId, members) }
             .orSaved("members of family $familyId") {
-                userDao.getUsers(familyId).first().map { it.toUser() }.ifEmpty { null }
+                getSavedFamilyMembers(familyId).ifEmpty { null }
             }
     }
+
+    override suspend fun getSavedFamilyMembers(familyId: String): List<User> =
+        userDao.getUsers(familyId).first().map { it.toUser() }
 
     override suspend fun addFamilyMember(
         familyId: String,

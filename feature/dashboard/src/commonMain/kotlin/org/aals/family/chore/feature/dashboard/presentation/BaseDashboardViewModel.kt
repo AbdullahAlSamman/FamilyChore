@@ -9,6 +9,7 @@ import familychore.core.generated.resources.chore_update_not_on_server
 import familychore.core.generated.resources.connectivity_action_blocked
 import familychore.core.generated.resources.connectivity_back_online
 import familychore.core.generated.resources.dashboard_load_failed_error
+import familychore.core.generated.resources.dashboard_members_refresh_failed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -199,8 +200,13 @@ abstract class BaseDashboardViewModel<R : Any>(
     }
 
     private suspend fun applyLoadedUser(user: User) {
-        val membersResult = authRepository.getFamilyMembers(user.familyId)
-        val familyMembers = membersResult.getOrElse { emptyList<User>() }
+        var membersFailed = false
+        val familyMembers = authRepository.getFamilyMembers(user.familyId).getOrElse { error ->
+            logger.w { "Members of family ${user.familyId} not refreshed: $error" }
+            membersFailed = true
+            currentSuccess()?.shared?.familyMembers?.ifEmpty { null }
+                ?: authRepository.getSavedFamilyMembers(user.familyId)
+        }
         val currentLang = appPreferences.getLanguage()
         val isOffline = appPreferences.getOfflineMode() ?: false
 
@@ -224,6 +230,12 @@ abstract class BaseDashboardViewModel<R : Any>(
         )
 
         onDashboardLoaded()
+        if (membersFailed) {
+            // Launched, as sending waits for the screen to collect.
+            viewModelScope.launch {
+                _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.dashboard_members_refresh_failed)))
+            }
+        }
 
         observationsJob?.cancel()
         observationsJob = viewModelScope.launch {

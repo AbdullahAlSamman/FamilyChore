@@ -11,6 +11,7 @@ import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.connectivity_action_blocked
 import familychore.core.generated.resources.connectivity_back_online
+import familychore.core.generated.resources.dashboard_members_refresh_failed
 import familychore.core.generated.resources.sync_refused_chore_create
 import familychore.core.generated.resources.sync_refused_points
 import kotlinx.coroutines.CompletableDeferred
@@ -155,6 +156,31 @@ class DashboardDisconnectedTest {
         choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING_APPROVAL))
 
         assertThat(viewModel.success().shared.chores.map { it.id }).isEqualTo(listOf("c1"))
+    }
+
+    @Test
+    fun `a failed member refresh keeps the members on screen and says so`() = runTest {
+        val viewModel = parentViewModel()
+        val before = viewModel.success().shared.familyMembers
+        assertThat(before.isEmpty()).isFalse()
+        authRepository.membersError = DataError.Network.SERVER_ERROR
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.Refresh)
+            assertThat(awaitItem()).isMessage(Res.string.dashboard_members_refresh_failed)
+        }
+        assertThat(viewModel.success().shared.familyMembers).isEqualTo(before)
+        assertThat(viewModel.success().shared.isRefreshing).isFalse()
+    }
+
+    @Test
+    fun `members that never loaded come from this device`() = runTest {
+        authRepository.membersError = DataError.Network.SERVER_ERROR
+        authRepository.savedMembers = listOf(parent, child)
+
+        val viewModel = parentViewModel()
+
+        assertThat(viewModel.success().shared.familyMembers.map { it.id }).isEqualTo(listOf(parent.id, child.id))
     }
 
     @Test

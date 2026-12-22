@@ -44,9 +44,13 @@ class FakeAuthRepository : AuthRepository {
         return nextError?.let { Result.Error(it) } ?: Result.Success(nextPairingToken)
     }
     override suspend fun getPairingUsers(pairingToken: String): Result<List<User>, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
+    /** When set, [getFamilyMembers] fails with it. */
+    var membersError: DataError.Network? = null
+    var savedMembers = emptyList<User>()
     override suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network> {
-        return Result.Success(familyMembers)
+        return membersError?.let { Result.Error(it) } ?: Result.Success(familyMembers)
     }
+    override suspend fun getSavedFamilyMembers(familyId: String): List<User> = savedMembers
     override suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun setupPin(userId: String, pin: String): Result<Unit, DataError.Network> {
         setupPinCalls.add(userId to pin)

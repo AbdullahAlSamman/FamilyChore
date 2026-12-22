@@ -30,6 +30,7 @@
     <string name="error_not_found">Requested item or profile was not found on this device.</string>
     <string name="error_local_database">Local storage database error. Please try again.</string>
     <string name="dashboard_load_failed_error">Failed to load profile. Please login again.</string>
+    <string name="dashboard_members_refresh_failed">The family members could not be refreshed. You see the last known list.</string>
 
     <!-- Validation Errors - Auth -->
     <string name="auth_family_name_empty_error">Family name cannot be empty</string>

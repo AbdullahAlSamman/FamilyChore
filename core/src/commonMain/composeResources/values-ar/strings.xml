@@ -30,6 +30,7 @@
     <string name="error_not_found">العنصر أو الملف الشخصي المطلوب غير موجود على هذا الجهاز.</string>
     <string name="error_local_database">حدث خطأ في قاعدة البيانات المحلية. يرجى المحاولة مرة أخرى.</string>
     <string name="dashboard_load_failed_error">فشل تحميل الملف الشخصي. يرجى تسجيل الدخول مرة أخرى.</string>
+    <string name="dashboard_members_refresh_failed">تعذر تحديث أفراد العائلة. تظهر لك آخر قائمة معروفة.</string>
 
     <!-- Validation Errors - Auth -->
     <string name="auth_family_name_empty_error">اسم العائلة لا يمكن أن يكون فارغاً</string>

@@ -13,6 +13,8 @@ interface AuthRepository {
     suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network>
     suspend fun getPairingUsers(pairingToken: String): Result<List<User>, DataError.Network>
     suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network>
+    /** The members saved on this device; empty if none. */
+    suspend fun getSavedFamilyMembers(familyId: String): List<User>
     /** Joins the family of [pairingToken] as [userId]: stores the device credential, no user session yet. */
     suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network>
     /** Sets [userId]'s PIN; does not change who is signed in. */

@@ -311,6 +311,15 @@ class AuthRepositoryImplTest {
     }
 
     @Test
+    fun `a server error is returned while the saved members stay readable`() = runTest {
+        userDao.users["parent1"] = UserEntity("parent1", "family1", "Mum", "PARENT", null, false)
+        repository = createRepository(MockEngine { respond("", HttpStatusCode.InternalServerError) })
+
+        assertThat(repository.getFamilyMembers("family1")).isEqualTo(Result.Error(DataError.Network.SERVER_ERROR))
+        assertThat(repository.getSavedFamilyMembers("family1").map { it.id }).isEqualTo(listOf("parent1"))
+    }
+
+    @Test
     fun `getFamilyMembers returns the error when no members are saved`() = runTest {
         repository = createRepository(serverDownEngine)
 

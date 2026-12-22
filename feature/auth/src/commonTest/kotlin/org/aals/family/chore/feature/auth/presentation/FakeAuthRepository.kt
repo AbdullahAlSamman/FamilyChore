@@ -35,6 +35,8 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(users)
     }
 
+    override suspend fun getSavedFamilyMembers(familyId: String): List<User> = users
+
     override suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network> {
         return error?.let { Result.Error(it) } ?: Result.Success(users)
     }

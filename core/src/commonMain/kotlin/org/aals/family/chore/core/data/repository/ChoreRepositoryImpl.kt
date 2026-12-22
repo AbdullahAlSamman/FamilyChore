@@ -88,7 +88,8 @@ class ChoreRepositoryImpl(
             choreDao.upsertChore(queued)
             // Signed out meanwhile: waits for its user.
             val session = tokenStorage.sessionFor(queued.createdBy) ?: return@withLock Result.Success(Unit)
-            when (val outcome = pushCreate(queued, session)) {
+            // The caller shows the returned error, so a refusal is not reported a second time.
+            when (val outcome = pushCreate(queued, session, reportRefused = false)) {
                 is PushOutcome.Refused -> Result.Error(outcome.error)
                 else -> Result.Success(Unit)
             }

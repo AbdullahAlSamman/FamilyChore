@@ -190,14 +190,14 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
-    fun `a chore refused at once is removed - reported and returned as the error`() = runTest {
+    fun `a chore refused at once is removed and returned as the error - without a second report`() = runTest {
         server.createAnswer = HttpStatusCode.Conflict
 
         repository.refusedChanges.test {
             val result = repository.createChore(chore)
 
             assertThat(result).isEqualTo(Result.Error(DataError.Network.CONFLICT))
-            assertThat(awaitItem()).isEqualTo(RefusedChange.ChoreCreate("family1", "Dishes"))
+            expectNoEvents()
         }
         assertThat(dao.chores.containsKey("c1")).isEqualTo(false)
     }

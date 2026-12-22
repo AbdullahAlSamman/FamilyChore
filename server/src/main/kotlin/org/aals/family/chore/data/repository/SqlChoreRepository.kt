@@ -100,7 +100,8 @@ class SqlChoreRepository(
         familyId: String,
         newStatus: ChoreStatus,
         actorId: String,
-        expectedStatus: ChoreStatus?
+        expectedStatus: ChoreStatus?,
+        recordPoints: Boolean
     ): Boolean = dbQuery {
         val current = ChoresTable.selectAll()
             .where { (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }
@@ -126,7 +127,9 @@ class SqlChoreRepository(
         if (updated && previousStatus != newStatus) {
             recordChoreAudit(logger, familyId, choreId, actorId, ChoreAuditAction.STATUS_CHANGED, previousStatus, newStatus)
             chorePointsTransaction(current.toChore(emptyMap()), newStatus, actorId, now)?.let { points ->
-                if (recordTransaction(points) != AddTransactionResult.Created) {
+                if (!recordPoints) {
+                    logger.i { "Points of chore $choreId (family $familyId) left to the older app of $actorId, which posts them" }
+                } else if (recordTransaction(points) != AddTransactionResult.Created) {
                     logger.e { "Points of chore $choreId (family $familyId) not recorded: transaction id already in use" }
                 }
             }

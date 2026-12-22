@@ -58,6 +58,12 @@ data class CreateChoreRequest(
     val dueDate: Long? = null
 )
 
+/**
+ * Sent with a status change by apps that leave a decision's points to the server (T39). Without it the server
+ * records none, because an older app posts its own entry. A header, as an older server refuses unknown body fields.
+ */
+const val SERVER_RECORDS_POINTS_HEADER = "X-Server-Records-Points"
+
 @Serializable
 data class UpdateChoreStatusRequest(
     val choreId: String,

@@ -27,6 +27,7 @@ import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.data.remote.dto.ChoresResponse
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
+import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -560,6 +561,7 @@ class ChoreRepositoryPendingSyncTest {
 
         assertThat(result).isEqualTo(Result.Success(Unit))
         assertThat(server.calls).containsExactly("PATCH c1 PENDING_APPROVAL", "PATCH c1 APPROVED")
+        assertThat(server.recordsPoints).containsExactly(true, true)
         // The active window is checked at the time the child submitted.
         assertThat(server.statusRequests.first().clientMinutesOfDay).isEqualTo(localMinutesOfDay(ACTION_TIME))
         assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
@@ -680,6 +682,8 @@ private class ScriptedChoreServer {
     val calls = mutableListOf<String>()
     val statusRequests = mutableListOf<UpdateChoreStatusRequest>()
     val creates = mutableListOf<CreateChoreRequest>()
+    /** Whether each status change left its points to the server. */
+    val recordsPoints = mutableListOf<Boolean>()
     val authorizations = mutableListOf<String?>()
     /** Session tokens signed out on the server: answered 401. */
     val endedSessions = mutableSetOf<String>()
@@ -723,6 +727,7 @@ private class ScriptedChoreServer {
                     val change = json.decodeFromString<UpdateChoreStatusRequest>(body)
                     calls += "PATCH ${change.choreId} ${change.newStatus}"
                     statusRequests += change
+                    recordsPoints += request.headers[SERVER_RECORDS_POINTS_HEADER] != null
                     statusAnswer?.let { return@MockEngine respond("", it) }
                     refuseStatus?.takeIf { it.first == change.newStatus }?.let { return@MockEngine respond("", it.second) }
                     val current = chores[change.choreId] ?: return@MockEngine respond("", HttpStatusCode.NotFound)

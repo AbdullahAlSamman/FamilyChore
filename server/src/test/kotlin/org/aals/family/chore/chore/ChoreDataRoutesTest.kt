@@ -4,6 +4,7 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.Json
 import org.aals.family.chore.auth.TestFamilies
 import org.aals.family.chore.auth.configureAuthentication
 import org.aals.family.chore.chore.sync.ChoreSessionManager
+import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -111,8 +113,11 @@ class ChoreDataRoutesTest {
         block()
     }
 
-    private suspend fun ApplicationTestBuilder.setStatus(status: ChoreStatus, userId: String, choreId: String = "c1") =
+    private suspend fun ApplicationTestBuilder.setStatus(
+        status: ChoreStatus, userId: String, choreId: String = "c1", olderApp: Boolean = false
+    ) =
         client.patch("/family/f1/chores/$choreId/status") {
+            if (!olderApp) header(SERVER_RECORDS_POINTS_HEADER, "true")
             bearerAuth(fixture.session(userId))
             contentType(ContentType.Application.Json)
             setBody(Json.encodeToString(UpdateChoreStatusRequest(choreId, "f1", status)))
@@ -150,6 +155,23 @@ class ChoreDataRoutesTest {
         assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.APPROVED, "p1"))
 
         assertEquals(listOf("c1" to 5), ledger())
+        assertEquals(listOf("p1"), auditActors("STATUS_CHANGED"))
+    }
+
+    @Test
+    fun `an app from before T39 that posts its own points gives them once`() = dataApp {
+        insertChore { copy(status = ChoreStatus.PENDING_APPROVAL) }
+
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.APPROVED, "p1", olderApp = true))
+        assertEquals(emptyList(), ledger())
+        client.post("/f1/transactions") {
+            bearerAuth(fixture.session("p1"))
+            contentType(ContentType.Application.Json)
+            setBody(Json.encodeToString(Transaction("random-id", "f1", "u1", "p1", 5, TransactionType.BONUS, 1L)))
+        }
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.APPROVED, "p1")) // resent by an updated app
+
+        assertEquals(listOf("random-id" to 5), ledger())
         assertEquals(listOf("p1"), auditActors("STATUS_CHANGED"))
     }
 

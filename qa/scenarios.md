@@ -35,7 +35,8 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `CHORE-08` Change and remove a preset picture. M. Parent picks another preset for an existing chore, then Remove Image; refresh. Expected: a second client gets both changes; the picture stays changed here after the refresh; a removed picture shows the empty tile.
 - `CHORE-09` Monthly chore. S/M. Monthly, assign a child, save (S: relaunch). Expected: one instance due today, none for tomorrow.
 - `CHORE-10` Weekly without a day. S/M. Weekly, no day, save; then pick a day and save. Expected: first "Choose at least one day." in the form, then the chore is saved.
-- `CHORE-11` Penalty. S/M. Custom with a time window ending in a few minutes, penalty 5; the child submits inside the window, the parent declines after it. Expected: penalty field only with a window; REJECTED, child loses 5 points, History shows the declined chore.
+- `CHORE-11` Penalty. S/M. Custom with a time window ending in a few minutes, penalty 5; the child submits inside the window, the parent declines after it. Expected: penalty field only with a window; REJECTED, child loses 5 points, History shows the declined chore. The next day, at any time, a decline does the same.
+- `CHORE-12` Missed chore. S/M. Two Custom chores with a window that has just ended, penalty 5, nothing submitted; parent opens Tasks, Apply penalty on one, Excuse on the other. Expected: "Not submitted within the time window" with both buttons only after the window; REJECTED and -5 for the first, EXCUSED and no points for the second; the child sees no Submit on either.
 
 ## Photo proof (PROOF)
 - `PROOF-01` Add proof, grant, submit. S/M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; the proof is saved (S: on the device, M: on the server); chore PENDING_APPROVAL; "Previous proofs" shown.
@@ -47,7 +48,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 
 ## Review (REVIEW)
 - `REVIEW-01` Approve. S/M. Parent approves a PENDING_APPROVAL chore. Expected: APPROVED; child points increase; History shows the transaction.
-- `REVIEW-02` Decline. S/M. Parent declines. Expected: back to PENDING inside the active window, REJECTED after it; penalty applied when set.
+- `REVIEW-02` Decline. S/M. Parent declines. Expected: back to PENDING until the window has ended on the due day, REJECTED after it; penalty applied when set.
 - `REVIEW-03` Live points. M. Child dashboard open on this device; a parent on a second client approves a chore and gives behavior points. Expected: points and History change at once, without a refresh.
 
 ## Navigation and lifecycle (NAV)

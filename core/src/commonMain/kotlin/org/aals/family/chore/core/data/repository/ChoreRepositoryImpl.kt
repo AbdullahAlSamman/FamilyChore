@@ -481,8 +481,8 @@ class ChoreRepositoryImpl(
                 is Result.Success -> chores.forEach { showPicture(it, result.data) }
                 is Result.Error -> {
                     logger.w { "Picture $serverName of chore ${source.choreId} not downloaded: ${result.error}" }
-                    // Unreachable or signed out: the others would only wait for the same timeout.
-                    if (result.error in PICTURE_RETRY_ERRORS) return
+                    // The others would only wait for the same timeout; any other error is this picture's own.
+                    if (result.error in UNREACHABLE_ERRORS) return
                 }
             }
         }
@@ -546,6 +546,14 @@ class ChoreRepositoryImpl(
             DataError.Network.SERVER_ERROR,
             DataError.Network.SERVICE_UNAVAILABLE,
             DataError.Network.UNAUTHORIZED, // signed out during the sync
+        )
+
+        /** No other request would get through now either. */
+        private val UNREACHABLE_ERRORS = setOf(
+            DataError.Network.NO_INTERNET,
+            DataError.Network.REQUEST_TIMEOUT,
+            DataError.Network.SERVICE_UNAVAILABLE,
+            DataError.Network.UNAUTHORIZED,
         )
 
         val RECONNECT_INITIAL_DELAY: Duration = 1.seconds

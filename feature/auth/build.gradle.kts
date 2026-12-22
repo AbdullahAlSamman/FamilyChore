@@ -8,6 +8,7 @@ plugins {
 kotlin {
     android {
         namespace = "org.aals.family.chore.feature.auth"
+        withHostTest {}
     }
 
     compilerOptions {
@@ -35,7 +36,7 @@ kotlin {
             implementation(libs.androidx.camera.camera2)
             implementation(libs.androidx.camera.lifecycle)
             implementation(libs.androidx.camera.view)
-            implementation(libs.google.mlkit.barcode.scanning)
+            implementation(libs.zxing.core)
         }
         jvmMain.dependencies {
             implementation(libs.compose.uiToolingPreview)

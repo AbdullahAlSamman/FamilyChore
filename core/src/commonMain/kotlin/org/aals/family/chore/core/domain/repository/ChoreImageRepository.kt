@@ -26,8 +26,8 @@ interface ChoreImageRepository {
     /** [filePath] if the file exists, else the same file in today's pictures folder (iOS can move it), else null. */
     suspend fun findPicture(filePath: String): String?
 
-    /** Stores a bundled preset infographic reference for [choreId]. */
-    suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError>
+    /** Shows a bundled preset, or no picture if [presetKey] is empty; [awaitsUpload] marks it as not on the server yet. */
+    suspend fun savePreset(familyId: String, choreId: String, presetKey: String, awaitsUpload: Boolean): EmptyResult<DataError>
 
     /** Local path of the server picture [serverName], downloaded if missing; the caller stores it on its chores. */
     suspend fun downloadPicture(familyId: String, choreId: String, serverName: String): Result<String, DataError>
@@ -51,4 +51,7 @@ interface ChoreImageRepository {
 
     /** Uploads the saved local picture [filePath] for [choreId] with the queue's [sessionToken]; keeps the local file. */
     suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String, sessionToken: String): EmptyResult<DataError>
+
+    /** Sends the preset reference [iconName] of [choreId] with the queue's [sessionToken]. */
+    suspend fun sendPreset(familyId: String, choreId: String, iconName: String, sessionToken: String): EmptyResult<DataError>
 }

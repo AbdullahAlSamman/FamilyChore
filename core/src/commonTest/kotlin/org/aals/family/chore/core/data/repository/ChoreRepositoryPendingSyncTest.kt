@@ -361,6 +361,35 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
+    fun `a preset changed after a create whose answer was lost is sent after the resent create`() = runTest {
+        server.down = true
+        repository.createChore(chore)
+        dao.updateOwnPicture("c1", "family1", "bundled:laundry", unsentPicture = "bundled:laundry")
+        server.down = false
+        server.chores["c1"] = chore.toEntity().toChore().let {
+            ChoreDto(
+                id = it.id, familyId = it.familyId, name = it.name, description = it.description, points = it.points,
+                status = it.status, assignedTo = it.assignedTo, createdBy = it.createdBy, createdAt = 1L, updatedAt = 1L,
+                iconName = "bundled:clean",
+            )
+        }
+
+        pictures.onPreset = { id, icon -> server.chores[id] = server.chores.getValue(id).copy(iconName = icon) }
+        server.onCreate = { pictures.answer = Result.Error(DataError.Network.REQUEST_TIMEOUT) }
+
+        repository.syncChores("family1")
+        assertThat(dao.chores.getValue("c1").iconName).isEqualTo("bundled:laundry")
+        pictures.answer = Result.Success(Unit)
+        repository.syncChores("family1")
+
+        assertThat(server.creates.size).isEqualTo(1)
+        assertThat(server.chores.getValue("c1").iconName).isEqualTo("bundled:laundry")
+        assertThat(dao.chores.getValue("c1").iconName).isEqualTo("bundled:laundry")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
     fun `a refused picture upload keeps the chore without it`() = runTest {
         server.down = true
         repository.createChore(chore)
@@ -760,6 +789,7 @@ private class RecordingPictureUploads(
     private val calls: MutableList<String>,
 ) : ChoreImageRepository by NoOpChoreImageRepository() {
     var answer: EmptyResult<DataError> = Result.Success(Unit)
+    var onPreset: (choreId: String, iconName: String) -> Unit = { _, _ -> }
 
     val sessionTokens = mutableListOf<String>()
 
@@ -768,6 +798,14 @@ private class RecordingPictureUploads(
     ): EmptyResult<DataError> {
         sessionTokens += sessionToken
         calls += "UPLOAD $choreId $filePath"
+        return answer
+    }
+
+    override suspend fun sendPreset(
+        familyId: String, choreId: String, iconName: String, sessionToken: String
+    ): EmptyResult<DataError> {
+        calls += "PRESET $choreId $iconName"
+        if (answer is Result.Success) onPreset(choreId, iconName)
         return answer
     }
 }

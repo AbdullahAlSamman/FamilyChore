@@ -14,6 +14,7 @@ import org.aals.family.chore.core.data.remote.dto.ChoresResponse
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
+import org.aals.family.chore.core.data.remote.dto.UpdateChoreIconRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
 import org.aals.family.chore.core.domain.model.Chore
@@ -289,14 +290,36 @@ fun Route.choreRoutes(
                 fileStorage.deleteFile(savedFileId)
                 return@post call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
             }
-            if (!oldIconName.isNullOrBlank() && !oldIconName.startsWith("bundled:") && oldIconName != newIconName) {
-                fileStorage.deleteFile("$familyId/$choreId/${File(oldIconName).name}")
+            shareNewIcon(chore, newIconName, caller.userId, choreRepository, sessionManager, fileStorage)
+            call.respond(HttpStatusCode.OK)
+        }
+
+        // Sets a preset picture or removes the picture; a photo goes to the image route.
+        patch("/{choreId}/icon") {
+            val familyId = call.parameters["familyId"] ?: return@patch call.respond(HttpStatusCode.BadRequest)
+            val choreId = call.parameters["choreId"] ?: return@patch call.respond(HttpStatusCode.BadRequest)
+            val caller = call.requireParent(familyId) ?: return@patch
+            val iconName = call.receive<UpdateChoreIconRequest>().iconName
+
+            ChoreValidator.validatePresetIcon(iconName)?.let { error ->
+                Logger.w { "Rejected icon change of chore $choreId in family $familyId: iconName=$error" }
+                return@patch call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        "Validation failed",
+                        validationErrors = listOf(ValidationErrorDto("iconName", error.name, "Not a valid preset picture"))
+                    )
+                )
             }
-            // Instances made before this upload have no picture yet or the replaced one.
-            choreRepository.updateInstanceIcons(choreId, familyId, oldIconName, newIconName, caller.userId)
-            choreRepository.getChoresByFamily(familyId)
-                .filter { it.id == choreId || (it.parentChoreId == choreId && it.iconName == newIconName) }
-                .forEach { sessionManager.broadcastChoreUpdate(familyId, it.toDto()) }
+            val chore = choreRepository.getChoreById(choreId)?.takeIf { it.familyId == familyId }
+                ?: return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
+            // A retry after a lost answer changes nothing.
+            if (chore.iconName != iconName) {
+                if (!choreRepository.updateChoreIcon(choreId, familyId, iconName, caller.userId)) {
+                    return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
+                }
+                shareNewIcon(chore, iconName, caller.userId, choreRepository, sessionManager, fileStorage)
+            }
             call.respond(HttpStatusCode.OK)
         }
 
@@ -327,6 +350,26 @@ fun Route.choreRoutes(
             }
         }
     }
+}
+
+/** After [chore]'s icon changed: deletes its replaced file, updates the instances that showed it and broadcasts all of them. */
+private suspend fun shareNewIcon(
+    chore: Chore,
+    newIconName: String,
+    actorId: String,
+    choreRepository: ChoreRepository,
+    sessionManager: ChoreSessionManager,
+    fileStorage: FileStorage,
+) {
+    val oldIconName = chore.iconName
+    if (!oldIconName.isNullOrBlank() && !oldIconName.startsWith("bundled:") && oldIconName != newIconName) {
+        fileStorage.deleteFile("${chore.familyId}/${chore.id}/${File(oldIconName).name}")
+    }
+    // Instances made before this change have no picture yet or the replaced one.
+    choreRepository.updateInstanceIcons(chore.id, chore.familyId, oldIconName, newIconName, actorId)
+    choreRepository.getChoresByFamily(chore.familyId)
+        .filter { it.id == chore.id || (it.parentChoreId == chore.id && it.iconName == newIconName) }
+        .forEach { sessionManager.broadcastChoreUpdate(chore.familyId, it.toDto()) }
 }
 
 fun Chore.toDto(): ChoreDto = ChoreDto(

@@ -74,6 +74,12 @@ data class UpdateChoreStatusRequest(
     val clientIsoDayOfWeek: Int? = null
 )
 
+/** [iconName] is `bundled:<preset>`, or `bundled:` alone for no picture; photos go to the image route. */
+@Serializable
+data class UpdateChoreIconRequest(
+    val iconName: String
+)
+
 /** Family news on the chore WebSocket besides chores, which are sent as a bare [ChoreDto]; older apps skip it. */
 @Serializable
 data class SyncEventDto(

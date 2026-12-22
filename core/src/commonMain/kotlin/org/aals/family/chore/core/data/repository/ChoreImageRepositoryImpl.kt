@@ -71,11 +71,19 @@ class ChoreImageRepositoryImpl(
         null
     }
 
-    override suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> {
+    override suspend fun savePreset(
+        familyId: String,
+        choreId: String,
+        presetKey: String,
+        awaitsUpload: Boolean
+    ): EmptyResult<DataError> {
         return try {
-            choreDao.updateChoreIcon(choreId, familyId, "$BUNDLED_PREFIX$presetKey")
-            logger.d { "Saved preset avatar for chore $choreId -> $BUNDLED_PREFIX$presetKey" }
+            val iconName = "$BUNDLED_PREFIX$presetKey"
+            choreDao.updateOwnPicture(choreId, familyId, iconName, iconName.takeIf { awaitsUpload })
+            logger.d { "Saved preset picture for chore $choreId -> $iconName" }
             Result.Success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logger.e { "savePreset failed for chore $choreId: $e" }
             Result.Error(DataError.Local.UNKNOWN)
@@ -198,4 +206,11 @@ class ChoreImageRepositoryImpl(
             Result.Error(DataError.Local.UNKNOWN)
         }
     }
+
+    override suspend fun sendPreset(
+        familyId: String,
+        choreId: String,
+        iconName: String,
+        sessionToken: String
+    ): EmptyResult<DataError> = remoteDataSource.updateChoreIcon(familyId, choreId, iconName, sessionToken)
 }

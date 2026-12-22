@@ -29,6 +29,8 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "org.aals.family.chore"
             packageVersion = "1.0.0"
+            // From `suggestRuntimeModules`; without jdk.unsupported the packaged app fails at startup.
+            modules("java.instrument", "java.management", "jdk.security.auth", "jdk.unsupported")
         }
     }
 }

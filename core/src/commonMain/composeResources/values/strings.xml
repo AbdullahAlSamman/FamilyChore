@@ -201,6 +201,8 @@
     <string name="transaction_type_penalty">Penalty</string>
     <string name="transaction_id_prefix">ID: %1$s</string>
     <string name="transaction_no_note">No note</string>
+    <string name="history_chore_approved">Chore approved: %1$s</string>
+    <string name="history_chore_declined">Chore declined: %1$s</string>
 
     <!-- Pairing -->
     <string name="family_default_name">Family</string>

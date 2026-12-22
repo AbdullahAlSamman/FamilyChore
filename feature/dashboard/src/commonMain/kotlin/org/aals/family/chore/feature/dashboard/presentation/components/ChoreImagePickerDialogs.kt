@@ -31,7 +31,9 @@ import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.cancel
 import familychore.core.generated.resources.choose_chore_preset
 import familychore.core.generated.resources.chore_image_source_title
+import familychore.core.generated.resources.gallery
 import familychore.core.generated.resources.pick_from_gallery
+import familychore.core.generated.resources.remove_image
 import io.github.vinceglb.filekit.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.core.PickerType
 import kotlinx.coroutines.launch
@@ -52,7 +54,7 @@ fun ChoreImageSourceDialog(
     val scope = rememberCoroutineScope()
     val picker = rememberFilePickerLauncher(
         type = PickerType.Image,
-        title = "Gallery",
+        title = stringResource(Res.string.gallery),
         onResult = { file ->
             if (file != null) {
                 scope.launch {
@@ -89,7 +91,7 @@ fun ChoreImageSourceDialog(
                 HorizontalDivider()
                 SourceRow(
                     icon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                    label = "Remove Image",
+                    label = stringResource(Res.string.remove_image),
                     onClick = { onAction(DashboardAction.ClearChoreImage(choreId)) },
                 )
 

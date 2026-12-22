@@ -41,7 +41,7 @@ sealed interface DashboardAction {
     data class ChangeMemberPin(val userId: String) : ParentDashboardAction
     data class OnPinSetupDraftChange(val pin: String) : ParentDashboardAction
     data object TogglePinSetupVisibility : ParentDashboardAction
-    data class ConfirmChildPinSetup(val userId: String, val pin: String, val enableRequiresPin: Boolean) : ParentDashboardAction
+    data object ConfirmChildPinSetup : ParentDashboardAction
     data object DismissChildPinSetup : ParentDashboardAction
     data class ShowInviteQr(val userId: String? = null) : ParentDashboardAction
     data object DismissInviteQr : ParentDashboardAction
@@ -104,7 +104,7 @@ val DashboardAction.changesServerData: Boolean
         is DashboardAction.AddMember,
         is DashboardAction.UpdateUserPinRequirement,
         is DashboardAction.ChangeMemberPin,
-        is DashboardAction.ConfirmChildPinSetup,
+        DashboardAction.ConfirmChildPinSetup,
         is DashboardAction.ShowInviteQr,
         is DashboardAction.ShowPictureSourceDialog,
         is DashboardAction.SelectPresetAvatar,

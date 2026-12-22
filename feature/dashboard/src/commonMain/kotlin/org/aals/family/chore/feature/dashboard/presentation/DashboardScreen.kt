@@ -155,28 +155,8 @@ fun ParentDashboardScreen(
                 )
             }
 
-            success.role.pinSetupTarget?.let { target ->
-                ChildPinSetupDialog(
-                    childName = target.nickname,
-                    pin = success.role.pinSetupDraft,
-                    pinVisible = success.role.isPinSetupVisible,
-                    error = success.role.pinSetupError,
-                    isSaving = success.role.pinSetupSaving,
-                    isChangeMode = success.role.isPinChangeMode,
-                    onPinChange = { onAction(DashboardAction.OnPinSetupDraftChange(it)) },
-                    onPinVisibleToggle = { onAction(DashboardAction.TogglePinSetupVisibility) },
-                    onConfirm = { pin ->
-                        onAction(
-                            DashboardAction.ConfirmChildPinSetup(
-                                userId = target.id,
-                                pin = pin,
-                                enableRequiresPin = !success.role.isPinChangeMode
-                            )
-                        )
-                    },
-                    onDismiss = { onAction(DashboardAction.DismissChildPinSetup) },
-                    canSave = success.shared.canModify,
-                )
+            (success.role.pinDialog as? PinDialogState.Open)?.let { dialog ->
+                ChildPinSetupDialog(dialog = dialog, onAction = onAction, canSave = success.shared.canModify)
             }
 
             success.shared.proofViewer?.let { viewer ->

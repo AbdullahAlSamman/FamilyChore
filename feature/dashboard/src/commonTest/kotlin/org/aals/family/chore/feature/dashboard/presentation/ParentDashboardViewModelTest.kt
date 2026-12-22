@@ -884,7 +884,9 @@ class ParentDashboardViewModelTest {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.UpdateUserPinRequirement("child1", true))
             val state = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.pinSetupTarget?.id).isEqualTo("child1")
+            val dialog = state.role.pinDialog as PinDialogState.Open
+            assertThat(dialog.target.id).isEqualTo("child1")
+            assertThat(dialog.mode).isEqualTo(PinDialogMode.SET_UP)
             // The flag should NOT be toggled until a PIN is set
             assertThat(authRepository.updatePinRequirementCalls.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
@@ -897,14 +899,15 @@ class ParentDashboardViewModelTest {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.UpdateUserPinRequirement("child1", true))
             awaitItem() // dialog opened
-            viewModel.onAction(DashboardAction.ConfirmChildPinSetup("child1", "12345", enableRequiresPin = true))
+            viewModel.onAction(DashboardAction.OnPinSetupDraftChange("12345"))
+            viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
 
             assertThat(authRepository.setupPinCalls.size).isEqualTo(1)
             assertThat(authRepository.setupPinCalls[0].second).isEqualTo("12345")
             assertThat(authRepository.updatePinRequirementCalls.contains("child1" to true)).isEqualTo(true)
 
             val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.pinSetupTarget).isEqualTo(null)
+            assertThat(state.role.pinDialog).isEqualTo(PinDialogState.Closed)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -915,10 +918,11 @@ class ParentDashboardViewModelTest {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.UpdateUserPinRequirement("child1", true))
             awaitItem() // dialog opened
-            viewModel.onAction(DashboardAction.ConfirmChildPinSetup("child1", "123", enableRequiresPin = true))
+            viewModel.onAction(DashboardAction.OnPinSetupDraftChange("123"))
+            viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
 
             val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.pinSetupError != null).isEqualTo(true)
+            assertThat((state.role.pinDialog as PinDialogState.Open).error != null).isEqualTo(true)
             assertThat(authRepository.setupPinCalls.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -930,8 +934,9 @@ class ParentDashboardViewModelTest {
             awaitItem() // initial
             viewModel.onAction(DashboardAction.ChangeMemberPin("child1"))
             val state = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.pinSetupTarget?.id).isEqualTo("child1")
-            assertThat(state.role.isPinChangeMode).isEqualTo(true)
+            val dialog = state.role.pinDialog as PinDialogState.Open
+            assertThat(dialog.target.id).isEqualTo("child1")
+            assertThat(dialog.mode).isEqualTo(PinDialogMode.CHANGE)
             assertThat(authRepository.updatePinRequirementCalls.isEmpty()).isEqualTo(true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -961,8 +966,9 @@ class ParentDashboardViewModelTest {
         newViewModel.onAction(DashboardAction.ChangeMemberPin("parent1"))
 
         val state = newViewModel.state.value as DashboardState.Success<ParentRoleState>
-        assertThat(state.role.pinSetupTarget?.id).isEqualTo("parent1")
-        assertThat(state.role.isPinChangeMode).isEqualTo(true)
+        val dialog = state.role.pinDialog as PinDialogState.Open
+        assertThat(dialog.target.id).isEqualTo("parent1")
+        assertThat(dialog.mode).isEqualTo(PinDialogMode.CHANGE)
     }
 
     @Test
@@ -973,7 +979,8 @@ class ParentDashboardViewModelTest {
 
         viewModel.events.test {
             viewModel.onAction(DashboardAction.ChangeMemberPin("parent2"))
-            viewModel.onAction(DashboardAction.ConfirmChildPinSetup("parent2", "5678", enableRequiresPin = false))
+            viewModel.onAction(DashboardAction.OnPinSetupDraftChange("5678"))
+            viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
 
             val event = awaitItem()
             assertThat(event is DashboardEvent.ShowMessage).isEqualTo(true)
@@ -984,7 +991,8 @@ class ParentDashboardViewModelTest {
     fun `confirming pin change for another user does not enable requirement and shows message`() = runTest {
         viewModel.events.test {
             viewModel.onAction(DashboardAction.ChangeMemberPin("child1"))
-            viewModel.onAction(DashboardAction.ConfirmChildPinSetup("child1", "5678", enableRequiresPin = false))
+            viewModel.onAction(DashboardAction.OnPinSetupDraftChange("5678"))
+            viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
 
             assertThat(authRepository.setupPinCalls.size).isEqualTo(1)
             assertThat(authRepository.setupPinCalls[0].second).isEqualTo("5678")
@@ -995,15 +1003,17 @@ class ParentDashboardViewModelTest {
             assertThat(event is DashboardEvent.ShowMessage).isEqualTo(true)
         }
         val state = viewModel.state.value as DashboardState.Success<ParentRoleState>
-        assertThat(state.role.pinSetupTarget).isEqualTo(null)
-        assertThat(state.role.isPinChangeMode).isEqualTo(false)
+        assertThat(state.role.pinDialog).isEqualTo(PinDialogState.Closed)
     }
 
     @Test
     fun `confirming pin change for own user emits Logout event`() = runTest {
+        authRepository.familyMembers.add(User("parent1", "family1", "Parent", UserRole.PARENT))
+        viewModel.onAction(DashboardAction.Refresh)
         viewModel.events.test {
             viewModel.onAction(DashboardAction.ChangeMemberPin("parent1"))
-            viewModel.onAction(DashboardAction.ConfirmChildPinSetup("parent1", "9999", enableRequiresPin = false))
+            viewModel.onAction(DashboardAction.OnPinSetupDraftChange("9999"))
+            viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
 
             assertThat(authRepository.setupPinCalls.size).isEqualTo(1)
             assertThat(authRepository.setupPinCalls[0].second).isEqualTo("9999")
@@ -1014,6 +1024,69 @@ class ParentDashboardViewModelTest {
             assertThat(logoutEvent.familyId).isEqualTo("family1")
             assertThat(logoutEvent.isServerOnline).isEqualTo(true)
         }
+    }
+
+    private fun pinDialog() = parentRole().pinDialog as PinDialogState.Open
+
+    @Test
+    fun `a reload while changing a PIN keeps the dialog and leaves the PIN requirement alone`() = runTest {
+        viewModel.onAction(DashboardAction.ChangeMemberPin("child1"))
+        viewModel.onAction(DashboardAction.OnPinSetupDraftChange("5678"))
+        viewModel.onAction(DashboardAction.TogglePinSetupVisibility)
+        val before = pinDialog()
+
+        viewModel.onAction(DashboardAction.Refresh)
+        assertThat(pinDialog()).isEqualTo(before)
+        viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
+
+        assertThat(authRepository.setupPinCalls).containsExactly("child1" to "5678")
+        assertThat(authRepository.updatePinRequirementCalls.isEmpty()).isTrue()
+    }
+
+    @Test
+    fun `a reload while setting up a PIN still turns the requirement on`() = runTest {
+        viewModel.onAction(DashboardAction.UpdateUserPinRequirement("child1", true))
+        viewModel.onAction(DashboardAction.OnPinSetupDraftChange("5678"))
+
+        viewModel.onAction(DashboardAction.Refresh)
+        viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
+
+        assertThat(authRepository.setupPinCalls).containsExactly("child1" to "5678")
+        assertThat(authRepository.updatePinRequirementCalls).containsExactly("child1" to true)
+    }
+
+    @Test
+    fun `a reload while the PIN is being saved keeps it saving and a second tap saves nothing`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        authRepository.setupPinGate = gate
+        viewModel.onAction(DashboardAction.ChangeMemberPin("child1"))
+        viewModel.onAction(DashboardAction.OnPinSetupDraftChange("5678"))
+        viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
+
+        viewModel.onAction(DashboardAction.Refresh)
+        assertThat(pinDialog().isSaving).isTrue()
+        viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
+        gate.complete(Unit)
+
+        assertThat(authRepository.setupPinCalls.size).isEqualTo(1)
+        assertThat(parentRole().pinDialog).isEqualTo(PinDialogState.Closed)
+    }
+
+    @Test
+    fun `a late PIN failure does not show on another member's dialog`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        authRepository.setupPinGate = gate
+        authRepository.setupPinResult = Result.Error(DataError.Network.SERVER_ERROR)
+        viewModel.onAction(DashboardAction.ChangeMemberPin("child1"))
+        viewModel.onAction(DashboardAction.OnPinSetupDraftChange("5678"))
+        viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
+        viewModel.onAction(DashboardAction.DismissChildPinSetup)
+        viewModel.onAction(DashboardAction.ChangeMemberPin("child2"))
+
+        gate.complete(Unit)
+
+        assertThat(pinDialog().target.id).isEqualTo("child2")
+        assertThat(pinDialog().error).isNull()
     }
 
     @Test

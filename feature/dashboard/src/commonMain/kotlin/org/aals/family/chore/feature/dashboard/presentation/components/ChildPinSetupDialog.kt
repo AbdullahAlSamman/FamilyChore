@@ -35,24 +35,20 @@ import familychore.core.generated.resources.member_pin_change_instructions
 import familychore.core.generated.resources.member_pin_change_title
 import familychore.core.generated.resources.pin_label
 import familychore.core.generated.resources.save
-import org.aals.family.chore.core.presentation.UiText
+import org.aals.family.chore.feature.dashboard.presentation.DashboardAction
+import org.aals.family.chore.feature.dashboard.presentation.PinDialogMode
+import org.aals.family.chore.feature.dashboard.presentation.PinDialogState
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ChildPinSetupDialog(
-    childName: String,
-    pin: String,
-    pinVisible: Boolean,
-    error: UiText?,
-    isSaving: Boolean,
-    isChangeMode: Boolean = false,
-    onPinChange: (String) -> Unit,
-    onPinVisibleToggle: () -> Unit,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
+    dialog: PinDialogState.Open,
+    onAction: (DashboardAction) -> Unit,
     /** False while the server is disconnected: saving is paused. */
     canSave: Boolean = true,
 ) {
+    val isChangeMode = dialog.mode == PinDialogMode.CHANGE
+    val onDismiss = { onAction(DashboardAction.DismissChildPinSetup) }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
@@ -66,9 +62,9 @@ fun ChildPinSetupDialog(
             ) {
                 Text(
                     text = if (isChangeMode) {
-                        stringResource(Res.string.member_pin_change_title, childName)
+                        stringResource(Res.string.member_pin_change_title, dialog.target.nickname)
                     } else {
-                        stringResource(Res.string.child_pin_setup_title, childName)
+                        stringResource(Res.string.child_pin_setup_title, dialog.target.nickname)
                     },
                     style = MaterialTheme.typography.headlineSmall
                 )
@@ -84,22 +80,22 @@ fun ChildPinSetupDialog(
                 )
 
                 OutlinedTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 8) onPinChange(it) },
+                    value = dialog.draft,
+                    onValueChange = { if (it.length <= 8) onAction(DashboardAction.OnPinSetupDraftChange(it)) },
                     label = { Text(stringResource(Res.string.pin_label)) },
-                    visualTransformation = if (pinVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = if (dialog.isPinVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     trailingIcon = {
-                        val image = if (pinVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff
-                        IconButton(onClick = onPinVisibleToggle) {
+                        val image = if (dialog.isPinVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff
+                        IconButton(onClick = { onAction(DashboardAction.TogglePinSetupVisibility) }) {
                             Icon(imageVector = image, contentDescription = null)
                         }
                     },
-                    enabled = !isSaving,
+                    enabled = !dialog.isSaving,
                     singleLine = true
                 )
 
-                error?.let {
+                dialog.error?.let {
                     Text(
                         text = it.asString(),
                         color = MaterialTheme.colorScheme.error,
@@ -112,14 +108,14 @@ fun ChildPinSetupDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss, enabled = !isSaving) {
+                    TextButton(onClick = onDismiss, enabled = !dialog.isSaving) {
                         Text(stringResource(Res.string.cancel))
                     }
                     Button(
-                        onClick = { onConfirm(pin) },
-                        enabled = pin.length in 4..8 && !isSaving && canSave
+                        onClick = { onAction(DashboardAction.ConfirmChildPinSetup) },
+                        enabled = dialog.draft.length in 4..8 && !dialog.isSaving && canSave
                     ) {
-                        if (isSaving) {
+                        if (dialog.isSaving) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp))
                         } else {
                             Text(stringResource(Res.string.save))

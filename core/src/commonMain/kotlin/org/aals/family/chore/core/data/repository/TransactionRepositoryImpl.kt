@@ -67,6 +67,7 @@ class TransactionRepositoryImpl(
                     transactionDao.insertTransactions(transactions.map { it.toEntity() })
                     val unrecorded = transactionDao.deleteUnrecordedDecisions(familyId)
                     if (unrecorded > 0) logger.w { "Removed $unrecorded points entries of family $familyId the server did not record" }
+                    settleOldDecisions(familyId, session, recordedIds = transactions.map { it.id }.toSet())
                 }
                 .map { Unit }
         }
@@ -142,11 +143,10 @@ class TransactionRepositoryImpl(
                 if (entity.id == choreId) {
                     // The next pull replaces it by id, or removes it if the server recorded none.
                     transactionDao.markSynced(entity.id, entity.familyId)
+                    PushOutcome.Pushed
                 } else {
-                    logger.i { "Dropping points entry ${entity.id} from before T39; the server's entry is $choreId" }
-                    transactionDao.deleteTransaction(entity.id, entity.familyId)
+                    PushOutcome.Waiting // see settleOldDecisions
                 }
-                PushOutcome.Pushed
             }
             else -> {
                 logger.w {
@@ -156,6 +156,34 @@ class TransactionRepositoryImpl(
                 transactionDao.deleteTransaction(entity.id, entity.familyId)
                 PushOutcome.Cancelled
             }
+        }
+    }
+
+    /**
+     * Confirmed decisions queued before T39 under a random id, after a pull: dropped if the server recorded the
+     * chore's points, else sent under the chore's id, which the server records only once. Caller holds [syncMutex].
+     */
+    private suspend fun settleOldDecisions(familyId: String, session: UserSession, recordedIds: Set<String>) {
+        for (entity in transactionDao.getPendingTransactions(familyId).filter { it.adminId == session.userId }) {
+            val choreId = entity.awaitsChoreId ?: continue
+            if (entity.id == choreId || awaitedChoreOutcome(entity) != PushOutcome.Waiting) continue
+            if (choreDao.getChoreById(choreId, familyId)?.syncState != SyncState.SYNCED.name) continue
+            if (choreId !in recordedIds) {
+                val entry = entity.toDomain().copy(id = choreId)
+                val result = transactionDataSource.addTransaction(entry, session.token)
+                if (result is Result.Error && !result.error.isServerRejection()) {
+                    logger.w { "Points entry ${entity.id} from before T39 not sent yet: ${result.error}" }
+                    return
+                }
+                if (result is Result.Error) {
+                    logger.w { "Server refused points entry ${entity.id} from before T39 (${result.error}); removing it from this device" }
+                    _refusedChanges.trySend(RefusedChange.PointsEntry(familyId, entity.amount))
+                } else {
+                    transactionDao.insertTransaction(entry.toEntity())
+                }
+            }
+            logger.i { "Points entry ${entity.id} from before T39 settled as $choreId" }
+            transactionDao.deleteTransaction(entity.id, familyId)
         }
     }
 

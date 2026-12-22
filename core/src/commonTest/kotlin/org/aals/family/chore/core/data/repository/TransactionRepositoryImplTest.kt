@@ -325,7 +325,38 @@ class TransactionRepositoryImplTest {
     }
 
     @Test
-    fun `a held bonus with its own id from before T39 is dropped once confirmed`() = runTest {
+    fun `a held bonus from before T39 the server never recorded is sent under the chore's id`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
+        repository.addTransaction(tx("old-bonus"), awaitsApproval)
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+
+        repository.syncTransactions("f1")
+        assertThat(dao.rows.keys.toList()).isEqualTo(listOf("old-bonus")) // kept until the server has it
+
+        dataSource.addError = null
+        dataSource.pushedTransactions.clear()
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions).isEqualTo(listOf(tx("c1")))
+        assertThat(dao.rows.values.map { it.toDomain() }).isEqualTo(listOf(tx("c1")))
+        assertThat(dao.rows.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `a held bonus from before T39 whose answer was lost is not sent again`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+        repository.addTransaction(tx("old-bonus"), awaitsApproval)
+        dataSource.serverTransactions = listOf(tx("old-bonus"))
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.keys.toList()).isEqualTo(listOf("old-bonus"))
+    }
+
+    @Test
+    fun `a held bonus from before T39 is dropped when the server recorded the points`() = runTest {
         choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
         repository.addTransaction(tx("old-bonus"), awaitsApproval)
         choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))

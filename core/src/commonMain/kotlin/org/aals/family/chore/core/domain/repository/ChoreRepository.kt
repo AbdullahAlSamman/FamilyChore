@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
+import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
@@ -39,7 +40,8 @@ interface ChoreRepository {
     /** Queued changes the server refused for good; see [RefusedChange]. Kept until collected, each delivered once. */
     val refusedChanges: Flow<RefusedChange>
     
-    fun observeRemoteChanges(familyId: String): Flow<Unit>
+    /** Changes made on other devices while collected; also reports a ledger change after a reconnect, as one may have been missed. */
+    fun observeRemoteChanges(familyId: String): Flow<RemoteChange>
 
     suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError>
     suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError>

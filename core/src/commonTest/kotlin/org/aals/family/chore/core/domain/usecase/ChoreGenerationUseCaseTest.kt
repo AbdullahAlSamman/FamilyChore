@@ -122,7 +122,7 @@ private class RecordingChoreRepository(initial: List<Chore>) : ChoreRepository {
     override suspend fun downloadPhotoProof(familyId: String, choreId: String, proofFileId: String): Result<ByteArray, DataError> =
         Result.Error(DataError.Network.UNKNOWN)
     override suspend fun syncChores(familyId: String): Result<Unit, DataError> = Result.Success(Unit)
-    override fun observeRemoteChanges(familyId: String): Flow<Unit> = emptyFlow()
+    override fun observeRemoteChanges(familyId: String): Flow<org.aals.family.chore.core.domain.model.RemoteChange> = emptyFlow()
     override suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> = Result.Error(DataError.Network.UNKNOWN)

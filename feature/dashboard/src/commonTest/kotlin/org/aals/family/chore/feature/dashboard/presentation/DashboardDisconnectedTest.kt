@@ -16,6 +16,7 @@ import familychore.core.generated.resources.sync_refused_points
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -26,6 +27,7 @@ import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
+import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
@@ -126,6 +128,33 @@ class DashboardDisconnectedTest {
 
         val state = viewModel.success()
         assertThat(state.shared.chores.map { it.id }).isEqualTo(listOf("c1"))
+    }
+
+    @Test
+    fun `a ledger change on another device pulls the points`() = runTest {
+        val remote = MutableSharedFlow<RemoteChange>(extraBufferCapacity = 8)
+        choreRepository.remoteChanges = remote
+        childViewModel()
+        val syncsOnLoad = transactionRepository.syncCount
+
+        remote.emit(RemoteChange.Chore)
+        assertThat(transactionRepository.syncCount).isEqualTo(syncsOnLoad)
+
+        remote.emit(RemoteChange.Ledger)
+        assertThat(transactionRepository.syncCount).isEqualTo(syncsOnLoad + 1)
+    }
+
+    @Test
+    fun `a ledger pull that throws keeps the dashboard and Room updates alive`() = runTest {
+        val remote = MutableSharedFlow<RemoteChange>(extraBufferCapacity = 8)
+        choreRepository.remoteChanges = remote
+        val viewModel = parentViewModel()
+        transactionRepository.onSync = { throw IllegalStateException("database closed") }
+
+        remote.emit(RemoteChange.Ledger)
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING_APPROVAL))
+
+        assertThat(viewModel.success().shared.chores.map { it.id }).isEqualTo(listOf("c1"))
     }
 
     @Test

@@ -76,7 +76,7 @@ class IdValidationRoutesTest {
                 choreRepository, fixture.families, sessions, LocalDiskFileStorage(File(testDir, "storage")),
                 ChoreScheduler(choreRepository, fixture.families, sessions)
             )
-            transactionRoutes(transactionRepository, fixture.families)
+            transactionRoutes(transactionRepository, fixture.families, sessions)
         }
     }
 

@@ -7,6 +7,7 @@ import org.aals.family.chore.core.data.local.dao.ChoreDao
 import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.ChoreDataSource
+import org.aals.family.chore.core.data.remote.ChoreSyncMessage
 import org.aals.family.chore.core.data.mapper.decodeProofs
 import org.aals.family.chore.core.data.mapper.encodeProofs
 import org.aals.family.chore.core.data.mapper.toDomain
@@ -19,6 +20,7 @@ import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ProofOutcome
 import org.aals.family.chore.core.domain.model.RefusedChange
+import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
 import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.model.proofSubmissions
@@ -422,7 +424,7 @@ class ChoreRepositoryImpl(
      * go from reachable to unreachable. The engine heartbeat ([org.aals.family.chore.core.data.remote.HttpClientFactory.WEBSOCKET_PING_INTERVAL])
      * is a second guard on engines that support it.
      */
-    override fun observeRemoteChanges(familyId: String): Flow<Unit> = flow {
+    override fun observeRemoteChanges(familyId: String): Flow<RemoteChange> = flow {
         if (tokenStorage.getOfflineMode() == true) return@flow
         var failures = 0
         while (true) {
@@ -430,16 +432,24 @@ class ChoreRepositoryImpl(
                 syncChores(familyId).onFailure { error ->
                     logger.w { "Catch-up chore sync before reconnecting failed: $error" }
                 }
+                emit(RemoteChange.Ledger) // points recorded during the outage
             }
             var failure: Throwable? = null
             var serverLost = false
             emitAll(
                 choreDataSource.observeChoreSync(familyId)
-                    .flowMap { choreDto ->
-                        val missingPicture = syncMutex.withLock { upsertRemote(choreDto.familyId, choreDto) }
-                        tokenStorage.saveLastSyncedAt(timeProvider.now())
+                    .flowMap { message ->
                         failures = 0
-                        downloadPictures(listOfNotNull(missingPicture))
+                        when (message) {
+                            is ChoreSyncMessage.ChoreChanged -> {
+                                val chore = message.chore
+                                val missingPicture = syncMutex.withLock { upsertRemote(chore.familyId, chore) }
+                                tokenStorage.saveLastSyncedAt(timeProvider.now())
+                                downloadPictures(listOfNotNull(missingPicture))
+                                RemoteChange.Chore
+                            }
+                            ChoreSyncMessage.LedgerChanged -> RemoteChange.Ledger
+                        }
                     }
                     // Only upstream errors: downstream errors and cancellation still propagate.
                     .catch { failure = it }

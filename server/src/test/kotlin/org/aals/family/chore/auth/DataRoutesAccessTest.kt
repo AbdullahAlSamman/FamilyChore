@@ -25,6 +25,7 @@ import io.ktor.server.testing.testApplication
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -108,7 +109,7 @@ class DataRoutesAccessTest {
             routing {
                 choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions))
                 photoProofRoutes(chores, sessions, storage)
-                transactionRoutes(transactions, fixture.families)
+                transactionRoutes(transactions, fixture.families, sessions)
                 choreSyncRoutes(sessions)
             }
         }
@@ -342,5 +343,43 @@ class DataRoutesAccessTest {
             }
         }
         assertTrue(received.orEmpty().contains("\"c1\""))
+    }
+
+    @Test
+    fun `an approval and behavior points announce a ledger change after the chore`() = dataApp {
+        runBlocking { chores.updateChoreStatus("c1", "f1", ChoreStatus.PENDING_APPROVAL, "u1") }
+        val chore = runBlocking { chores.getChoreById("c1") }!!.toDto()
+        val parent = fixture.session("p1")
+        val wsClient = createClient { install(WebSockets) }
+
+        val frames = mutableListOf<String>()
+        wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.session("u1")) }) {
+            suspend fun next() = withTimeout(5_000) { (incoming.receive() as Frame.Text).readText() }
+            // The server registers the session just after the upgrade; resend until it arrives.
+            val sender = launch { while (true) { sessions.broadcastChoreUpdate("f1", chore); delay(50) } }
+            next()
+            sender.cancelAndJoin()
+
+            client.patch("/family/f1/chores/c1/status") {
+                bearerAuth(parent)
+                contentType(ContentType.Application.Json)
+                setBody("""{"choreId":"c1","familyId":"f1","newStatus":"APPROVED"}""")
+            }
+            while (frames.lastOrNull()?.contains("LEDGER_CHANGED") != true) frames += next()
+
+            client.post("/f1/transactions") {
+                bearerAuth(parent)
+                contentType(ContentType.Application.Json)
+                setBody(
+                    """{"id":"t1","familyId":"f1","userId":"u1","adminId":"p1","amount":5,"type":"BONUS","timestamp":1,"note":"Kind"}"""
+                )
+            }
+            frames += next()
+        }
+
+        val (approved, ledger, points) = frames.takeLast(3)
+        assertTrue(approved.contains("\"APPROVED\""))
+        assertEquals("""{"event":"LEDGER_CHANGED"}""", ledger)
+        assertEquals(ledger, points)
     }
 }

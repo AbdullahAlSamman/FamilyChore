@@ -12,6 +12,7 @@ import org.aals.family.chore.auth.AUTH_BEARER
 import org.aals.family.chore.auth.requireParent
 import org.aals.family.chore.auth.requireOwnerOrParent
 import org.aals.family.chore.auth.requireSession
+import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
 import org.aals.family.chore.domain.repository.FamilyRepository
@@ -26,6 +27,7 @@ import co.touchlab.kermit.Logger
 fun Route.transactionRoutes(
     transactionRepository: TransactionRepository,
     familyRepository: FamilyRepository,
+    sessionManager: ChoreSessionManager,
 ) = authenticate(AUTH_BEARER) {
     route("/{familyId}/transactions") {
         get {
@@ -85,7 +87,10 @@ fun Route.transactionRoutes(
             // Idempotent: a retry with the same id gets 200 without a second points change.
             // The approving parent is the caller, never an id taken from the body.
             when (transactionRepository.addTransaction(transaction.copy(adminId = caller.userId))) {
-                AddTransactionResult.Created -> call.respond(HttpStatusCode.Created)
+                AddTransactionResult.Created -> {
+                    sessionManager.broadcastLedgerChange(familyId)
+                    call.respond(HttpStatusCode.Created)
+                }
                 AddTransactionResult.AlreadyRecorded -> call.respond(HttpStatusCode.OK)
                 AddTransactionResult.IdInUse ->
                     call.respond(HttpStatusCode.Conflict, ErrorResponse("Transaction id already in use"))

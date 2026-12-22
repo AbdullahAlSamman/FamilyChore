@@ -41,6 +41,9 @@ import io.ktor.http.content.streamProvider
 import io.ktor.server.response.respondBytes
 import io.ktor.http.ContentType
 
+/** Statuses that can record points, see `chorePointsTransaction`. */
+private val DECISIONS = setOf(ChoreStatus.APPROVED, ChoreStatus.REJECTED)
+
 fun Route.choreRoutes(
     choreRepository: ChoreRepository,
     familyRepository: FamilyRepository,
@@ -223,6 +226,10 @@ fun Route.choreRoutes(
             // Fetch the updated chore to broadcast
             choreRepository.getChoresByFamily(familyId).find { it.id == choreId }?.let {
                 sessionManager.broadcastChoreUpdate(familyId, it.toDto())
+            }
+            // After the chore, so its decision is known before the points arrive.
+            if (existingChore.status != request.newStatus && request.newStatus in DECISIONS) {
+                sessionManager.broadcastLedgerChange(familyId)
             }
             call.respond(HttpStatusCode.OK)
         }

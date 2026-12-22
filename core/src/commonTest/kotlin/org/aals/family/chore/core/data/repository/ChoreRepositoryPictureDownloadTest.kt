@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
+import org.aals.family.chore.core.data.remote.ChoreSyncMessage
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
@@ -278,7 +279,7 @@ class ChoreRepositoryPictureDownloadTest {
     @Test
     fun `a picture announced on the socket is downloaded`() = runTest {
         server.live = flow {
-            emit(dto("c1", "u1_c1.jpg"))
+            emit(ChoreSyncMessage.ChoreChanged(dto("c1", "u1_c1.jpg")))
             awaitCancellation()
         }
 
@@ -296,9 +297,9 @@ private class ServedChores : ChoreDataSource(
     logger = Logger.withTag("ServedChores"),
 ) {
     var chores = emptyList<ChoreDto>()
-    var live: Flow<ChoreDto> = flow { awaitCancellation() }
+    var live: Flow<ChoreSyncMessage> = flow { awaitCancellation() }
     override suspend fun getChores(familyId: String, userId: String?): Result<List<ChoreDto>, DataError.Network> = Result.Success(chores)
-    override fun observeChoreSync(familyId: String): Flow<ChoreDto> = live
+    override fun observeChoreSync(familyId: String): Flow<ChoreSyncMessage> = live
 }
 
 /** Answers with `/pictures/<server name>`, or the error set for that name. */

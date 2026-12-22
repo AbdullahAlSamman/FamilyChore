@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.data.repository
 
+import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import assertk.assertFailure
 import assertk.assertThat
@@ -35,6 +36,8 @@ import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
+import org.aals.family.chore.core.data.remote.ChoreSyncMessage
+import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
@@ -63,8 +66,8 @@ class ChoreRepositoryImplTest {
     )
 
     /** A socket that delivers [dto] and then stays open. */
-    private val liveSession: Flow<ChoreDto> = flow {
-        emit(dto)
+    private val liveSession: Flow<ChoreSyncMessage> = flow {
+        emit(ChoreSyncMessage.ChoreChanged(dto))
         awaitCancellation()
     }
 
@@ -93,7 +96,7 @@ class ChoreRepositoryImplTest {
         dataSource.sessions += liveSession
 
         repository.observeRemoteChanges("family1").test {
-            awaitItem()
+            awaitChoreChange()
             cancelAndIgnoreRemainingEvents()
         }
 
@@ -110,7 +113,7 @@ class ChoreRepositoryImplTest {
         dataSource.sessions += liveSession
 
         repository.observeRemoteChanges("family1").test {
-            awaitItem()
+            awaitChoreChange()
             cancelAndIgnoreRemainingEvents()
         }
 
@@ -124,7 +127,7 @@ class ChoreRepositoryImplTest {
         dataSource.sessions += liveSession
 
         repository.observeRemoteChanges("family1").test {
-            awaitItem()
+            awaitChoreChange()
             assertThat(currentTime).isEqualTo(3_000L) // 1s + 2s
             cancelAndIgnoreRemainingEvents()
         }
@@ -141,7 +144,7 @@ class ChoreRepositoryImplTest {
         }
 
         repository.observeRemoteChanges("family1").test {
-            awaitItem()
+            awaitChoreChange()
             assertThat(currentTime).isEqualTo(400L) // not the full 1s backoff
             cancelAndIgnoreRemainingEvents()
         }
@@ -161,7 +164,7 @@ class ChoreRepositoryImplTest {
         }
 
         repository.observeRemoteChanges("family1").test {
-            awaitItem()
+            awaitChoreChange()
             assertThat(currentTime).isEqualTo(600L)
             cancelAndIgnoreRemainingEvents()
         }
@@ -305,11 +308,45 @@ class ChoreRepositoryImplTest {
 
     @Test
     fun `malformed frames are skipped and valid frames decode`() {
-        assertThat(dataSource.decodeChoreFrame("not json")).isNull()
-        assertThat(dataSource.decodeChoreFrame("""{"id":"c1"}""")).isNull()
+        assertThat(dataSource.decodeSyncFrame("not json")).isNull()
+        assertThat(dataSource.decodeSyncFrame("1")).isNull()
+        assertThat(dataSource.decodeSyncFrame("""{"id":"c1"}""")).isNull()
+        assertThat(dataSource.decodeSyncFrame("""{"event":"FROM_A_NEWER_SERVER"}""")).isNull()
         val valid = """{"id":"c1","familyId":"family1","name":"Dishes","description":null,"points":10,""" +
             """"status":"PENDING","assignedTo":"child1","createdBy":"parent1","createdAt":1,"updatedAt":1}"""
-        assertThat(dataSource.decodeChoreFrame(valid)).isEqualTo(dto)
+        assertThat(dataSource.decodeSyncFrame(valid)).isEqualTo(ChoreSyncMessage.ChoreChanged(dto))
+        assertThat(dataSource.decodeSyncFrame("""{"event":"LEDGER_CHANGED"}""")).isEqualTo(ChoreSyncMessage.LedgerChanged)
+    }
+
+    @Test
+    fun `a ledger notice is passed on without touching the chores`() = runTest {
+        dataSource.sessions += flow {
+            emit(ChoreSyncMessage.LedgerChanged)
+            awaitCancellation()
+        }
+
+        repository.observeRemoteChanges("family1").test {
+            assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(dao.chores.isEmpty()).isEqualTo(true)
+    }
+
+    @Test
+    fun `a reconnect reports a ledger change as one may have been missed`() = runTest {
+        dataSource.sessions += flow { throw IllegalStateException("drop") }
+
+        repository.observeRemoteChanges("family1").test {
+            assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Skips the ledger change each reconnect reports. */
+    private suspend fun TurbineTestContext<RemoteChange>.awaitChoreChange() {
+        while (awaitItem() != RemoteChange.Chore) Unit
     }
 }
 
@@ -319,12 +356,12 @@ private class ScriptedChoreDataSource : ChoreDataSource(
     baseUrlProvider = object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
     logger = Logger.withTag("ScriptedChoreDataSource"),
 ) {
-    val sessions = ArrayDeque<Flow<ChoreDto>>()
-    var fallback: Flow<ChoreDto> = flow { awaitCancellation() }
+    val sessions = ArrayDeque<Flow<ChoreSyncMessage>>()
+    var fallback: Flow<ChoreSyncMessage> = flow { awaitCancellation() }
     var connectAttempts = 0
     var getChoresCalls = 0
 
-    override fun observeChoreSync(familyId: String): Flow<ChoreDto> {
+    override fun observeChoreSync(familyId: String): Flow<ChoreSyncMessage> {
         connectAttempts++
         return sessions.removeFirstOrNull() ?: fallback
     }

@@ -11,6 +11,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -266,6 +267,22 @@ class ParentDashboardViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `points of a decision show before the sync that may wait for pictures`() = runTest {
+        val minutes = localMinutesOfDay(timeProvider.now())
+        val (start, end) = if (minutes < 1380) (minutes + 30) to (minutes + 60) else 0 to 30
+        val approved = pendingApprovalChore()
+        val rejected = pendingApprovalChore().copy(penalty = 5, activeWindowStart = start, activeWindowEnd = end)
+        choreRepository.chores.value = listOf(approved, rejected)
+        viewModel.onAction(DashboardAction.Refresh)
+        choreRepository.onSync = { awaitCancellation() }
+
+        viewModel.onAction(DashboardAction.ApproveChore(approved.id))
+        viewModel.onAction(DashboardAction.DeclineChore(rejected.id))
+
+        assertThat(transactionRepository.addedTransactions.map { it.amount }).isEqualTo(listOf(20, -5))
     }
 
     @Test

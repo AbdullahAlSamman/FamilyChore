@@ -5,10 +5,10 @@ title: "[Bug] Changing or removing the preset picture of an existing chore is ne
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/76
 branch: bug/T76_multi-device-fixes
 last_pass: 2026-12-22
-passes: 2
+passes: 3
 verdict: PASS
 modes: [multi, single]
-scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, CHORE-08, REVIEW-03, CONN-01, CONN-02, CONN-03, NAV-03, L10N-01, T76-a, T76-b, T76-c]
+scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, CHORE-08, REVIEW-03, CONN-01, CONN-02, CONN-03, NAV-03, L10N-01, T76-a, T76-b, T76-c, T76-d, T76-e]
 findings: []
 ---
 
@@ -61,3 +61,20 @@ Final code after the review fixes; closes the two partial scenarios of pass 1.
 ### Not tested
 - The two review fixes themselves on the device: unit tests only (a throwing ledger pull, a lost create answer)
 - #45 and #80 again: their code did not change after pass 1
+
+## Pass 3 (2026-12-22): PASS
+
+Fixes from the code review of PR 88.
+
+- Commit `996844f`, server on an empty data folder; device `Medium_Phone` API 37, debug build; modes multi
+- Gate: ticket ok, modes partial (single: unit test only), permissions n/a, re-entry n/a, smoke partial (ONB-02, FAM-01 and CHORE-01 only), l10n ok for the new message, logcat ok (0 FATAL)
+- Pre-flight: JVM tests of core, feature/auth, feature/dashboard and server ok; iOS simulator tests of core and feature/dashboard ok; assembleDebug ok
+- Test changes: ChoreRepositoryPictureDownloadTest, TransactionRepositoryImplTest, ParentDashboardViewModelTest, DashboardDisconnectedTest, SqlChoreRepositoryTest
+
+### Scenarios
+- ONB-02, FAM-01, CHORE-01 PASS
+- T76-d Preset, then removal, that the server refuses (404: the chore's id was changed in the test database). PASS: "Could not change the task image" in English, and in Arabic for the removal; the photo is back at once and its file is kept. The dialog stays open, so the message is dimmed behind it
+- T76-e Remove an uploaded photo. PASS: the file is gone from the device and from the server
+
+### Not tested
+- An icon change that fails half way, a ledger pull that throws, a queued preset refused by a later sync, and a photo removed by another device: unit tests only

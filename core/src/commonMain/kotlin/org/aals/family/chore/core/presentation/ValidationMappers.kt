@@ -12,6 +12,7 @@ import familychore.core.generated.resources.auth_nickname_too_long_error
 import familychore.core.generated.resources.auth_pin_invalid_length_error
 import familychore.core.generated.resources.auth_pin_not_digits_error
 import familychore.core.generated.resources.auth_pin_mismatch_error
+import familychore.core.generated.resources.chore_active_days_missing_error
 import familychore.core.generated.resources.chore_assignee_missing_error
 import familychore.core.generated.resources.chore_name_empty_error
 import familychore.core.generated.resources.chore_name_invalid_error
@@ -54,6 +55,13 @@ fun ChoreValidationError.PointsError.toUiText(): UiText {
         ChoreValidationError.PointsError.ZERO -> UiText.StringResource(Res.string.chore_points_zero_error)
         ChoreValidationError.PointsError.TOO_HIGH -> UiText.StringResource(Res.string.chore_points_too_high_error)
         ChoreValidationError.PointsError.INVALID_NUMBER -> UiText.StringResource(Res.string.error_invalid_number)
+    }
+}
+
+fun ChoreValidationError.ActiveDaysError.toUiText(): UiText {
+    return when (this) {
+        ChoreValidationError.ActiveDaysError.MISSING,
+        ChoreValidationError.ActiveDaysError.INVALID_DAY -> UiText.StringResource(Res.string.chore_active_days_missing_error)
     }
 }
 

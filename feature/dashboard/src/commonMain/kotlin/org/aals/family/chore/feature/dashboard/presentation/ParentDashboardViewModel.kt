@@ -156,7 +156,7 @@ class ParentDashboardViewModel(
             }
             is DashboardAction.OnChoreActiveDayToggle -> updateAddChoreForm {
                 val day = action.dayNumber
-                it.copy(activeDays = if (day in it.activeDays) it.activeDays - day else it.activeDays + day)
+                it.copy(activeDays = if (day in it.activeDays) it.activeDays - day else it.activeDays + day, activeDaysError = null)
             }
             is DashboardAction.OnChoreWindowStartChange -> updateAddChoreForm {
                 it.copy(activeWindowStart = action.time, timeWindowError = validateTimeWindow(action.time, it.activeWindowEnd))
@@ -312,6 +312,7 @@ class ParentDashboardViewModel(
         return copy(
             recurrence = recurrence,
             activeDays = if (weekly) activeDays else emptySet(),
+            activeDaysError = activeDaysError.takeIf { weekly },
             dueDate = if (custom) dueDate else "",
             dueDateError = dueDateError.takeIf { custom },
             activeWindowStart = if (custom) activeWindowStart else "",
@@ -626,6 +627,7 @@ class ParentDashboardViewModel(
             nameError = ChoreValidator.validateName(open.form.name)?.toUiText(),
             pointsError = ChoreValidator.validatePoints(open.form.points)?.toUiText(),
             assigneeError = ChoreValidator.validateAssignee(assigneeId)?.toUiText(),
+            activeDaysError = ChoreValidator.validateActiveDays(open.form.recurrence, open.form.activeDays)?.toUiText(),
             timeWindowError = validateTimeWindow(open.form.activeWindowStart, open.form.activeWindowEnd),
             dueDateError = validateDueDate(open.form.dueDate),
         )

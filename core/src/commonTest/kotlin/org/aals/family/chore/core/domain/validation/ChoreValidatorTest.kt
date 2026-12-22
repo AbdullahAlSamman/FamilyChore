@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.domain.validation
 
+import org.aals.family.chore.core.domain.model.Recurrence
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
@@ -156,5 +157,26 @@ class ChoreValidatorTest {
         }
         assertThat(ChoreValidator.validatePresetIcon("bundled:" + "x".repeat(ChoreValidator.ICON_NAME_MAX_LENGTH)))
             .isEqualTo(ChoreValidationError.IconNameError.TOO_LONG)
+    }
+
+    // --- validateActiveDays ---
+
+    @Test
+    fun `only a weekly chore needs a day`() {
+        assertThat(ChoreValidator.validateActiveDays(Recurrence.WEEKLY, emptyList())).isEqualTo(ChoreValidationError.ActiveDaysError.MISSING)
+        assertThat(ChoreValidator.validateActiveDays(Recurrence.WEEKLY, listOf(1, 7))).isNull()
+        Recurrence.entries.filter { it != Recurrence.WEEKLY }.forEach {
+            assertThat(ChoreValidator.validateActiveDays(it, emptyList())).isNull()
+        }
+    }
+
+    @Test
+    fun `days outside Monday to Sunday and repeated days are refused`() {
+        assertThat(ChoreValidator.validateActiveDays(Recurrence.WEEKLY, listOf(1, 1)))
+            .isEqualTo(ChoreValidationError.ActiveDaysError.INVALID_DAY)
+        listOf(0, 8, -1).forEach {
+            assertThat(ChoreValidator.validateActiveDays(Recurrence.WEEKLY, listOf(1, it)))
+                .isEqualTo(ChoreValidationError.ActiveDaysError.INVALID_DAY)
+        }
     }
 }

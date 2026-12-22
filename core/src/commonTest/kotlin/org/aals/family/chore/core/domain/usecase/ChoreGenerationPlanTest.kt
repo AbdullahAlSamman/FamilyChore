@@ -170,4 +170,47 @@ class ChoreGenerationPlanTest {
         assertThat(plan.newInstances.map { it.id }).containsExactlyInAnyOrder("t1_2026-12-23")
         assertThat(plan.missed).isEmpty()
     }
+
+    /** Ids planned at noon of the given day for a chore created at noon of [createdOn] (year, month, day). */
+    private fun monthlyIdsOn(createdOn: Triple<Int, Int, Int>, year: Int, month: Int, day: Int): List<String> {
+        val createdAt = millis(createdOn.first, createdOn.second, createdOn.third, 12, berlin)
+        val monthly = template(recurrence = Recurrence.MONTHLY).copy(createdAt = createdAt)
+        return planChoreGeneration(listOf(monthly), millis(year, month, day, 12, berlin), berlin).newInstances.map { it.id }
+    }
+
+    @Test
+    fun `a monthly chore is due on its creation day of each month only`() {
+        val created = Triple(2026, 12, 22)
+
+        assertThat(monthlyIdsOn(created, 2026, 12, 22)).containsExactlyInAnyOrder("t1_2026-12-22")
+        assertThat(monthlyIdsOn(created, 2026, 12, 23)).isEmpty()
+        assertThat(monthlyIdsOn(created, 2027, 1, 20)).isEmpty()
+        assertThat(monthlyIdsOn(created, 2027, 1, 21)).containsExactlyInAnyOrder("t1_2027-01-22")
+    }
+
+    @Test
+    fun `a monthly chore from the 31st is due on the last day of shorter months`() {
+        val created = Triple(2027, 1, 31)
+
+        assertThat(monthlyIdsOn(created, 2027, 2, 28)).containsExactlyInAnyOrder("t1_2027-02-28")
+        assertThat(monthlyIdsOn(created, 2027, 3, 1)).isEmpty()
+        assertThat(monthlyIdsOn(created, 2027, 3, 30)).containsExactlyInAnyOrder("t1_2027-03-31")
+        assertThat(monthlyIdsOn(created, 2027, 4, 30)).containsExactlyInAnyOrder("t1_2027-04-30")
+        assertThat(monthlyIdsOn(created, 2028, 2, 28)).containsExactlyInAnyOrder("t1_2028-02-29")
+    }
+
+    @Test
+    fun `the first of a month is planned on the last day of the month before`() {
+        assertThat(monthlyIdsOn(Triple(2026, 12, 1), 2026, 12, 31)).containsExactlyInAnyOrder("t1_2027-01-01")
+    }
+
+    @Test
+    fun `a weekly chore is due on its days and never without one`() {
+        // Today is Wednesday (3), tomorrow Thursday (4).
+        val onWednesday = planChoreGeneration(listOf(template(recurrence = Recurrence.WEEKLY, activeDays = listOf(3))), now, utc)
+        val withoutDay = planChoreGeneration(listOf(template(recurrence = Recurrence.WEEKLY)), now, utc)
+
+        assertThat(onWednesday.newInstances.map { it.id }).containsExactlyInAnyOrder("t1_2026-12-16")
+        assertThat(withoutDay.newInstances).isEmpty()
+    }
 }

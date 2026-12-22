@@ -17,19 +17,26 @@ import org.aals.family.chore.core.domain.model.instanceDate
  * True once the chore's time window has ended on its due day; without one, on the first day with a window left
  * after the chore was created. It never turns false again. False without a window.
  */
-fun Chore.isWindowOver(now: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
-    if (activeWindowStart == null && activeWindowEnd == null) return false
+fun Chore.isWindowOver(now: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Boolean =
+    windowOverFrom(timeZone)?.let { now >= it } ?: false
+
+/** True when nothing was submitted before the window ended and a parent can still take the penalty or excuse the child. */
+fun Chore.isMissed(now: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Boolean =
+    missedFrom(timeZone)?.let { now >= it } ?: false
+
+/** The moment from which an open chore counts as missed ([isMissed]); null when it never does. */
+fun Chore.missedFrom(timeZone: TimeZone = TimeZone.currentSystemDefault()): Long? {
+    val isTemplate = parentChoreId == null && recurrence != Recurrence.NONE && recurrence != Recurrence.CUSTOM
+    val isOpen = status == ChoreStatus.PENDING || status == ChoreStatus.IN_PROGRESS
+    return if (!isTemplate && isOpen && penalty > 0) windowOverFrom(timeZone) else null
+}
+
+private fun Chore.windowOverFrom(timeZone: TimeZone): Long? {
+    if (activeWindowStart == null && activeWindowEnd == null) return null
     val createdOn = localDate(createdAt, timeZone)
     val firstDay = if (createdAt < windowEnd(createdOn, timeZone)) createdOn else createdOn.plus(1, DateTimeUnit.DAY)
     val dueDay = instanceDate(timeZone) ?: dueDate?.let { localDate(it, timeZone) } ?: firstDay
-    return now >= windowEnd(maxOf(firstDay, dueDay), timeZone)
-}
-
-/** True when nothing was submitted before the window ended and a parent can still take the penalty or excuse the child. */
-fun Chore.isMissed(now: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
-    val isTemplate = parentChoreId == null && recurrence != Recurrence.NONE && recurrence != Recurrence.CUSTOM
-    val isOpen = status == ChoreStatus.PENDING || status == ChoreStatus.IN_PROGRESS
-    return !isTemplate && isOpen && penalty > 0 && isWindowOver(now, timeZone)
+    return windowEnd(maxOf(firstDay, dueDay), timeZone)
 }
 
 /** First moment after the window that starts on [day]; the end minute is still inside, and a wrapped window ends the next day. */

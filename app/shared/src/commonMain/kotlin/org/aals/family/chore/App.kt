@@ -83,6 +83,7 @@ fun App(
                                 navController = navController,
                                 startDestination = if (authStartDestination is DashboardGraph) ServerDiscoveryRoute() else authStartDestination,
                                 onOnboardingComplete = { role ->
+                                    viewModel.onOnboardingComplete()
                                     scope.launch {
                                         logger.d { "Onboarding complete (role=$role), navigating to Dashboard" }
                                         navController.navigateToDashboardFor(role, popUp = AuthGraph)

@@ -262,10 +262,52 @@ class TransactionRepositoryImplTest {
         choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
         repository.addTransaction(tx("c1"), awaitsApproval)
         choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+        dataSource.getError = DataError.Network.REQUEST_TIMEOUT // a failed pull proves nothing
 
         repository.syncTransactions("f1")
 
         assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
+    fun `a decision's points the server did not record are removed by the next pull`() = runTest {
+        // The server's chore job had already rejected the chore, which takes no points.
+        choreDao.upsertChore(choreRow(ChoreStatus.REJECTED, SyncState.SYNCED))
+        repository.addTransaction(tx("award"))
+        repository.addTransaction(tx("c1", amount = -3), ChoreStatusConfirmation("c1", ChoreStatus.REJECTED))
+        dataSource.serverTransactions = listOf(tx("award"))
+
+        repository.syncTransactions("f1")
+
+        assertThat(dao.rows.keys.toList()).isEqualTo(listOf("award"))
+    }
+
+    @Test
+    fun `a decision's points the server did not record are removed also when a child is signed in`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.REJECTED, SyncState.SYNCED))
+        repository.addTransaction(tx("c1", amount = -3), ChoreStatusConfirmation("c1", ChoreStatus.REJECTED))
+        tokenStorage.signIn("u1")
+
+        repository.syncTransactions("f1")
+
+        assertThat(dao.rows.isEmpty()).isEqualTo(true)
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+    }
+
+    @Test
+    fun `a late message with an older chore status does not cancel a new bonus`() = runTest {
+        // The approval was confirmed, then the socket delivered the submission before it.
+        choreDao.upsertChore(choreRow(ChoreStatus.PENDING_APPROVAL, SyncState.SYNCED))
+
+        val result = repository.addTransaction(tx("c1"), awaitsApproval)
+        assertThat(result).isEqualTo(Result.Success(Unit))
+        assertThat(dao.rows.keys.toList()).isEqualTo(listOf("c1"))
+
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+        dataSource.serverTransactions = listOf(tx("c1"))
+        repository.syncTransactions("f1")
+
         assertThat(dao.rows.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
     }
 
@@ -356,6 +398,13 @@ internal class FakeTransactionDao : TransactionDao {
     override suspend fun markSynced(id: String, familyId: String) {
         rows[id]?.takeIf { it.familyId == familyId }?.let { rows[id] = it.copy(syncState = SyncState.SYNCED.name) }
     }
+    override suspend fun deleteUnrecordedDecisions(familyId: String): Int {
+        val unrecorded = rows.values.filter {
+            it.familyId == familyId && it.syncState == SyncState.SYNCED.name && it.awaitsChoreId == it.id
+        }
+        unrecorded.forEach { rows.remove(it.id) }
+        return unrecorded.size
+    }
     override suspend fun deleteTransaction(id: String, familyId: String) {
         if (rows[id]?.familyId == familyId) rows.remove(id)
     }
@@ -369,13 +418,14 @@ private class FakeTransactionDataSource : TransactionDataSource(
     /** Answer for [addTransaction]; [DataError.Network.SERVICE_UNAVAILABLE] simulates a down server. */
     var addError: DataError.Network? = null
     var serverTransactions = emptyList<Transaction>()
+    var getError: DataError.Network? = null
     var getCalls = 0
     val sessionTokens = mutableListOf<String>()
     /** Runs during each add, e.g. to sign out while it is on its way. */
     var onAdd: suspend () -> Unit = {}
     override suspend fun getTransactions(familyId: String, userId: String?): Result<List<Transaction>, DataError.Network> {
         getCalls++
-        return Result.Success(serverTransactions)
+        return getError?.let { Result.Error(it) } ?: Result.Success(serverTransactions)
     }
     override suspend fun addTransaction(transaction: Transaction, sessionToken: String): Result<Unit, DataError.Network> {
         pushedTransactions.add(transaction)

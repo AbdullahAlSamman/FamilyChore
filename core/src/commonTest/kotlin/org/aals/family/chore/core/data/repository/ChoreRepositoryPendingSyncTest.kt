@@ -328,13 +328,14 @@ class ChoreRepositoryPendingSyncTest {
     fun `a queued create sends no device path and uploads the picture after the create`() = runTest {
         server.down = true
         repository.createChore(chore)
-        dao.updateChoreIcon("c1", "family1", PICTURE)
+        dao.updateOwnPicture("c1", "family1", PICTURE, unsentPicture = PICTURE)
         server.down = false
 
         repository.syncChores("family1")
 
         assertThat(server.creates.single().iconName).isNull()
         assertThat(server.calls).containsExactly("POST c1", "UPLOAD c1 $PICTURE", "GET")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
         assertThat(dao.chores.getValue("c1").iconName).isEqualTo(PICTURE)
     }

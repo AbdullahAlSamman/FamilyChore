@@ -11,7 +11,6 @@ import okio.use
 import kotlin.time.Clock
 import org.aals.family.chore.core.data.local.ChoreImageStorage
 import org.aals.family.chore.core.data.local.dao.ChoreDao
-import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.util.DataError
@@ -29,7 +28,12 @@ class ChoreImageRepositoryImpl(
     override suspend fun getChoreImage(familyId: String, choreId: String): String? =
         choreDao.getChoreIcon(choreId, familyId)
 
-    override suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> {
+    override suspend fun saveCustomPicture(
+        familyId: String,
+        choreId: String,
+        imageBytes: ByteArray,
+        awaitsUpload: Boolean
+    ): EmptyResult<DataError> {
         return try {
             val fs = FileSystem.SYSTEM
             val dir = storage.picturesDirectory()
@@ -43,26 +47,15 @@ class ChoreImageRepositoryImpl(
                 write.write(imageBytes)
             }
 
-            choreDao.updateChoreIcon(choreId, familyId, target.toString())
+            choreDao.updateOwnPicture(choreId, familyId, target.toString(), target.toString().takeIf { awaitsUpload })
             logger.d { "Saved chore image for chore $choreId -> $target" }
             // An instance shares its template's file: delete it only when no chore shows it any more.
             if (oldPath != null && isLocalPicturePath(oldPath) && choreDao.countChoresWithIcon(oldPath) == 0) {
                 deletePicture(oldPath)
             }
-
-            if (choreDao.getChoreById(choreId, familyId)?.syncState == SyncState.PENDING_CREATE.name) {
-                logger.d { "Chore $choreId is not on the server yet; its picture is sent with the queued create" }
-                return Result.Success(Unit)
-            }
-
-            // Upload to server
-            val uploadResult = remoteDataSource.uploadChoreImage(familyId, choreId, "${choreId}_$unique.jpg", imageBytes)
-            if (uploadResult is Result.Error) {
-                logger.e { "Failed to upload chore image to server: ${uploadResult.error}" }
-                return Result.Error(uploadResult.error)
-            }
-
             Result.Success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logger.e { "saveCustomPicture failed for chore $choreId: $e" }
             Result.Error(DataError.Local.UNKNOWN)
@@ -158,7 +151,12 @@ class ChoreImageRepositoryImpl(
         }
     }
 
-    override suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> {
+    override suspend fun saveCustomPictureFromPath(
+        familyId: String,
+        choreId: String,
+        filePath: String,
+        awaitsUpload: Boolean
+    ): EmptyResult<DataError> {
         return try {
             val fs = FileSystem.SYSTEM
             val sourcePath = filePath.toPath()
@@ -167,9 +165,11 @@ class ChoreImageRepositoryImpl(
             }
 
             val bytes = fs.source(sourcePath).buffer().use { it.readByteArray() }
-            val result = saveCustomPicture(familyId, choreId, bytes)
+            val result = saveCustomPicture(familyId, choreId, bytes, awaitsUpload)
             clearTempImage(filePath)
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logger.e { "saveCustomPictureFromPath failed for chore $choreId: $e" }
             Result.Error(DataError.Local.UNKNOWN)

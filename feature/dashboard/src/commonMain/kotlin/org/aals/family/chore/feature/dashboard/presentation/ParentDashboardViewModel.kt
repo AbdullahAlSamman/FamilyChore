@@ -6,6 +6,7 @@ import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.child_pin_set_success
 import familychore.core.generated.resources.chore_create_failed
+import familychore.core.generated.resources.chore_image_update_failed
 import familychore.core.generated.resources.chore_image_updated_success
 import familychore.core.generated.resources.dashboard_load_failed_error
 import familychore.core.generated.resources.member_pin_change_success
@@ -411,6 +412,7 @@ class ParentDashboardViewModel(
                 .onFailure { e ->
                     logger.e { "Failed to save preset image for chore $choreId: $e" }
                     updateRole { it.copy(isSavingChoreImage = false) }
+                    _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.chore_image_update_failed)))
                 }
         }
     }

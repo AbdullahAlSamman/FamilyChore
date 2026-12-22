@@ -13,6 +13,7 @@ import familychore.core.generated.resources.connectivity_action_blocked
 import familychore.core.generated.resources.connectivity_back_online
 import familychore.core.generated.resources.dashboard_members_refresh_failed
 import familychore.core.generated.resources.sync_refused_chore_create
+import familychore.core.generated.resources.sync_refused_chore_picture
 import familychore.core.generated.resources.sync_refused_points
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -403,6 +404,8 @@ class DashboardDisconnectedTest {
         viewModel.events.test {
             choreRepository.refused.emit(RefusedChange.ChoreCreate("family1", "Dishes"))
             assertThat(awaitItem()).isMessage(Res.string.sync_refused_chore_create)
+            choreRepository.refused.emit(RefusedChange.ChorePicture("family1", "Dishes"))
+            assertThat(awaitItem()).isMessage(Res.string.sync_refused_chore_picture)
             transactionRepository.refused.emit(RefusedChange.PointsEntry("family1", -5))
             assertThat(awaitItem()).isMessage(Res.string.sync_refused_points)
         }

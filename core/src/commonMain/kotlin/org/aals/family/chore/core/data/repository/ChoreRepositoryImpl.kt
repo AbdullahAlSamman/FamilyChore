@@ -228,6 +228,9 @@ class ChoreRepositoryImpl(
     private suspend fun pushUnsentPictures(familyId: String, session: UserSession) {
         for (entity in choreDao.getChoresWithUnsentPicture(familyId)) {
             val result = pushUnsentPicture(entity, session)
+            if (result is Result.Error && result.error in PICTURE_REFUSED_ERRORS && entity.unsentPicture?.startsWith(BUNDLED_PREFIX) == true) {
+                _refusedChanges.trySend(RefusedChange.ChorePicture(entity.familyId, entity.name))
+            }
             // A child's session may not upload: the picture waits for a parent.
             if (result is Result.Error && (result.error in UNREACHABLE_ERRORS || result.error == DataError.Network.FORBIDDEN)) return
         }
@@ -517,6 +520,7 @@ class ChoreRepositoryImpl(
             else -> dto.iconName
         }
         choreDao.upsertChore(dto.toEntity().copy(iconName = icon))
+        if (icon != local?.iconName) deletePictureIfUnused(local?.iconName)
         if (serverPicture == null || current != null) {
             wantedPictures.remove(dto.id)
             return null
@@ -552,9 +556,13 @@ class ChoreRepositoryImpl(
         wantedPictures.remove(picture.choreId)
         val replaced = choreDao.getChoreIcon(picture.choreId, picture.familyId)
         choreDao.updateChoreIcon(picture.choreId, picture.familyId, path)
-        if (replaced != null && replaced != path && isLocalPicturePath(replaced) && choreDao.countChoresWithIcon(replaced) == 0) {
-            choreImageRepository.deletePicture(replaced)
-        }
+        if (replaced != path) deletePictureIfUnused(replaced)
+    }
+
+    /** Deletes a replaced picture's file once no chore shows it, also when the app's folder has moved since. */
+    private suspend fun deletePictureIfUnused(iconName: String?) {
+        val path = iconName.savedPicture() ?: return
+        if (setOf(iconName!!, path).all { choreDao.countChoresWithIcon(it) == 0 }) choreImageRepository.deletePicture(path)
     }
 
     override suspend fun uploadPhotoProof(
@@ -615,33 +623,41 @@ class ChoreRepositoryImpl(
     }
 
     override suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> =
-        savePicture(familyId, choreId) { awaitsUpload ->
-            choreImageRepository.saveCustomPicture(familyId, choreId, imageBytes, awaitsUpload)
+        syncMutex.withLock {
+            savePicture(familyId, choreId) { awaitsUpload ->
+                choreImageRepository.saveCustomPicture(familyId, choreId, imageBytes, awaitsUpload)
+            }
         }
 
-    /** Saves a picked picture or preset and sends it. Success also means queued: every sync tries again. */
+    /** Saves a picked picture or preset and sends it. Success also means queued: every sync tries again. Caller holds [syncMutex]. */
     private suspend fun savePicture(
         familyId: String,
         choreId: String,
         save: suspend (awaitsUpload: Boolean) -> EmptyResult<DataError>
     ): EmptyResult<DataError> {
-        if (tokenStorage.getOfflineMode() == true) return syncMutex.withLock { save(false) }
-        return syncMutex.withLock {
-            val saved = save(true)
-            if (saved is Result.Error) return@withLock saved
-            wantedPictures.remove(choreId) // a download still running must not replace it
-            val chore = choreDao.getChoreById(choreId, familyId) ?: return@withLock Result.Success(Unit)
-            // Sent with the queued create, or once a user is signed in.
-            if (chore.syncState == SyncState.PENDING_CREATE.name) return@withLock Result.Success(Unit)
-            val session = tokenStorage.getSession() ?: return@withLock Result.Success(Unit)
-            val sent = pushUnsentPicture(chore, session)
-            if (sent is Result.Error && sent.error in PICTURE_REFUSED_ERRORS) sent else Result.Success(Unit)
-        }
+        if (tokenStorage.getOfflineMode() == true) return save(false)
+        val saved = save(true)
+        if (saved is Result.Error) return saved
+        wantedPictures.remove(choreId) // a download still running must not replace it
+        val chore = choreDao.getChoreById(choreId, familyId) ?: return Result.Success(Unit)
+        // Sent with the queued create, or once a user is signed in.
+        if (chore.syncState == SyncState.PENDING_CREATE.name) return Result.Success(Unit)
+        val session = tokenStorage.getSession() ?: return Result.Success(Unit)
+        val sent = pushUnsentPicture(chore, session)
+        return if (sent is Result.Error && sent.error in PICTURE_REFUSED_ERRORS) sent else Result.Success(Unit)
     }
 
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> =
-        savePicture(familyId, choreId) { awaitsUpload ->
-            choreImageRepository.savePreset(familyId, choreId, presetKey, awaitsUpload)
+        syncMutex.withLock {
+            val before = choreDao.getChoreById(choreId, familyId)
+            val result = savePicture(familyId, choreId) { awaitsUpload ->
+                choreImageRepository.savePreset(familyId, choreId, presetKey, awaitsUpload)
+            }
+            when (result) {
+                is Result.Success -> deletePictureIfUnused(before?.iconName)
+                is Result.Error -> if (before != null) choreDao.upsertChore(before) // refused: show the previous picture again
+            }
+            result
         }
 
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> =
@@ -651,8 +667,10 @@ class ChoreRepositoryImpl(
         choreImageRepository.clearTempImage(filePath)
 
     override suspend fun saveChoreImageFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> =
-        savePicture(familyId, choreId) { awaitsUpload ->
-            choreImageRepository.saveCustomPictureFromPath(familyId, choreId, filePath, awaitsUpload)
+        syncMutex.withLock {
+            savePicture(familyId, choreId) { awaitsUpload ->
+                choreImageRepository.saveCustomPictureFromPath(familyId, choreId, filePath, awaitsUpload)
+            }
         }
 
     companion object {

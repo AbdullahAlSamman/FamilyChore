@@ -24,6 +24,9 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 
 ## Chores (CHORE)
 - `CHORE-01` Create chore. S/M. Tasks tab, Add Chore, name, points, assignee, Save Chore. Expected: chore listed as PENDING for the assignee.
+- `CHORE-04` Invalid chore. S/M. Add Chore, save with no name, then with 0 points. Expected: the form stays open with the error and what was typed; nothing is created.
+- `CHORE-05` Two chores in a row. S/M. `CHORE-01` twice. Expected: the second form is empty with 10 points.
+- `CHORE-06` Weekly chore. S/M. Weekly on today's weekday, save (S: relaunch). Expected: one instance due today, none on the next day.
 - `CHORE-02` Child submits a chore without proof. S/M. Child Today tab, submit the chore. Expected: PENDING_APPROVAL; parent sees it with Approve / Decline.
 - `CHORE-03` Picture from another device. M. A second device (or curl with a parent session) uploads a chore picture, then replaces it, while the app is on Tasks. Expected: the picture appears and changes without a refresh; a recurring chore's instances show it too.
 

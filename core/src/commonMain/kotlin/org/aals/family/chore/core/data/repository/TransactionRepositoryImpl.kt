@@ -65,6 +65,8 @@ class TransactionRepositoryImpl(
             transactionDataSource.getTransactions(familyId)
                 .onSuccess { transactions ->
                     transactionDao.insertTransactions(transactions.map { it.toEntity() })
+                    val unrecorded = transactionDao.deleteUnrecordedDecisions(familyId)
+                    if (unrecorded > 0) logger.w { "Removed $unrecorded points entries of family $familyId the server did not record" }
                 }
                 .map { Unit }
         }
@@ -87,11 +89,12 @@ class TransactionRepositoryImpl(
                 awaitsChoreStatus = awaits?.status?.name
             )
             transactionDao.insertTransaction(queued)
+            // Judged by the next sync: a late socket message can show an older chore status right now.
+            if (awaits != null) return@withLock Result.Success(Unit)
             // Signed out meanwhile: waits for its user.
             val session = tokenStorage.sessionFor(queued.adminId) ?: return@withLock Result.Success(Unit)
             when (val outcome = push(queued, session)) {
                 is PushOutcome.Refused -> Result.Error(outcome.error)
-                PushOutcome.Cancelled -> Result.Error(DataError.Network.CONFLICT)
                 else -> Result.Success(Unit)
             }
         }
@@ -103,7 +106,8 @@ class TransactionRepositoryImpl(
         if (pending.isEmpty()) return
         logger.i { "Sending queued transactions of user ${session.userId} for family $familyId (${pending.size} queued)" }
         // Stop at the first unsent one: keeps order, avoids repeated timeouts.
-        for (entity in pending.filter { it.adminId == session.userId }) {
+        // A decision's local copy is never sent, so it is settled whoever is signed in.
+        for (entity in pending.filter { it.adminId == session.userId || it.awaitsChoreId == it.id }) {
             if (push(entity, session) == PushOutcome.Queued) return // Waiting or Cancelled: go on with the next
         }
     }
@@ -136,7 +140,8 @@ class TransactionRepositoryImpl(
             chore != null && chore.syncState != SyncState.SYNCED.name -> PushOutcome.Waiting
             chore != null && chore.status == entity.awaitsChoreStatus -> {
                 if (entity.id == choreId) {
-                    transactionDao.markSynced(entity.id, entity.familyId) // the next pull replaces it by id
+                    // The next pull replaces it by id, or removes it if the server recorded none.
+                    transactionDao.markSynced(entity.id, entity.familyId)
                 } else {
                     logger.i { "Dropping points entry ${entity.id} from before T39; the server's entry is $choreId" }
                     transactionDao.deleteTransaction(entity.id, entity.familyId)

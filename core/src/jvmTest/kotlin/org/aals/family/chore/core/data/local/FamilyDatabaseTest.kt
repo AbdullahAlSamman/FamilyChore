@@ -116,4 +116,28 @@ class FamilyDatabaseTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `only confirmed local copies of decisions count as unrecorded`() = runTest {
+        val dao = database.transactionDao()
+        fun row(id: String, syncState: String, awaits: String?, family: String = "f1") = TransactionEntity(
+            id = id, familyId = family, userId = "u1", adminId = "p1", amount = 1, type = TransactionType.BONUS,
+            timestamp = 1L, note = null, syncState = syncState, awaitsChoreId = awaits
+        )
+        dao.insertTransactions(
+            listOf(
+                row("copy", "SYNCED", awaits = "copy"),
+                row("queued", "PENDING_CREATE", awaits = "queued"),
+                row("server", "SYNCED", awaits = null),
+                row("other", "SYNCED", awaits = "other", family = "f2"),
+            )
+        )
+
+        assertThat(dao.deleteUnrecordedDecisions("f1")).isEqualTo(1)
+
+        dao.getTransactionsForUser("u1").test {
+            assertThat(awaitItem().map { it.id }.toSet()).isEqualTo(setOf("queued", "server", "other"))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

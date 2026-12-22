@@ -28,6 +28,10 @@ interface TransactionDao {
     @Query("UPDATE transactions SET syncState = 'SYNCED' WHERE id = :id AND familyId = :familyId")
     suspend fun markSynced(id: String, familyId: String)
 
+    /** Local copies of decisions that no pull has replaced; returns how many were deleted. */
+    @Query("DELETE FROM transactions WHERE familyId = :familyId AND syncState = 'SYNCED' AND awaitsChoreId = id")
+    suspend fun deleteUnrecordedDecisions(familyId: String): Int
+
     @Query("DELETE FROM transactions WHERE id = :id AND familyId = :familyId")
     suspend fun deleteTransaction(id: String, familyId: String)
 

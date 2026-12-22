@@ -29,7 +29,7 @@ import org.aals.family.chore.core.presentation.camera.CameraPreviewView
 import org.aals.family.chore.core.presentation.camera.CameraSessionRunner
 import org.aals.family.chore.core.presentation.camera.cameraDevice
 import org.aals.family.chore.core.presentation.camera.onMain
-import org.aals.family.chore.core.data.util.toByteArray
+import org.aals.family.chore.core.domain.util.toByteArray
 import org.jetbrains.compose.resources.stringResource
 import platform.AVFoundation.AVCaptureDevice
 import platform.AVFoundation.AVCaptureDeviceInput

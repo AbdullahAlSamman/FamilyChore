@@ -83,7 +83,7 @@ class ParentDashboardViewModelTest {
         connectivityRepository = FakeConnectivityRepository()
         tokenStorage = FakeTokenStorage()
         observeConnectivityUseCase = ObserveConnectivityUseCase(tokenStorage, connectivityRepository)
-        timeProvider = FakeTimeProvider()
+        timeProvider = FakeTimeProvider(virtualTime = { testDispatcher.scheduler.currentTime })
         profilePictureRepository = FakeProfilePictureRepository()
         hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository()
         
@@ -385,6 +385,51 @@ class ParentDashboardViewModelTest {
         viewModel.onAction(DashboardAction.ChangeTab(ParentTasksRoute)) // no chore changed, only the time
 
         assertThat(missedIds()).isEqualTo(setOf(open.id))
+    }
+
+    private fun passMinutes(minutes: Int) {
+        testDispatcher.scheduler.advanceTimeBy(minutes * 60_000L)
+        testDispatcher.scheduler.runCurrent()
+    }
+
+    @Test
+    fun `missed chores appear by themselves when their windows end`() = runTest {
+        timeProvider.staticTime = at("2026-12-21", 17)
+        val first = windowChore(ChoreStatus.PENDING)
+        val second = first.copy(id = "second", activeWindowEnd = 18 * 60 + 30)
+        choreRepository.chores.value = listOf(first, second)
+
+        passMinutes(60) // 18.00, the end minute still counts
+        assertThat(missedIds()).isEqualTo(emptySet())
+        passMinutes(1)
+        assertThat(missedIds()).isEqualTo(setOf(first.id))
+        passMinutes(30)
+        assertThat(missedIds()).isEqualTo(setOf(first.id, second.id))
+    }
+
+    @Test
+    fun `a chore submitted before its window ends never appears as missed`() = runTest {
+        timeProvider.staticTime = at("2026-12-21", 17)
+        val chore = windowChore(ChoreStatus.PENDING)
+        choreRepository.chores.value = listOf(chore)
+        passMinutes(10)
+
+        choreRepository.chores.value = listOf(chore.copy(status = ChoreStatus.PENDING_APPROVAL))
+        passMinutes(60)
+
+        assertThat(missedIds()).isEqualTo(emptySet())
+    }
+
+    @Test
+    fun `a missed chore appears within a minute after the phone slept past the window`() = runTest {
+        timeProvider.staticTime = at("2026-12-21", 9)
+        val chore = windowChore(ChoreStatus.PENDING)
+        choreRepository.chores.value = listOf(chore)
+
+        timeProvider.staticTime = at("2026-12-21", 20) // the clock went on, waiting coroutines did not
+        passMinutes(1)
+
+        assertThat(missedIds()).isEqualTo(setOf(chore.id))
     }
 
     @Test

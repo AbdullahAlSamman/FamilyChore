@@ -8,7 +8,7 @@ This module handles the onboarding and authentication flow for the FamilyChore a
 - **CreateFamilyScreen**: Allows parents to initialize a new family hub and parent profile. Since T40 the form also takes the founder's PIN and its repeat (`AuthValidator.validatePin` + `validatePinConfirmation`, `auth_pin_mismatch_error`; checked on submit, cleared while typing, max 8 digits). `AuthRepository.createFamily(name, nickname, pin)` sends the hash with the family and signs the founder in, so `FamilyCreated` goes straight to the parent dashboard. There is no separate PIN setup step any more: a founder who quit before setting a PIN used to be locked out, because only a parent may set a parent's PIN.
 - **QrScannerScreen**: Handles scanning the pairing QR code from a parent device. It stores only the server URL and opens `UserSelectionRoute(pairingToken, invitedUserId)`; the pairing code is never stored as a token.
 - **UserSelectionScreen**: Fetches and displays available profiles in a paired family.
-  - Pairing mode (from a QR): lists `/auth/pair/users`; an invite made for one member (`invitedUserId`) confirms that member at once. `/auth/pair/confirm` stores the device credential.
+  - Pairing mode (from a QR): lists `/auth/pair/users`; an invite made for one member (`invitedUserId`) confirms that member at once. `/auth/pair/confirm` stores the device credential. A 400 there means the invite expired, was used or does not fit: `auth_invite_invalid` (EN/AR), not the PIN message `toUiText()` gives for a 400.
   - Family mode: first calls `signOut()` (picking a profile means no one is signed in; this also revokes a leftover session on the server), then loads the members with the device credential. A 401 there means the server refused the device itself: `UserSelectionEvent.PairingLost` goes up through `authGraph(onPairingLost)` to `MainViewModel.onPairingLost()` (unpair, cancel background sync, Welcome with the notice).
   - A child without a PIN is signed in with `selectUser` (a server session in paired mode), shared with PinEntry as `signInWithoutPin` (`PinlessSignIn`). A 403 (a PIN was set since) opens the PIN screen; other failures show the error on the list.
   - Badges: a child's number counts the open chores of their Today tab (`FilterChoresForUserUseCase` from `core`, so no recurring templates or tomorrow's instances, #82), a parent's the chores waiting for approval. In single-device mode the list runs `ChoreGenerationUseCase` first, so today's instances exist before a dashboard was opened.
@@ -26,7 +26,7 @@ Follows the project's strict MVI pattern:
 - **Koin**: Dependency injection.
 - **Navigation Compose**: Shared navigation logic.
 - **Lifecycle Compose**: State observation.
-- **CameraX & ML Kit (Android)**: Real-time QR code scanning infrastructure.
+- **CameraX & ZXing core (Android)**: Camera preview and QR code reading, on the device only.
 
 ## Implementation Details
 - **Connectivity banner**: Welcome and User Selection use the shared `core` `ConnectivityBanner` (title only) while the paired server is unreachable in multi-device mode.
@@ -34,14 +34,15 @@ Follows the project's strict MVI pattern:
 - **Reload when the server returns (#45)**: User Selection in family mode reloads the members by itself when the server becomes reachable. A list on screen stays there while loading and if loading fails. Every load waits for the sign-out above, as a session that is still ending could answer 401, which reads as a lost pairing. Signing in while the server is down is not supported (sessions come from the server).
 - **Localization**: All user-facing strings are strictly localized (English/Arabic). ViewModels use `UiText` to handle dynamic errors and messages consistently.
 - **QrScannerView**: A platform-specific Composable implemented via `expect`/`actual`.
-    - **Android**: Uses CameraX for preview and Google ML Kit Barcode Scanning for detection.
+    - **Android**: CameraX preview and frames (about 1280x960), read by `QrDecoder` (ZXing core) from the brightness plane. It replaced Google ML Kit (T69), which brought Google's usage reporting (`datatransport`) into the app; do not add ML Kit or Play Services back. The preview uses `ImplementationMode.COMPATIBLE`, because the default surface cannot be clipped to its square.
     - **iOS**: AVFoundation back camera + `AVCaptureMetadataOutput` (QR only), results on the main queue; the session runs via `:core` `CameraSessionRunner`. Without a camera (simulator) it shows `qr_error_no_camera` (EN/AR) and the user connects by manual URL. Not verified on a physical iPhone yet.
     - **JVM**: Unsupported-platform fallback showing a localized (EN/AR) message. TODO: no desktop camera pipeline exists yet.
-    - `androidMain` view reads `LocalContext` to bind CameraX (documented exception in root `CLAUDE.md`); permission state stays in the ViewModel.
+    - Permission state stays in the ViewModel.
 - **Permission Handling**: `rememberCameraPermissionManager` (`:core`, expect/actual) requests the camera permission from a `LaunchedEffect` in `QrScannerRoot` keyed on `QrScannerState.NoPermission.permissionRequestCount`. The ViewModel starts at 1, so the screen asks on entry (Android answers `true` at once, without a dialog, when the permission is already granted). A denial resets it to 0, so the screen never asks again by itself; the retry button sets it back to 1. Retry taps while a request is open (count > 0) are ignored, because Android refuses a second launch with a denial that would drop the user's real grant. A grant moves to `Scanning`.
 
 ## Testing
 - **ViewModel Unit Tests**: Comprehensive coverage for all onboarding flows, including QR parsing, permission state updates, and navigation events, using JUnit5, Turbine, and AssertK.
+- **`QrDecoderTest`** (`androidHostTest`, `:feature:auth:testAndroidHostTest`): invite with an Arabic family name, padded camera rows, turned, dim and noisy frames, frames without a code. The task also runs the common tests against the Android build.
 
 ## Server Discovery
 - **ServerDiscoveryScreen/ViewModel**: scans LAN via `ServerDiscovery`, lists `DiscoveredServer` (name + url), saves selection to `TokenStorage`. Manual URL entry validated by `DiscoveryValidator`.
@@ -51,5 +52,5 @@ Follows the project's strict MVI pattern:
 ## State shape
 - `WelcomeState`, `CreateFamilyState`, `ServerDiscoveryState` are sealed interfaces with a `Content` data class; each screen is a single phase (loading/error are fields so typed input and connectivity UI never disappear). Roots `when`-match the state and pass `Content` to the pure Screen.
 - ViewModels use `AppPreferencesRepository` / `SessionRepository` instead of `TokenStorage`.
-- `QrScannerView.android.kt` gets its `Context` from the `AndroidView` factory (no `LocalContext`). Not verified on a device in this change.
+- `QrScannerView.android.kt` gets its `Context` from the `AndroidView` factory (no `LocalContext`).
 - Auth completion carries the user role: `PinEntryEvent.PinVerified(role)`, `UserSelectionEvent.PinVerified(role)`, and the confirmed user's role after a QR join. `authGraph(onOnboardingComplete: (UserRole?) -> Unit, onPairingLost: () -> Unit)`.

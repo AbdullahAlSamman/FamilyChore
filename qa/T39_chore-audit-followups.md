@@ -1,0 +1,60 @@
+---
+ticket: T39
+issue: 39
+title: "T32 follow-ups: auth, audit, tenancy scoping, tests"
+url: https://github.com/AbdullahAlSamman/FamilyChore/issues/39
+branch: feature/T39_chore-audit-followups
+last_pass: 2026-12-22
+passes: 1
+verdict: PASS WITH FINDINGS
+modes: [single, multi]
+scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, CHORE-03, REVIEW-01, REVIEW-02, SYNC-02, NAV-03, L10N-01, T39-a, T39-b, T39-c]
+findings: ["#71", "#72", "#73", "#74", "#75", "#76", "#77", "#78", "#79", "#80", "#81", "#82", "#83"]
+---
+
+## Pass 1 (2026-12-22): PASS WITH FINDINGS
+
+- Commit `37a4415` (uncommitted changes: yes); device `Medium_Phone` API 37, debug build; modes single, multi (server from `installDist` with its own data folder)
+- Gate: ticket ok, modes ok, permissions n/a (no permission change), re-entry partial (relaunch only), smoke ok, l10n partial (English ledger notes, see Findings), logcat ok (0 FATAL)
+- Pre-flight: JVM tests 534, failures and errors 0 (core 243, feature/auth 47, feature/dashboard 99, app/shared 14, server 131); assembleDebug ok; iOS simulator tests and desktop compile ok
+- Test changes: ChoreDataRoutesTest, ChorePointsTest, ChoreRepositoryPictureDownloadTest (new); SqlChoreRepositoryTest, SqlTransactionRepositoryTest, ChoreSchedulerTest, ChoreGenerationPlanTest, ChoreGenerationUseCaseTest, FilterChoresForUserUseCaseTest, TransactionRepositoryImplTest, ChoreImageRepositoryImplTest, ParentDashboardViewModelTest
+
+### Scenarios
+The second device was simulated with curl, using parent and child sessions added to the test server's database.
+- ONB-02, FAM-01 PASS; AUTH-02, CHORE-02 PASS (Laundry submitted from the app)
+- CHORE-03 PASS: pictures uploaded elsewhere appear live on the parent's Tasks tab; a daily chore and its instances share one file; a replaced picture swaps live and the old file is deleted
+- REVIEW-01 PASS: approve in the app; server has one entry (id = chore id, admin = parent), app has the same one entry
+- REVIEW-02 PASS: decline after the window gives REJECTED and one -3 PENALTY. Decline inside the window: unit and route tests only
+- SYNC-02 PASS: approve with the server frozen (`kill -STOP`), then resumed; status and 7 points recorded once on both sides
+- NAV-03 PASS: 20 points and four History entries after relaunch
+- L10N-01 PARTIAL: Arabic History is RTL; ledger notes are English (finding)
+- ONB-01, AUTH-01, CHORE-01 (daily), CHORE-02, REVIEW-01 in single mode PASS: one entry, 10 points, kept after relaunch
+- T39-a `chore_audit` has the actor of every change: parent, child, and `system` for generated instances. PASS. The pass showed no row for instances taking a new template picture; fixed after it and covered by SqlChoreRepositoryTest
+- T39-b Parent approves on another device: the child's app shows APPROVED live. PASS, but the points follow only after a reload (finding)
+- T39-c The app sent no transaction for any decision (points come from the server). PASS
+
+### Not tested
+- The local copy of the points while an approval is still queued: not seen, the request was still waiting for its timeout. Unit tested.
+- Picking a picture in the app and seeing it on a second app: one emulator only.
+- The emulator clock was 12 h behind the server; "today" on the child device was checked in single mode only.
+
+### Findings
+None come from T39. #73, #75 and the History part of #83 were seen in this pass, the rest found by code review.
+- #71 Weekly chores land one day late: the Add Chore form numbers days from Sunday
+- #72 Monthly chores, and weekly ones with no day chosen, are generated every day
+- #73 A new chore goes to the parent when no child is selected
+- #74 The Add Chore form has no penalty field, so declined chores never cost points
+- #75 A child's points do not update live after an approval on another device
+- #76 Changing or removing the preset picture of an existing chore is never sent to the server
+- #77 Add Chore closes without creating the chore when the name or points are invalid
+- #78 Due date picker gives the previous day in time zones west of UTC
+- #79 A refresh while the Change PIN dialog is open also turns on "require PIN"
+- #80 The member list is emptied when a refresh cannot load the members
+- #81 A failed photo proof upload gives the child no message
+- #82 The child's badge on the profile list counts chores that are not due today
+- #83 Ledger notes and picture dialog texts are English in Arabic
+
+Client review coverage: the client Kotlin sources of PR #34 that still exist, and the ViewModels that replaced `DashboardViewModel`. Not reviewed: its tests, resources and build files.
+
+### Test data left behind
+- Emulator app: single-device family Solofam (Mama PIN 1234, Sami). The T40 leftovers (family Workfam) were cleared.

@@ -14,14 +14,14 @@ import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.model.instanceDate
 
 /**
- * True once the chore's time window has ended on its due day, or today when it has none. False without a window,
- * and before the first window after the chore was created.
+ * True once the chore's time window has ended on its due day; without one, on the first day with a window left
+ * after the chore was created. It never turns false again. False without a window.
  */
 fun Chore.isWindowOver(now: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
     if (activeWindowStart == null && activeWindowEnd == null) return false
     val createdOn = localDate(createdAt, timeZone)
     val firstDay = if (createdAt < windowEnd(createdOn, timeZone)) createdOn else createdOn.plus(1, DateTimeUnit.DAY)
-    val dueDay = instanceDate(timeZone) ?: dueDate?.let { localDate(it, timeZone) } ?: localDate(now, timeZone)
+    val dueDay = instanceDate(timeZone) ?: dueDate?.let { localDate(it, timeZone) } ?: firstDay
     return now >= windowEnd(maxOf(firstDay, dueDay), timeZone)
 }
 

@@ -3,6 +3,7 @@ package org.aals.family.chore.core.domain.usecase
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -95,5 +96,20 @@ class ChoreWindowTest {
         assertThat(chore(recurrence = Recurrence.DAILY).isMissed(late, zone)).isFalse() // a template
         assertThat(chore().isMissed(at(21, 17), zone)).isFalse()
         assertThat(chore(due = null).isMissed(late, zone)).isTrue() // still missed the next morning
+    }
+
+    @Test
+    fun `an open chore is missed from the minute after its window`() {
+        assertThat(chore().missedFrom(zone)).isEqualTo(at(21, 18, 1))
+        assertThat(chore(start = 22 * 60, end = 2 * 60).missedFrom(zone)).isEqualTo(at(22, 2, 1))
+        assertThat(chore(due = null, createdAt = at(21, 19)).missedFrom(zone)).isEqualTo(at(22, 18, 1))
+    }
+
+    @Test
+    fun `a chore that can not be missed has no such moment`() {
+        assertThat(chore(status = ChoreStatus.PENDING_APPROVAL).missedFrom(zone)).isNull()
+        assertThat(chore(penalty = 0).missedFrom(zone)).isNull()
+        assertThat(chore(recurrence = Recurrence.DAILY).missedFrom(zone)).isNull() // a template
+        assertThat(chore(start = null, end = null).missedFrom(zone)).isNull()
     }
 }

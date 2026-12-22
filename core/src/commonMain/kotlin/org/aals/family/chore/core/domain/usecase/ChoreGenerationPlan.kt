@@ -2,8 +2,10 @@ package org.aals.family.chore.core.domain.usecase
 
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.aals.family.chore.core.domain.model.Chore
@@ -18,7 +20,7 @@ import org.aals.family.chore.core.domain.util.startOfTomorrowEpochMillis
 data class ChoreGenerationPlan(
     /** Open (PENDING/IN_PROGRESS) instances due before today; PENDING_APPROVAL waits for a parent. */
     val missed: List<Chore>,
-    /** Today's and tomorrow's instances of active-day templates that do not exist yet. */
+    /** Today's and tomorrow's instances of templates due on that day that do not exist yet. */
     val newInstances: List<Chore>,
 )
 
@@ -48,8 +50,7 @@ fun planChoreGeneration(chores: List<Chore>, now: Long, timeZone: TimeZone): Cho
     val newInstances = templates.flatMap { template ->
         days
             .filter { (date, _) ->
-                (template.activeDays.isEmpty() || date.dayOfWeek.isoDayNumber in template.activeDays) &&
-                    (template.id to date) !in existing
+                template.isDueOn(date, timeZone) && (template.id to date) !in existing
             }
             .map { (date, dueDate) ->
                 template.copy(
@@ -66,4 +67,20 @@ fun planChoreGeneration(chores: List<Chore>, now: Long, timeZone: TimeZone): Cho
     }
 
     return ChoreGenerationPlan(missed, newInstances)
+}
+
+/** Weekly chores without a day (possible before #72) are never due. */
+private fun Chore.isDueOn(date: LocalDate, timeZone: TimeZone): Boolean = when (recurrence) {
+    Recurrence.DAILY -> activeDays.isEmpty() || date.dayOfWeek.isoDayNumber in activeDays
+    Recurrence.WEEKLY -> date.dayOfWeek.isoDayNumber in activeDays
+    Recurrence.MONTHLY -> {
+        val createdOn = Instant.fromEpochMilliseconds(createdAt).toLocalDateTime(timeZone).date
+        date.dayOfMonth == minOf(createdOn.dayOfMonth, date.daysInMonth())
+    }
+    Recurrence.NONE, Recurrence.CUSTOM -> false
+}
+
+private fun LocalDate.daysInMonth(): Int {
+    val firstDay = LocalDate(year, month, 1)
+    return firstDay.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY).dayOfMonth
 }

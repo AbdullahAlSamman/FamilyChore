@@ -1,7 +1,10 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
+import org.aals.family.chore.core.presentation.toUiText
+import org.aals.family.chore.core.domain.validation.ChoreValidationError
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.chore_active_days_missing_error
 import familychore.core.generated.resources.chore_create_failed
 import familychore.core.generated.resources.chore_image_update_failed
 import familychore.core.generated.resources.chore_update_failed
@@ -592,6 +595,33 @@ class ParentDashboardViewModelTest {
         viewModel.onAction(DashboardAction.CreateChore)
 
         assertThat(choreRepository.createdChores.single().activeDays).containsExactly(1, 7)
+    }
+
+    @Test
+    fun `a weekly chore without a day is not saved until a day is chosen`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.WEEKLY))
+
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(choreRepository.createdChores.isEmpty()).isTrue()
+        assertThat((openAddChore().form.activeDaysError as UiText.StringResource).id).isEqualTo(Res.string.chore_active_days_missing_error)
+
+        viewModel.onAction(DashboardAction.OnChoreActiveDayToggle(3))
+        assertThat(openAddChore().form.activeDaysError).isNull()
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(choreRepository.createdChores.single().activeDays).containsExactly(3)
+    }
+
+    @Test
+    fun `leaving weekly drops the missing day error`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.WEEKLY))
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.MONTHLY))
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        assertThat(choreRepository.createdChores.single().recurrence).isEqualTo(Recurrence.MONTHLY)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.domain.validation
 
+import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.util.Error
 
 /**
@@ -8,6 +9,7 @@ import org.aals.family.chore.core.domain.util.Error
  * Rules (CLAUDE.md "Validation"):
  * - `name`: letters (any language) + numbers (+ spaces), max 80, at least one letter.
  * - `points`: integer, > 0 and <= 1000.
+ * - `activeDays`: ISO days 1-7; a weekly chore needs at least one.
  * - `assignee`: a non-blank member id is required.
  * - `iconName`: optional, max [ChoreValidator.ICON_NAME_MAX_LENGTH] (preset key, stored file name or a device file path).
  */
@@ -23,6 +25,10 @@ sealed interface ChoreValidationError : Error {
         NEGATIVE,
         ZERO,
         TOO_HIGH
+    }
+    enum class ActiveDaysError : ChoreValidationError {
+        MISSING,
+        INVALID_DAY
     }
     enum class AssigneeError : ChoreValidationError {
         MISSING
@@ -74,6 +80,13 @@ object ChoreValidator {
     fun validatePoints(points: String): ChoreValidationError.PointsError? {
         val number = points.trim().toIntOrNull() ?: return ChoreValidationError.PointsError.INVALID_NUMBER
         return validatePoints(number)
+    }
+
+    /** Validates the ISO weekdays (1=Monday .. 7=Sunday), each at most once: a weekly chore needs at least one. */
+    fun validateActiveDays(recurrence: Recurrence, activeDays: Collection<Int>): ChoreValidationError.ActiveDaysError? = when {
+        activeDays.any { it !in 1..7 } || activeDays.toSet().size != activeDays.size -> ChoreValidationError.ActiveDaysError.INVALID_DAY
+        recurrence == Recurrence.WEEKLY && activeDays.isEmpty() -> ChoreValidationError.ActiveDaysError.MISSING
+        else -> null
     }
 
     /** Validates an optional icon name: null or at most [ICON_NAME_MAX_LENGTH] characters. */

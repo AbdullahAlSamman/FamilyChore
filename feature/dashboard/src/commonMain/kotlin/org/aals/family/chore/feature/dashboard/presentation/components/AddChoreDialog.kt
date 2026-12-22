@@ -209,6 +209,7 @@ internal fun AddChoreDialog(
                             )
                         }
                     }
+                    form.activeDaysError?.let { FormError(it) }
                 }
 
                 if (form.recurrence == Recurrence.CUSTOM) {

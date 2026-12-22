@@ -8,6 +8,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -37,9 +38,11 @@ import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /** T40: a new recurring chore gets its instances at once, and they show the template's picture. */
 class RecurringChoreRoutesTest {
@@ -80,13 +83,13 @@ class RecurringChoreRoutesTest {
         block()
     }
 
-    private suspend fun ApplicationTestBuilder.createChore(recurrence: String): HttpResponse =
+    private suspend fun ApplicationTestBuilder.createChore(recurrence: String, activeDays: String = "[]"): HttpResponse =
         client.post("/family/f1/chores") {
             bearerAuth(fixture.session("p1"))
             contentType(ContentType.Application.Json)
             setBody(
                 """{"id":"t1","familyId":"f1","name":"Dishes","description":null,"points":10,""" +
-                    """"assignedTo":"u1","createdBy":"p1","recurrence":"$recurrence"}"""
+                    """"assignedTo":"u1","createdBy":"p1","recurrence":"$recurrence","activeDays":$activeDays}"""
             )
         }
 
@@ -119,6 +122,26 @@ class RecurringChoreRoutesTest {
         assertEquals(HttpStatusCode.Created, createChore("NONE").status)
 
         assertEquals(0, instances().size)
+    }
+
+    @Test
+    fun `a new monthly chore has one instance`() = choreApp {
+        assertEquals(HttpStatusCode.Created, createChore("MONTHLY").status)
+
+        assertEquals(1, instances().size)
+    }
+
+    @Test
+    fun `a weekly chore without a valid day is refused with 400`() = choreApp {
+        listOf("[]" to "MISSING", "[9]" to "INVALID_DAY").forEach { (days, code) ->
+            val refused = createChore("WEEKLY", days)
+
+            assertEquals(HttpStatusCode.BadRequest, refused.status)
+            assertContains(refused.bodyAsText(), "activeDays")
+            assertContains(refused.bodyAsText(), code)
+        }
+        assertNull(chores.getChoreById("t1"))
+        assertEquals(HttpStatusCode.Created, createChore("WEEKLY", "[1,2,3,4,5,6,7]").status)
     }
 
     @Test

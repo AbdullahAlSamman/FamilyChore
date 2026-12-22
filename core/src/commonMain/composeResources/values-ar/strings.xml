@@ -55,6 +55,7 @@
     <string name="chore_points_zero_error">يجب أن تكون النقاط أكبر من الصفر</string>
     <string name="chore_points_too_high_error">النقاط مرتفعة جداً (1000 كحد أقصى)</string>
     <string name="chore_assignee_missing_error">اختر طفلاً. إن لم يوجد أي طفل، فأضف واحداً من تبويب العائلة أولاً.</string>
+    <string name="chore_active_days_missing_error">اختر يوماً واحداً على الأقل.</string>
     <string name="chore_create_failed">تعذر حفظ المهمة. حاول مرة أخرى.</string>
     <string name="pts">نقطة</string>
     <string name="pts_count">%1$d نقطة</string>

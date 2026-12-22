@@ -35,6 +35,7 @@ data class AddChoreFormState(
     val timeWindowError: UiText? = null,
     val recurrence: Recurrence = Recurrence.NONE,
     val activeDays: Set<Int> = emptySet(), // ISO: 1=Monday .. 7=Sunday
+    val activeDaysError: UiText? = null,
     val dueDate: String = "",
     val activeWindowStart: String = "",
     val activeWindowEnd: String = "",
@@ -44,7 +45,7 @@ data class AddChoreFormState(
     val tempImagePath: String? = null,
 ) {
     val hasErrors: Boolean
-        get() = listOf(nameError, pointsError, assigneeError, dueDateError, timeWindowError).any { it != null }
+        get() = listOf(nameError, pointsError, assigneeError, activeDaysError, dueDateError, timeWindowError).any { it != null }
 }
 
 @Immutable

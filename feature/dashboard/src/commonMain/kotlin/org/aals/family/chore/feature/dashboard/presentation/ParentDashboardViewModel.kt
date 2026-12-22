@@ -711,9 +711,10 @@ class ParentDashboardViewModel(
                 newStatus = ChoreStatus.APPROVED,
                 adminId = currentState.shared.user.id
             ).onSuccess {
+                // Before the sync, which also waits for picture downloads.
+                currentState.shared.chores.find { it.id == choreId }
+                    ?.let { showChorePoints(it, ChoreStatus.APPROVED, currentState.shared.user.id) }
                 triggerSyncFallback(currentState.shared.user.familyId)
-                val chore = currentState.shared.chores.find { it.id == choreId } ?: return@onSuccess
-                showChorePoints(chore, ChoreStatus.APPROVED, currentState.shared.user.id)
             }.onFailure { error ->
                 reportChoreUpdateFailure("approve", error)
             }
@@ -741,8 +742,8 @@ class ParentDashboardViewModel(
                 newStatus = newStatus,
                 adminId = currentState.shared.user.id
             ).onSuccess {
-                triggerSyncFallback(currentState.shared.user.familyId)
                 showChorePoints(chore, newStatus, currentState.shared.user.id)
+                triggerSyncFallback(currentState.shared.user.familyId)
             }.onFailure { error ->
                 reportChoreUpdateFailure("decline", error)
             }

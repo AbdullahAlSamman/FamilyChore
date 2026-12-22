@@ -145,8 +145,11 @@ class FakeChoreRepository : ChoreRepository {
         return Result.Success(Unit)
     }
     var syncCount = 0
+    /** Runs during each chore sync, e.g. to keep it waiting for a picture. */
+    var onSync: suspend () -> Unit = {}
     override suspend fun syncChores(familyId: String): Result<Unit, DataError> {
         syncCount++
+        onSync()
         return Result.Success(Unit)
     }
     /** Emit to simulate a queued chore change the server refused for good. */

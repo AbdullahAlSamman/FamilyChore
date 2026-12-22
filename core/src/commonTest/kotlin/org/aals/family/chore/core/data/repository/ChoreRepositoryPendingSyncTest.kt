@@ -740,7 +740,7 @@ private class ScriptedChoreServer {
         ChoreStatus.PENDING, ChoreStatus.IN_PROGRESS -> new != ChoreStatus.APPROVED && new != ChoreStatus.PENDING
         ChoreStatus.PENDING_APPROVAL -> new in setOf(ChoreStatus.APPROVED, ChoreStatus.REJECTED, ChoreStatus.PENDING)
         ChoreStatus.COMPLETED -> new in setOf(ChoreStatus.APPROVED, ChoreStatus.REJECTED)
-        ChoreStatus.APPROVED, ChoreStatus.REJECTED -> false
+        ChoreStatus.APPROVED, ChoreStatus.REJECTED, ChoreStatus.EXCUSED -> false
     }
 
     fun dataSource(): ChoreDataSource {

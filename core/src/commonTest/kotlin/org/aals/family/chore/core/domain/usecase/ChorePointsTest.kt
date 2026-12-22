@@ -33,6 +33,11 @@ class ChorePointsTest {
     }
 
     @Test
+    fun `an excused chore takes no points`() {
+        assertThat(chorePointsTransaction(chore, ChoreStatus.EXCUSED, "p2", 7L)).isNull()
+    }
+
+    @Test
     fun `the system's auto-reject takes no points`() {
         assertThat(chorePointsTransaction(chore, ChoreStatus.REJECTED, SYSTEM_ACTOR_ID, 7L)).isNull()
     }

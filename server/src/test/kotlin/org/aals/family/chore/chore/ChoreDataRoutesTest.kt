@@ -202,6 +202,19 @@ class ChoreDataRoutesTest {
     }
 
     @Test
+    fun `a parent takes the penalty of a missed chore or excuses it`() = dataApp {
+        insertChore { copy(penalty = 5) }
+        insertChore("excused") { copy(penalty = 5) }
+
+        assertEquals(HttpStatusCode.Forbidden, setStatus(ChoreStatus.EXCUSED, "u1", choreId = "excused"))
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.REJECTED, "p1"))
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.EXCUSED, "p1", choreId = "excused"))
+
+        assertEquals(ChoreStatus.EXCUSED, chore("excused").status)
+        assertEquals(listOf("c1" to -5), ledger())
+    }
+
+    @Test
     fun `an unknown chore gets 404`() = dataApp {
         assertEquals(HttpStatusCode.NotFound, setStatus(ChoreStatus.APPROVED, "p1", choreId = "gone"))
         assertEquals(HttpStatusCode.NotFound, upload("image", "p1", choreId = "gone").status)

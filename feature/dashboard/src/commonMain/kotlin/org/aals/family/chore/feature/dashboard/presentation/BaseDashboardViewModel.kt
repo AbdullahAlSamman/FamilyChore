@@ -114,6 +114,7 @@ abstract class BaseDashboardViewModel<R : Any>(
             is DashboardAction.ChangeTab -> {
                 if (isTabAllowed(action.tab)) {
                     updateShared { it.copy(currentTab = action.tab) }
+                    onChoresShown()
                 } else {
                     logger.w { "Ignoring tab ${action.tab::class.simpleName} on $expectedRole dashboard" }
                 }
@@ -156,6 +157,9 @@ abstract class BaseDashboardViewModel<R : Any>(
 
     /** Called after the user and members are loaded and the initial Success state is set. */
     protected open fun onDashboardLoaded() = Unit
+
+    /** The chores or the tab changed: a role updates what depends on the chores and the time of day. */
+    protected open fun onChoresShown() = Unit
 
     /** Called after the shared camera flag is cleared by [DashboardAction.CancelCameraCapture]. */
     protected open fun onCameraCancelled() = Unit
@@ -285,6 +289,7 @@ abstract class BaseDashboardViewModel<R : Any>(
                         .mapNotNull { chore -> chore.iconName?.let { chore.id to it } }
                         .toMap()
                     updateShared { it.copy(chores = filteredChores, pendingCounts = counts, choreImages = choreImages) }
+                    onChoresShown()
                 }
                 .launchIn(this)
 

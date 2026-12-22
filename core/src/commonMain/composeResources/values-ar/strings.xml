@@ -151,7 +151,7 @@
     <string name="task_management_name_label">اسم المهمة</string>
     <string name="task_management_points_label">النقاط</string>
     <string name="task_management_penalty_label">نقاط الجزاء</string>
-    <string name="task_management_penalty_hint">تُخصم إذا رفضت المهمة خارج فترتها الزمنية. 0 يعني بلا جزاء.</string>
+    <string name="task_management_penalty_hint">تُخصم إذا رفضت المهمة بعد انتهاء فترتها الزمنية، أو إذا طبّقت الجزاء على مهمة لم تُقدَّم في وقتها. 0 يعني بلا جزاء.</string>
     <string name="task_management_save_action">حفظ المهمة</string>
     <string name="task_management_assign_to">تعيين لـ:</string>
     <string name="task_management_empty">لم يتم إنشاء مهام بعد.</string>
@@ -227,6 +227,9 @@
     <string name="add_proof">إضافة إثبات</string>
     <string name="approve">موافقة</string>
     <string name="decline">رفض</string>
+    <string name="task_missed_hint">لم تُقدَّم خلال الفترة الزمنية</string>
+    <string name="task_btn_excuse">إعفاء</string>
+    <string name="task_btn_apply_penalty">تطبيق الجزاء (%1$d)</string>
     <string name="gallery">المعرض</string>
     <string name="presets">صور جاهزة</string>
     <string name="camera">الكاميرا</string>

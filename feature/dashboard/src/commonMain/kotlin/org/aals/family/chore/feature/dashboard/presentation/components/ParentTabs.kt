@@ -78,6 +78,9 @@ import familychore.core.generated.resources.role_child
 import familychore.core.generated.resources.role_parent
 import familychore.core.generated.resources.save
 import familychore.core.generated.resources.task_assigned_to
+import familychore.core.generated.resources.task_btn_apply_penalty
+import familychore.core.generated.resources.task_btn_excuse
+import familychore.core.generated.resources.task_missed_hint
 import familychore.core.generated.resources.task_management_add_chore
 import familychore.core.generated.resources.task_management_empty
 import familychore.core.generated.resources.task_management_title
@@ -227,6 +230,32 @@ fun ParentTasksContent(
                                         enabled = state.shared.canModify,
                                     ) {
                                         Text(stringResource(Res.string.decline))
+                                    }
+                                }
+                            }
+                            if (chore.id in state.role.missedChoreIds) {
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(
+                                    stringResource(Res.string.task_missed_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { onAction(DashboardAction.ExcuseChore(chore.id)) },
+                                        enabled = state.shared.canModify,
+                                    ) {
+                                        Text(stringResource(Res.string.task_btn_excuse))
+                                    }
+                                    Button(
+                                        onClick = { onAction(DashboardAction.ApplyPenalty(chore.id)) },
+                                        enabled = state.shared.canModify,
+                                    ) {
+                                        Text(stringResource(Res.string.task_btn_apply_penalty, chore.penalty))
                                     }
                                 }
                             }

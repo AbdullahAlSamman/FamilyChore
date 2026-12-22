@@ -3,6 +3,7 @@ package org.aals.family.chore.chore
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -25,6 +26,14 @@ class ChoreRulesTest {
     fun terminalStatusesCannotChange() {
         assertFalse(isValidTransition(ChoreStatus.APPROVED, ChoreStatus.PENDING))
         assertFalse(isValidTransition(ChoreStatus.REJECTED, ChoreStatus.PENDING_APPROVAL))
+    }
+
+    @Test
+    fun onlyAnOpenChoreCanBeExcusedAndOnlyByAParent() {
+        val from = ChoreStatus.entries.filter { it != ChoreStatus.EXCUSED && isValidTransition(it, ChoreStatus.EXCUSED) }
+        assertEquals(listOf(ChoreStatus.PENDING, ChoreStatus.IN_PROGRESS), from)
+        assertTrue(ChoreStatus.entries.none { isChildTransition(it, ChoreStatus.EXCUSED) })
+        assertTrue(ChoreStatus.entries.none { it != ChoreStatus.EXCUSED && isValidTransition(ChoreStatus.EXCUSED, it) })
     }
 
     @Test

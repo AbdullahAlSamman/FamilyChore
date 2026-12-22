@@ -10,11 +10,13 @@ import io.ktor.server.routing.route
 import io.ktor.server.auth.authenticate
 import org.aals.family.chore.auth.AUTH_BEARER
 import org.aals.family.chore.auth.requireParent
+import org.aals.family.chore.auth.requireOwnerOrParent
 import org.aals.family.chore.auth.requireSession
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
 import org.aals.family.chore.domain.repository.FamilyRepository
 import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.domain.repository.AddTransactionResult
 import org.aals.family.chore.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.validation.IdValidator
@@ -28,9 +30,11 @@ fun Route.transactionRoutes(
     route("/{familyId}/transactions") {
         get {
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
-            call.requireSession(familyId) ?: return@get
-            val userId = call.request.queryParameters["userId"]
-            
+            val caller = call.requireSession(familyId) ?: return@get
+            // The app asks without a userId; a child then gets their own entries.
+            val userId = call.request.queryParameters["userId"] ?: caller.userId.takeIf { caller.role != UserRole.PARENT }
+            if (userId != null) call.requireOwnerOrParent(caller, userId) ?: return@get
+
             val transactions = if (userId != null) {
                 transactionRepository.getTransactionsForUser(userId, familyId)
             } else {

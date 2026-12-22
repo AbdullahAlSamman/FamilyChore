@@ -192,6 +192,31 @@ class DataRoutesAccessTest {
         assertEquals(HttpStatusCode.Forbidden, getWith("/family/f1/chores/c1/image", fixture.session("p2")).status)
     }
 
+    @Test
+    fun `a child reads only their own points and a parent everyone's`() = dataApp {
+        for (child in listOf("u1", "u2")) postTransaction(fixture.session("p1"), userId = child)
+        suspend fun owners(user: String, query: String = "") =
+            Json.decodeFromString<List<Transaction>>(getWith("/f1/transactions$query", fixture.session(user)).bodyAsText()).map { it.userId }
+
+        assertEquals(listOf("u1"), owners("u1"))
+        assertEquals(listOf("u1"), owners("u1", "?userId=u1"))
+        assertEquals(setOf("u1", "u2"), owners("p1").toSet())
+        assertEquals(listOf("u2"), owners("p1", "?userId=u2"))
+        assertEquals(HttpStatusCode.Forbidden, getWith("/f1/transactions?userId=u2", fixture.session("u1")).status)
+    }
+
+    @Test
+    fun `a child downloads only their own proofs`() = dataApp {
+        val fileId = Json.parseToJsonElement(uploadImage("/family/f1/chores/photo/proof", fixture.session("u1")).bodyAsText())
+            .jsonObject.getValue("fileId").jsonPrimitive.content
+        val proofPath = "/family/f1/chores/photo/proof/${fileId.removePrefix("f1/photo/")}"
+
+        assertEquals(HttpStatusCode.OK, getWith(proofPath, fixture.session("u1")).status)
+        assertEquals(HttpStatusCode.OK, getWith(proofPath, fixture.session("p1")).status)
+        assertEquals(HttpStatusCode.Forbidden, getWith(proofPath, fixture.session("u2")).status)
+        assertEquals(HttpStatusCode.NotFound, getWith("/family/f1/chores/gone/proof/a.jpg", fixture.session("u1")).status)
+    }
+
     // Chore create and image
 
     @Test

@@ -13,6 +13,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.auth.authenticate
 import org.aals.family.chore.auth.AUTH_BEARER
+import org.aals.family.chore.auth.requireOwnerOrParent
 import org.aals.family.chore.auth.requireSession
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.domain.repository.ChoreRepository
@@ -146,7 +147,10 @@ fun Route.photoProofRoutes(
             }
             val familyId = call.parameters["familyId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@get call.respond(HttpStatusCode.BadRequest)
-            call.requireSession(familyId) ?: return@get
+            val caller = call.requireSession(familyId) ?: return@get
+            val chore = choreRepository.getChoreById(choreId)?.takeIf { it.familyId == familyId }
+                ?: return@get call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
+            call.requireOwnerOrParent(caller, chore.assignedTo) ?: return@get
 
             if (fileIdParams.any { it.isBlank() || it == "." || it == ".." || it.contains('\\') }) {
                 return@get call.respond(HttpStatusCode.BadRequest)

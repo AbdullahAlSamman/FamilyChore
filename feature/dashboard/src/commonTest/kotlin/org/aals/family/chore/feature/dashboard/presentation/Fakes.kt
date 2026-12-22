@@ -172,12 +172,13 @@ class FakeChoreRepository : ChoreRepository {
     /** Stream returned by [observeRemoteChanges]; set a throwing flow to simulate a dropped socket. */
     var remoteChanges: Flow<RemoteChange> = emptyFlow()
     override fun observeRemoteChanges(familyId: String): Flow<RemoteChange> = remoteChanges
+    var uploadProofResult: Result<String, DataError> = Result.Success("fileId")
     /** When set, [uploadPhotoProof] suspends until completed, so tests can observe the in-flight state. */
     var uploadGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     override suspend fun uploadPhotoProof(familyId: String, choreId: String, fileName: String, photoBytes: ByteArray): Result<String, DataError> {
         uploadGate?.await()
-        return Result.Success("fileId")
+        return uploadProofResult
     }
     val downloadedProofs = mutableListOf<String>()
     /** File ids whose download fails. */

@@ -30,6 +30,8 @@ import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
@@ -247,14 +249,18 @@ class ParentDashboardViewModelTest {
         viewModel.state.test {
             awaitItem() // Skip initial state
             
-            viewModel.onAction(DashboardAction.ApproveChore("chore_child1_1", "child1"))
+            viewModel.onAction(DashboardAction.ApproveChore("chore_child1_1"))
             
             val state = awaitItem() as DashboardState.Success<ParentRoleState>
             val child1 = state.shared.familyMembers.find { it.id == "child1" }
             assertThat(child1?.points).isEqualTo(20)
             val bonus = transactionRepository.addedTransactions.single()
-            assertIsServerSafeUuid(bonus.id)
-            // The bonus is held until the server confirms the approval.
+            // The same entry the server records with the approval, held until it confirms that.
+            assertThat(bonus).isEqualTo(
+                Transaction(
+                    "chore_child1_1", "family1", "child1", "parent1", 20, TransactionType.BONUS, now, "Chore Approved: Clean Room"
+                )
+            )
             assertThat(transactionRepository.awaitedStatuses[bonus.id])
                 .isEqualTo(ChoreStatusConfirmation("chore_child1_1", ChoreStatus.APPROVED))
 
@@ -282,7 +288,7 @@ class ParentDashboardViewModelTest {
         viewModel.onAction(DashboardAction.Refresh)
 
         viewModel.events.test {
-            viewModel.onAction(DashboardAction.ApproveChore(chore.id, "child1"))
+            viewModel.onAction(DashboardAction.ApproveChore(chore.id))
 
             assertThat(awaitItem()).isMessage(Res.string.chore_update_not_on_server)
         }
@@ -298,10 +304,12 @@ class ParentDashboardViewModelTest {
         choreRepository.chores.value = listOf(chore)
         viewModel.onAction(DashboardAction.Refresh)
 
-        viewModel.onAction(DashboardAction.DeclineChore(chore.id, "child1"))
+        viewModel.onAction(DashboardAction.DeclineChore(chore.id))
 
         val penalty = transactionRepository.addedTransactions.single()
         assertThat(penalty.amount).isEqualTo(-5)
+        assertThat(penalty.id).isEqualTo(chore.id)
+        assertThat(penalty.userId).isEqualTo("child1")
         assertThat(transactionRepository.awaitedStatuses[penalty.id])
             .isEqualTo(ChoreStatusConfirmation(chore.id, ChoreStatus.REJECTED))
     }
@@ -314,7 +322,7 @@ class ParentDashboardViewModelTest {
         viewModel.onAction(DashboardAction.Refresh)
 
         viewModel.events.test {
-            viewModel.onAction(DashboardAction.DeclineChore(chore.id, "child1"))
+            viewModel.onAction(DashboardAction.DeclineChore(chore.id))
 
             assertThat(awaitItem()).isMessage(Res.string.chore_update_failed)
         }

@@ -86,4 +86,13 @@ class SqlTransactionRepositoryTest {
         assertEquals(emptyList(), repository.getTransactionsForFamily("famA"))
         assertEquals(0, pointsOf("u1"))
     }
+
+    @Test
+    fun `points change only for a user of the transaction's family`() = runBlocking {
+        insertUser("u1", "famA")
+
+        repository.addTransaction(tx("t1", "famB", "u1"))
+
+        assertEquals(0, pointsOf("u1"))
+    }
 }

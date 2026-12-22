@@ -279,7 +279,7 @@ class ChildDashboardViewModelTest {
         val viewModel = createViewModel()
 
         viewModel.onAction(DashboardAction.AwardPoints("child2", BehaviorDefaults.defaultItems.first()))
-        viewModel.onAction(DashboardAction.ApproveChore("c1", "child2"))
+        viewModel.onAction(DashboardAction.ApproveChore("c1"))
 
         assertThat(transactionRepository.addedTransactions.size).isEqualTo(0)
         assertThat(choreRepository.chores.value.first { it.id == "c1" }.status).isEqualTo(ChoreStatus.PENDING_APPROVAL)

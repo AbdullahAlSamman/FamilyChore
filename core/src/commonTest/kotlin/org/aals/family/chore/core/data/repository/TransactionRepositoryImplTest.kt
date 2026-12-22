@@ -258,24 +258,41 @@ class TransactionRepositoryImplTest {
     }
 
     @Test
-    fun `a held bonus is sent once the server confirmed the approval`() = runTest {
+    fun `a confirmed bonus is kept and never sent - the server records its own`() = runTest {
         choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
-        repository.addTransaction(tx("bonus"), awaitsApproval)
+        repository.addTransaction(tx("c1"), awaitsApproval)
         choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
 
         repository.syncTransactions("f1")
 
-        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("bonus"))
-        assertThat(dao.rows.getValue("bonus").syncState).isEqualTo(SyncState.SYNCED.name)
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
     }
 
     @Test
-    fun `a bonus for an approval already confirmed is sent at once`() = runTest {
+    fun `the server's entry replaces the local copy of a bonus`() = runTest {
         choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+        repository.addTransaction(tx("c1", timestamp = 1L), awaitsApproval)
+        dataSource.serverTransactions = listOf(tx("c1", timestamp = 9L))
 
-        repository.addTransaction(tx("bonus"), awaitsApproval)
+        repository.syncTransactions("f1")
 
-        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("bonus"))
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.values.map { it.toDomain() }).isEqualTo(listOf(tx("c1", timestamp = 9L)))
+        assertThat(dao.rows.getValue("c1").awaitsChoreId).isEqualTo(null)
+    }
+
+    @Test
+    fun `a held bonus with its own id from before T39 is dropped once confirmed`() = runTest {
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.PENDING_UPDATE))
+        repository.addTransaction(tx("old-bonus"), awaitsApproval)
+        choreDao.upsertChore(choreRow(ChoreStatus.APPROVED, SyncState.SYNCED))
+        dataSource.serverTransactions = listOf(tx("c1"))
+
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions.size).isEqualTo(0)
+        assertThat(dao.rows.keys.toList()).isEqualTo(listOf("c1"))
     }
 
     @Test

@@ -50,7 +50,7 @@ import org.aals.family.chore.core.domain.util.isWithinActiveWindow
 import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.parseDateToEpochMillis
 import org.aals.family.chore.core.domain.util.randomUUID
-import org.aals.family.chore.core.domain.util.startOfTodayEpochMillis
+import org.aals.family.chore.core.domain.usecase.chorePointsTransaction
 import org.aals.family.chore.core.domain.util.toMinutesOfDay
 import org.aals.family.chore.core.domain.validation.AuthValidator
 import org.aals.family.chore.core.domain.validation.ChoreValidator
@@ -133,8 +133,8 @@ class ParentDashboardViewModel(
             }
             is DashboardAction.AwardPoints -> awardPoints(action.targetUserId, action.item)
             is DashboardAction.CreateChore -> createChore(action)
-            is DashboardAction.ApproveChore -> approveChore(action.choreId, action.targetUserId)
-            is DashboardAction.DeclineChore -> declineChore(action.choreId, action.targetUserId)
+            is DashboardAction.ApproveChore -> approveChore(action.choreId)
+            is DashboardAction.DeclineChore -> declineChore(action.choreId)
             is DashboardAction.OnChoreNameChange -> {
                 updateRole { it.copy(addChoreForm = it.addChoreForm.copy(nameError = null)) }
             }
@@ -702,7 +702,7 @@ class ParentDashboardViewModel(
         }
     }
 
-    private fun approveChore(choreId: String, targetUserId: String) {
+    private fun approveChore(choreId: String) {
         val currentState = _state.value as? DashboardState.Success ?: return
         viewModelScope.launch {
             choreRepository.updateChoreStatus(
@@ -712,29 +712,15 @@ class ParentDashboardViewModel(
                 adminId = currentState.shared.user.id
             ).onSuccess {
                 triggerSyncFallback(currentState.shared.user.familyId)
-                val chore = currentState.shared.chores.find { it.id == choreId }
-                if (chore != null && chore.points > 0) {
-                    val now = timeProvider.now()
-                    val transaction = Transaction(
-                        id = randomUUID(),
-                        familyId = currentState.shared.user.familyId,
-                        userId = targetUserId,
-                        adminId = currentState.shared.user.id,
-                        amount = chore.points,
-                        type = TransactionType.BONUS,
-                        timestamp = now,
-                        note = "Chore Approved: ${chore.name}"
-                    )
-                    // Held until the server confirms the approval; a refused approval gives no points.
-                    transactionRepository.addTransaction(transaction, ChoreStatusConfirmation(choreId, ChoreStatus.APPROVED))
-                }
+                val chore = currentState.shared.chores.find { it.id == choreId } ?: return@onSuccess
+                showChorePoints(chore, ChoreStatus.APPROVED, currentState.shared.user.id)
             }.onFailure { error ->
                 reportChoreUpdateFailure("approve", error)
             }
         }
     }
 
-    private fun declineChore(choreId: String, targetUserId: String) {
+    private fun declineChore(choreId: String) {
         val currentState = _state.value as? DashboardState.Success ?: return
         viewModelScope.launch {
             val chore = currentState.shared.chores.find { it.id == choreId } ?: return@launch
@@ -756,24 +742,17 @@ class ParentDashboardViewModel(
                 adminId = currentState.shared.user.id
             ).onSuccess {
                 triggerSyncFallback(currentState.shared.user.familyId)
-                if (newStatus == ChoreStatus.REJECTED && chore.penalty > 0) {
-                    val transaction = Transaction(
-                        id = randomUUID(),
-                        familyId = currentState.shared.user.familyId,
-                        userId = targetUserId,
-                        adminId = currentState.shared.user.id,
-                        amount = -chore.penalty,
-                        type = TransactionType.PENALTY,
-                        timestamp = now,
-                        note = "Chore Missed/Declined: ${chore.name}"
-                    )
-                    // Held until the server confirms the rejection.
-                    transactionRepository.addTransaction(transaction, ChoreStatusConfirmation(choreId, ChoreStatus.REJECTED))
-                }
+                showChorePoints(chore, newStatus, currentState.shared.user.id)
             }.onFailure { error ->
                 reportChoreUpdateFailure("decline", error)
             }
         }
+    }
+
+    /** Local copy of the decision's ledger entry, held until the server (which records its own) confirms [newStatus]. */
+    private suspend fun showChorePoints(chore: Chore, newStatus: ChoreStatus, parentId: String) {
+        val points = chorePointsTransaction(chore, newStatus, parentId, timeProvider.now()) ?: return
+        transactionRepository.addTransaction(points, ChoreStatusConfirmation(chore.id, newStatus))
     }
 
     private fun awardPoints(targetUserId: String, item: BehaviorItem) {

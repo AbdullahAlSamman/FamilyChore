@@ -124,11 +124,11 @@ fun ProofViewerDialog(
                     if (canReview) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = canModify, onClick = {
-                                onAction(DashboardAction.DeclineChore(viewer.chore.id, viewer.chore.assignedTo))
+                                onAction(DashboardAction.DeclineChore(viewer.chore.id))
                                 dismiss()
                             }) { Text(stringResource(Res.string.decline)) }
                             Button(enabled = canModify, onClick = {
-                                onAction(DashboardAction.ApproveChore(viewer.chore.id, viewer.chore.assignedTo))
+                                onAction(DashboardAction.ApproveChore(viewer.chore.id))
                                 dismiss()
                             }) { Text(stringResource(Res.string.approve)) }
                         }

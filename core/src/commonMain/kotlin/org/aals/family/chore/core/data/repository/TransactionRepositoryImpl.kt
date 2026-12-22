@@ -128,13 +128,21 @@ class TransactionRepositoryImpl(
         }
     }
 
-    /** Waiting while its chore status is queued, Cancelled (deleted) on another status or no chore, null to send. */
+    /** Outcome of a decision's points, never sent as the server records its own; null for any other transaction. */
     private suspend fun awaitedChoreOutcome(entity: TransactionEntity): PushOutcome? {
         val choreId = entity.awaitsChoreId ?: return null
         val chore = choreDao.getChoreById(choreId, entity.familyId)
         return when {
             chore != null && chore.syncState != SyncState.SYNCED.name -> PushOutcome.Waiting
-            chore != null && chore.status == entity.awaitsChoreStatus -> null
+            chore != null && chore.status == entity.awaitsChoreStatus -> {
+                if (entity.id == choreId) {
+                    transactionDao.markSynced(entity.id, entity.familyId) // the next pull replaces it by id
+                } else {
+                    logger.i { "Dropping points entry ${entity.id} from before T39; the server's entry is $choreId" }
+                    transactionDao.deleteTransaction(entity.id, entity.familyId)
+                }
+                PushOutcome.Pushed
+            }
             else -> {
                 logger.w {
                     "Cancelling transaction ${entity.id} (${entity.amount} points): chore $choreId is " +

@@ -22,6 +22,7 @@ import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.runBlocking
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.domain.validation.ChoreValidator
+import org.aals.family.chore.data.local.ChoreAuditTable
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.repository.SqlChoreRepository
@@ -50,7 +51,7 @@ class ChoreIconNameRoutesTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable) }
         fixture.insert()
         repository = SqlChoreRepository()
     }

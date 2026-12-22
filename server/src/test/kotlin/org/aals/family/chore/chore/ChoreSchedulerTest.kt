@@ -11,12 +11,17 @@ import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
+import org.aals.family.chore.core.domain.model.SYSTEM_ACTOR_ID
+import org.aals.family.chore.data.local.ChoreAuditTable
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
+import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.repository.SqlChoreRepository
+import org.aals.family.chore.data.repository.SqlTransactionRepository
 import org.aals.family.chore.domain.repository.ChoreRepository
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.io.File
 import kotlin.test.AfterTest
@@ -45,7 +50,7 @@ class ChoreSchedulerTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable, TransactionsTable) }
         fixture.insert()
     }
 
@@ -73,7 +78,7 @@ class ChoreSchedulerTest {
 
     @Test
     fun `creates today's and tomorrow's instances once`() = runBlocking {
-        chores.createChore(chore("t1", recurrence = Recurrence.DAILY))
+        chores.createChore(chore("t1", recurrence = Recurrence.DAILY), "p1")
 
         scheduler.runOnce()
         scheduler.runOnce()
@@ -85,10 +90,10 @@ class ChoreSchedulerTest {
 
     @Test
     fun `rejects missed open instances and leaves work waiting for review`() = runBlocking {
-        chores.createChore(chore("missed", parentChoreId = "t1", dueDate = yesterday))
-        chores.createChore(chore("started", parentChoreId = "t1", dueDate = yesterday, status = ChoreStatus.IN_PROGRESS))
-        chores.createChore(chore("waiting", parentChoreId = "t1", dueDate = yesterday, status = ChoreStatus.PENDING_APPROVAL))
-        chores.createChore(chore("today", parentChoreId = "t1", dueDate = today))
+        chores.createChore(chore("missed", parentChoreId = "t1", dueDate = yesterday), "p1")
+        chores.createChore(chore("started", parentChoreId = "t1", dueDate = yesterday, status = ChoreStatus.IN_PROGRESS), "p1")
+        chores.createChore(chore("waiting", parentChoreId = "t1", dueDate = yesterday, status = ChoreStatus.PENDING_APPROVAL), "p1")
+        chores.createChore(chore("today", parentChoreId = "t1", dueDate = today), "p1")
 
         scheduler.runOnce()
 
@@ -101,7 +106,7 @@ class ChoreSchedulerTest {
 
     @Test
     fun `runs at the same time create each instance once`() = runBlocking {
-        chores.createChore(chore("t1", recurrence = Recurrence.DAILY))
+        chores.createChore(chore("t1", recurrence = Recurrence.DAILY), "p1")
 
         launch(Dispatchers.IO) { repeat(5) { launch { scheduler.runForFamily("f1") } } }.join()
 
@@ -110,7 +115,7 @@ class ChoreSchedulerTest {
 
     @Test
     fun `a family whose upkeep fails does not stop the others`() = runBlocking {
-        chores.createChore(chore("t2", familyId = "f2", assignedTo = "v1", createdBy = "p2", recurrence = Recurrence.DAILY))
+        chores.createChore(chore("t2", familyId = "f2", assignedTo = "v1", createdBy = "p2", recurrence = Recurrence.DAILY), "p1")
         val failingForF1 = object : ChoreRepository by chores {
             override suspend fun getChoresByFamily(familyId: String): List<Chore> =
                 if (familyId == "f1") error("broken row") else chores.getChoresByFamily(familyId)
@@ -123,12 +128,31 @@ class ChoreSchedulerTest {
 
     @Test
     fun `every family is kept up in its own family`() = runBlocking {
-        chores.createChore(chore("t1", recurrence = Recurrence.DAILY))
-        chores.createChore(chore("t2", familyId = "f2", assignedTo = "v1", createdBy = "p2", recurrence = Recurrence.DAILY))
+        chores.createChore(chore("t1", recurrence = Recurrence.DAILY), "p1")
+        chores.createChore(chore("t2", familyId = "f2", assignedTo = "v1", createdBy = "p2", recurrence = Recurrence.DAILY), "p1")
 
         scheduler.runOnce()
 
         assertEquals(setOf("t1_$today", "t1_$tomorrow"), familyChores("f1").filter { it.parentChoreId != null }.map { it.id }.toSet())
         assertEquals(setOf("t2_$today", "t2_$tomorrow"), familyChores("f2").filter { it.parentChoreId != null }.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `a missed chore costs no points and the system is audited as the actor`() = runBlocking {
+        chores.createChore(chore("t1", recurrence = Recurrence.DAILY), "p1")
+        chores.createChore(chore("missed", parentChoreId = "t1", dueDate = yesterday).copy(penalty = 5), "p1")
+
+        scheduler.runOnce()
+
+        assertEquals(emptyList(), SqlTransactionRepository().getTransactionsForFamily("f1"))
+        val bySystem = transaction {
+            ChoreAuditTable.selectAll().map { it }
+                .filter { it[ChoreAuditTable.actorId] == SYSTEM_ACTOR_ID }
+                .map { it[ChoreAuditTable.choreId] to it[ChoreAuditTable.action] }
+        }
+        assertEquals(
+            setOf("missed" to "STATUS_CHANGED", "t1_$today" to "CREATED", "t1_$tomorrow" to "CREATED"),
+            bySystem.toSet()
+        )
     }
 }

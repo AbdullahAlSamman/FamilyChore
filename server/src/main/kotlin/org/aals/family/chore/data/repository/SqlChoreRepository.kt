@@ -5,9 +5,11 @@ import org.aals.family.chore.core.domain.model.ChoreStatus
 import co.touchlab.kermit.Logger
 import org.aals.family.chore.core.domain.model.ChoreProof
 import org.aals.family.chore.core.domain.model.ProofOutcome
+import org.aals.family.chore.core.domain.usecase.chorePointsTransaction
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
+import org.aals.family.chore.domain.repository.AddTransactionResult
 import org.aals.family.chore.domain.repository.ChoreRepository
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -66,7 +68,7 @@ class SqlChoreRepository(
                 )
             }
 
-    override suspend fun createChore(chore: Chore): Chore = dbQuery {
+    override suspend fun createChore(chore: Chore, actorId: String): Chore = dbQuery {
         ChoresTable.insert {
             it[id] = chore.id
             it[familyId] = chore.familyId
@@ -89,6 +91,7 @@ class SqlChoreRepository(
             it[dueDate] = chore.dueDate
             it[proofFileId] = chore.proofFileId
         }
+        recordChoreAudit(logger, chore.familyId, chore.id, actorId, ChoreAuditAction.CREATED, toStatus = chore.status)
         chore
     }
 
@@ -96,7 +99,7 @@ class SqlChoreRepository(
         choreId: String,
         familyId: String,
         newStatus: ChoreStatus,
-        adminId: String?,
+        actorId: String,
         expectedStatus: ChoreStatus?
     ): Boolean = dbQuery {
         val current = ChoresTable.selectAll()
@@ -119,6 +122,16 @@ class SqlChoreRepository(
             it[updatedAt] = now
         } > 0
 
+        // Same transaction: status, points and audit row are stored together or not at all.
+        if (updated && previousStatus != newStatus) {
+            recordChoreAudit(logger, familyId, choreId, actorId, ChoreAuditAction.STATUS_CHANGED, previousStatus, newStatus)
+            chorePointsTransaction(current.toChore(emptyMap()), newStatus, actorId, now)?.let { points ->
+                if (recordTransaction(points) != AddTransactionResult.Created) {
+                    logger.e { "Points of chore $choreId (family $familyId) not recorded: transaction id already in use" }
+                }
+            }
+        }
+
         // Same transaction: the history row always matches the chore's status.
         val outcome = when {
             !updated || previousStatus == newStatus || currentProof.isNullOrBlank() -> null
@@ -135,42 +148,67 @@ class SqlChoreRepository(
             }) {
                 it[this.outcome] = outcome.name
                 it[decidedAt] = now
-                it[decidedBy] = adminId
+                it[decidedBy] = actorId
             }
-            logger.i { "Proof $currentProof of chore $choreId (family $familyId) -> $outcome by ${adminId ?: "unknown"} (rows: $marked)" }
+            logger.i { "Proof $currentProof of chore $choreId (family $familyId) -> $outcome by $actorId (rows: $marked)" }
         }
         updated
     }
 
-    override suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String): Boolean = dbQuery {
+    override suspend fun updateChoreIcon(
+        choreId: String,
+        familyId: String,
+        iconName: String,
+        actorId: String
+    ): Boolean = dbQuery {
+        val current = ChoresTable.selectAll()
+            .where { (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }
+            .singleOrNull() ?: return@dbQuery false
         ChoresTable.update({ (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }) {
             it[this.iconName] = iconName
             it[updatedAt] = System.currentTimeMillis()
-        } > 0
+        }
+        recordIconChange(familyId, choreId, actorId, current[ChoresTable.iconName], iconName)
+        true
     }
 
     override suspend fun updateInstanceIcons(
         templateId: String,
         familyId: String,
         oldIconName: String?,
-        newIconName: String
+        newIconName: String,
+        actorId: String
     ): Int = dbQuery {
         val replaceable = ChoresTable.iconName.isNull().let { none ->
             if (oldIconName == null) none else none or (ChoresTable.iconName eq oldIconName)
         }
-        ChoresTable.update({
-            (ChoresTable.parentChoreId eq templateId) and (ChoresTable.familyId eq familyId) and replaceable
-        }) {
-            it[iconName] = newIconName
-            it[updatedAt] = System.currentTimeMillis()
+        val instances = ChoresTable.selectAll()
+            .where { (ChoresTable.parentChoreId eq templateId) and (ChoresTable.familyId eq familyId) and replaceable }
+            .map { it[ChoresTable.id] to it[ChoresTable.iconName] }
+        instances.forEach { (id, previous) ->
+            ChoresTable.update({ (ChoresTable.id eq id) and (ChoresTable.familyId eq familyId) }) {
+                it[iconName] = newIconName
+                it[updatedAt] = System.currentTimeMillis()
+            }
+            recordIconChange(familyId, id, actorId, previous, newIconName)
         }
+        instances.size
     }
+
+    private fun recordIconChange(familyId: String, choreId: String, actorId: String, previous: String?, current: String) =
+        recordChoreAudit(
+            logger, familyId, choreId, actorId, ChoreAuditAction.ICON_CHANGED, detail = "${previous ?: "none"} -> $current"
+        )
 
     override suspend fun updateChoreProof(
         choreId: String,
         familyId: String,
-        proofFileId: String
+        proofFileId: String,
+        actorId: String
     ): Boolean = dbQuery {
+        val previousStatus = ChoresTable.selectAll()
+            .where { (ChoresTable.id eq choreId) and (ChoresTable.familyId eq familyId) }
+            .singleOrNull()?.let { ChoreStatus.valueOf(it[ChoresTable.status]) }
         val updated = ChoresTable.update({ 
             (ChoresTable.id eq choreId) and 
             (ChoresTable.familyId eq familyId) and 
@@ -189,7 +227,10 @@ class SqlChoreRepository(
                 it[uploadedAt] = System.currentTimeMillis()
                 it[outcome] = ProofOutcome.SUBMITTED.name
             }
-            logger.i { "Proof $proofFileId submitted for chore $choreId (family $familyId)" }
+            recordChoreAudit(
+                logger, familyId, choreId, actorId, ChoreAuditAction.PROOF_SUBMITTED,
+                previousStatus, ChoreStatus.PENDING_APPROVAL, detail = proofFileId
+            )
         }
         updated
     }

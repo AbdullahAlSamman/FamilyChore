@@ -23,6 +23,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.data.local.ChoreAuditTable
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.repository.SqlChoreRepository
@@ -50,7 +51,7 @@ class PhotoProofRoutesTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable) }
         fixture.insert()
         repository = SqlChoreRepository()
         storage = LocalDiskFileStorage(File(testDir, "storage"))
@@ -60,7 +61,8 @@ class PhotoProofRoutesTest {
                     id = "c1", familyId = "f1", name = "Dishes", description = null, points = 5,
                     status = ChoreStatus.PENDING, assignedTo = "u1", createdBy = "p1",
                     createdAt = 1L, updatedAt = 1L, requiresPhotoProof = true
-                )
+                ),
+                actorId = "p1"
             )
         }
     }
@@ -100,7 +102,7 @@ class PhotoProofRoutesTest {
     fun `declined and new proofs both stay downloadable`() = testApplication {
         setUpRoutes()
         val first = upload("first.jpg")
-        repository.updateChoreStatus("c1", "f1", ChoreStatus.PENDING, adminId = "p1") // parent declines
+        repository.updateChoreStatus("c1", "f1", ChoreStatus.PENDING, actorId = "p1") // parent declines
         val second = upload("second.jpg")
 
         assertNotEquals(first, second)

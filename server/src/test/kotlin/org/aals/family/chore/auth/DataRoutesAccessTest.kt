@@ -43,6 +43,7 @@ import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
+import org.aals.family.chore.data.local.ChoreAuditTable
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.TransactionsTable
@@ -78,13 +79,13 @@ class DataRoutesAccessTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, TransactionsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable, TransactionsTable) }
         fixture.insert()
         storage = LocalDiskFileStorage(File(testDir, "storage"))
         runBlocking {
-            chores.createChore(chore("c1", assignedTo = "u1"))
-            chores.createChore(chore("c2", assignedTo = "u2"))
-            chores.createChore(chore("photo", assignedTo = "u1", requiresPhotoProof = true))
+            chores.createChore(chore("c1", assignedTo = "u1"), "p1")
+            chores.createChore(chore("c2", assignedTo = "u2"), "p1")
+            chores.createChore(chore("photo", assignedTo = "u1", requiresPhotoProof = true), "p1")
         }
     }
 

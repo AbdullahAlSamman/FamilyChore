@@ -20,6 +20,7 @@ import org.aals.family.chore.feature.auth.presentation.navigation.authGraph
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardGraph
 import org.aals.family.chore.feature.dashboard.presentation.navigation.dashboardGraph
 import org.aals.family.chore.feature.dashboard.presentation.navigation.navigateToDashboardFor
+import org.aals.family.chore.presentation.LoadingScreen
 import org.aals.family.chore.presentation.MainEvent
 import org.aals.family.chore.presentation.MainState
 import org.aals.family.chore.presentation.MainViewModel
@@ -70,9 +71,7 @@ fun App(
         key(language) {
             MaterialTheme {
                 when (val currentMainState = state) {
-                    MainState.Loading -> {
-                        // You might want to show a splash screen or loader here
-                    }
+                    MainState.Loading -> LoadingScreen()
                     is MainState.Success -> {
                         val authStartDestination = currentMainState.startDestination
                         NavHost(

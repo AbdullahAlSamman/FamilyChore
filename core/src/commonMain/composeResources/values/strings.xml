@@ -53,6 +53,8 @@
     <string name="chore_points_negative_error">Points cannot be negative</string>
     <string name="chore_points_zero_error">Points must be greater than zero</string>
     <string name="chore_points_too_high_error">Points too high (max 1000)</string>
+    <string name="chore_assignee_missing_error">Choose a child. If there is none, add one on the Family tab first.</string>
+    <string name="chore_create_failed">Could not save the chore. Please try again.</string>
     <string name="pts">pts</string>
     <string name="pts_count">%1$d pts</string>
 

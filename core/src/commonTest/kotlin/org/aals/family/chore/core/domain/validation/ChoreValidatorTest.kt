@@ -115,6 +115,24 @@ class ChoreValidatorTest {
         assertThat(result).isEqualTo(ChoreValidationError.AssigneeError.MISSING)
     }
 
+    // --- validatePoints as typed ---
+
+    @Test
+    fun `typed points must be a whole number`() {
+        listOf("", " ", "ten", "1.5", "99999999999").forEach {
+            assertThat(ChoreValidator.validatePoints(it)).isEqualTo(ChoreValidationError.PointsError.INVALID_NUMBER)
+        }
+    }
+
+    @Test
+    fun `typed points follow the same limits as numbers`() {
+        assertThat(ChoreValidator.validatePoints(" 10 ")).isNull()
+        assertThat(ChoreValidator.validatePoints("1000")).isNull()
+        assertThat(ChoreValidator.validatePoints("0")).isEqualTo(ChoreValidationError.PointsError.ZERO)
+        assertThat(ChoreValidator.validatePoints("-1")).isEqualTo(ChoreValidationError.PointsError.NEGATIVE)
+        assertThat(ChoreValidator.validatePoints("1001")).isEqualTo(ChoreValidationError.PointsError.TOO_HIGH)
+    }
+
     // --- validateIconName ---
 
     @Test

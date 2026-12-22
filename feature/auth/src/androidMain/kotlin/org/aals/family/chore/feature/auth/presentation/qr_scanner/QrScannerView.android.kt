@@ -10,6 +10,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import co.touchlab.kermit.Logger
@@ -34,7 +35,10 @@ actual fun QrScannerView(
 
     AndroidView(
         factory = { ctx ->
-            val previewView = PreviewView(ctx)
+            val previewView = PreviewView(ctx).apply {
+                // The default surface ignores clipping and is drawn over the text below the preview.
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            }
             // Context comes from the AndroidView factory, not LocalContext.
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener({
@@ -79,6 +83,6 @@ actual fun QrScannerView(
             }, mainExecutor)
             previewView
         },
-        modifier = modifier
+        modifier = modifier.clipToBounds()
     )
 }

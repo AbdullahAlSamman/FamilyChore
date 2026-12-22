@@ -68,6 +68,12 @@ object ChoreValidator {
         }
     }
 
+    /** Validates points as typed: anything that is not a whole number is [ChoreValidationError.PointsError.INVALID_NUMBER]. */
+    fun validatePoints(points: String): ChoreValidationError.PointsError? {
+        val number = points.trim().toIntOrNull() ?: return ChoreValidationError.PointsError.INVALID_NUMBER
+        return validatePoints(number)
+    }
+
     /** Validates an optional icon name: null or at most [ICON_NAME_MAX_LENGTH] characters. */
     fun validateIconName(iconName: String?): ChoreValidationError.IconNameError? =
         if (iconName != null && iconName.length > ICON_NAME_MAX_LENGTH) ChoreValidationError.IconNameError.TOO_LONG else null

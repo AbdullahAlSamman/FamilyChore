@@ -262,6 +262,24 @@ class SqlChoreRepositoryTest {
     }
 
     @Test
+    fun `a submission sent by a parent's session names the child it was for`() = runBlocking {
+        createChore()
+
+        repository.updateChoreStatus("c1", "f1", ChoreStatus.PENDING_APPROVAL, "p1")
+        repository.updateChoreStatus("c1", "f1", ChoreStatus.PENDING, "p1")
+        repository.updateChoreStatus("c1", "f1", ChoreStatus.PENDING_APPROVAL, "u1")
+
+        assertEquals(
+            listOf(
+                AuditRow("p1", "STATUS_CHANGED", "PENDING", "PENDING_APPROVAL", "on behalf of u1"),
+                AuditRow("p1", "STATUS_CHANGED", "PENDING_APPROVAL", "PENDING", null),
+                AuditRow("u1", "STATUS_CHANGED", "PENDING", "PENDING_APPROVAL", null),
+            ),
+            audit().drop(1)
+        )
+    }
+
+    @Test
     fun `a change that does not happen is not audited`() = runBlocking {
         createChore(status = ChoreStatus.PENDING_APPROVAL)
 

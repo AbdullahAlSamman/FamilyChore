@@ -153,7 +153,7 @@ object ChoreAuditTable : Table("chore_audit") {
     val action = varchar("action", 20)
     val fromStatus = varchar("from_status", 20).nullable()
     val toStatus = varchar("to_status", 20).nullable()
-    /** Proof file, or the old and new icon. */
+    /** Proof file, the old and new icon, or whose work someone else's session submitted. */
     val detail = text("detail").nullable()
     val createdAt = long("created_at")
 

@@ -125,7 +125,12 @@ class SqlChoreRepository(
 
         // Same transaction: status, points and audit row are stored together or not at all.
         if (updated && previousStatus != newStatus) {
-            recordChoreAudit(logger, familyId, choreId, actorId, ChoreAuditAction.STATUS_CHANGED, previousStatus, newStatus)
+            // A parent's session also sends a child's submission that was still queued on a shared device.
+            val assignee = current[ChoresTable.assignedTo]
+            val submittedFor = "on behalf of $assignee".takeIf { newStatus in REVIEWABLE && previousStatus in REDO && actorId != assignee }
+            recordChoreAudit(
+                logger, familyId, choreId, actorId, ChoreAuditAction.STATUS_CHANGED, previousStatus, newStatus, submittedFor
+            )
             chorePointsTransaction(current.toChore(emptyMap()), newStatus, actorId, now)?.let { points ->
                 if (!recordPoints) {
                     logger.i { "Points of chore $choreId (family $familyId) left to the older app of $actorId, which posts them" }

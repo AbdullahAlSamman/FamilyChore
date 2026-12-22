@@ -14,7 +14,7 @@ interface TransactionRepository {
     /** Sends queued transactions, then pulls the family's transactions into Room. */
     suspend fun syncTransactions(familyId: String): Result<Unit, DataError>
 
-    /** Saves and sends [transaction] like a chore create; with [awaits], only after the server confirms that status. */
+    /** Saves and sends [transaction]; with [awaits] it is never sent, as the server records the points of a decision. */
     suspend fun addTransaction(
         transaction: Transaction,
         awaits: ChoreStatusConfirmation? = null

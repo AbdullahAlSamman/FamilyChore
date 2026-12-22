@@ -262,13 +262,13 @@ fun ParentTasksContent(
                                         }
                                     }
                                     Button(
-                                        onClick = { onAction(DashboardAction.ApproveChore(chore.id, chore.assignedTo)) },
+                                        onClick = { onAction(DashboardAction.ApproveChore(chore.id)) },
                                         enabled = state.shared.canModify,
                                     ) {
                                         Text(stringResource(Res.string.approve))
                                     }
                                     Button(
-                                        onClick = { onAction(DashboardAction.DeclineChore(chore.id, chore.assignedTo)) },
+                                        onClick = { onAction(DashboardAction.DeclineChore(chore.id)) },
                                         enabled = state.shared.canModify,
                                     ) {
                                         Text(stringResource(Res.string.decline))

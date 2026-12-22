@@ -156,7 +156,7 @@ class DashboardDisconnectedTest {
         connectivityRepository.isServerReachable.value = false
 
         viewModel.events.test {
-            viewModel.onAction(DashboardAction.ApproveChore("c1", child.id))
+            viewModel.onAction(DashboardAction.ApproveChore("c1"))
             val event = awaitItem()
             assertThat(event).isMessage(Res.string.connectivity_action_blocked)
         }

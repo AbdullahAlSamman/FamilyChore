@@ -120,7 +120,7 @@ fun Route.photoProofRoutes(
 
             val savedFileId = fileId
             if (savedFileId != null) {
-                val updated = choreRepository.updateChoreProof(choreId, familyId, savedFileId)
+                val updated = choreRepository.updateChoreProof(choreId, familyId, savedFileId, caller.userId)
                 if (!updated) {
                     fileStorage.deleteFile(savedFileId)
                     return@post call.respond(

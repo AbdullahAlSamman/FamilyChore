@@ -16,7 +16,7 @@ data class TransactionEntity(
     val note: String?,
     // Pending sync, local only: PENDING_CREATE until the server confirms it.
     val syncState: String = SyncState.SYNCED.name,
-    // Chore status the server must confirm before this is sent; see ChoreStatusConfirmation.
+    // Chore status the server must confirm for this to stay; see ChoreStatusConfirmation.
     val awaitsChoreId: String? = null,
     val awaitsChoreStatus: String? = null
 )

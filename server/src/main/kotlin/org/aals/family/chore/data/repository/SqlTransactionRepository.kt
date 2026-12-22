@@ -32,39 +32,7 @@ class SqlTransactionRepository : TransactionRepository {
     }
 
     override suspend fun addTransaction(transaction: Transaction): AddTransactionResult = dbQuery {
-        // Check and insert in one DB transaction so a retry never adds points twice.
-        val existingFamilyId = TransactionsTable.selectAll().where { TransactionsTable.id eq transaction.id }
-            .singleOrNull()
-            ?.get(TransactionsTable.familyId)
-        when {
-            existingFamilyId == transaction.familyId -> {
-                Logger.i { "Transaction ${transaction.id} already recorded for family ${transaction.familyId}; retry ignored" }
-                AddTransactionResult.AlreadyRecorded
-            }
-            existingFamilyId != null -> {
-                Logger.w { "Transaction id ${transaction.id} belongs to another family; refused for family ${transaction.familyId}" }
-                AddTransactionResult.IdInUse
-            }
-            else -> {
-                Logger.d { "Recording transaction in DB: ${transaction.id}" }
-                TransactionsTable.insert {
-                    it[id] = transaction.id
-                    it[familyId] = transaction.familyId
-                    it[userId] = transaction.userId
-                    it[adminId] = transaction.adminId
-                    it[amount] = transaction.amount
-                    it[type] = transaction.type.name
-                    it[timestamp] = transaction.timestamp
-                    it[note] = transaction.note
-                }
-
-                // Update user's total points
-                UsersTable.update({ UsersTable.id eq transaction.userId }) {
-                    it[points] = points + transaction.amount
-                }
-                AddTransactionResult.Created
-            }
-        }
+        recordTransaction(transaction)
     }
 
     private fun ResultRow.toTransaction() = Transaction(
@@ -77,4 +45,41 @@ class SqlTransactionRepository : TransactionRepository {
         timestamp = this[TransactionsTable.timestamp],
         note = this[TransactionsTable.note]
     )
+}
+
+/** Call inside a DB transaction, so the row, the points and the caller's own change succeed or fail together. */
+internal fun recordTransaction(transaction: Transaction): AddTransactionResult {
+    val existingFamilyId = TransactionsTable.selectAll().where { TransactionsTable.id eq transaction.id }
+        .singleOrNull()
+        ?.get(TransactionsTable.familyId)
+    return when {
+        existingFamilyId == transaction.familyId -> {
+            Logger.i { "Transaction ${transaction.id} already recorded for family ${transaction.familyId}; retry ignored" }
+            AddTransactionResult.AlreadyRecorded
+        }
+        existingFamilyId != null -> {
+            Logger.w { "Transaction id ${transaction.id} belongs to another family; refused for family ${transaction.familyId}" }
+            AddTransactionResult.IdInUse
+        }
+        else -> {
+            TransactionsTable.insert {
+                it[id] = transaction.id
+                it[familyId] = transaction.familyId
+                it[userId] = transaction.userId
+                it[adminId] = transaction.adminId
+                it[amount] = transaction.amount
+                it[type] = transaction.type.name
+                it[timestamp] = transaction.timestamp
+                it[note] = transaction.note
+            }
+            UsersTable.update({ (UsersTable.id eq transaction.userId) and (UsersTable.familyId eq transaction.familyId) }) {
+                it[points] = points + transaction.amount
+            }
+            Logger.i {
+                "Recorded transaction ${transaction.id} (family ${transaction.familyId}): ${transaction.amount} points, " +
+                    "${transaction.type} for ${transaction.userId} by ${transaction.adminId ?: "unknown"}"
+            }
+            AddTransactionResult.Created
+        }
+    }
 }

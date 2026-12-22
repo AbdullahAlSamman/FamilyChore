@@ -30,7 +30,7 @@ object DatabaseFactory {
         Database.connect(dataSource)
 
         transaction {
-            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, AuthTokensTable)
+            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, ChoreAuditTable, AuthTokensTable)
         }
     }
 
@@ -135,6 +135,27 @@ object ChoreProofsTable : Table("chore_proofs") {
     val outcome = varchar("outcome", 20)
     val decidedAt = long("decided_at").nullable()
     val decidedBy = varchar("decided_by", 50).nullable()
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        index(isUnique = false, familyId, choreId)
+    }
+}
+
+/** Who did what to a chore, written in the DB transaction of the change. Rows are never changed or deleted. */
+object ChoreAuditTable : Table("chore_audit") {
+    val id = varchar("id", 50)
+    val familyId = varchar("family_id", 50) references FamiliesTable.id
+    val choreId = varchar("chore_id", 50)
+    // No reference to users: the chore job acts as SYSTEM_ACTOR_ID.
+    val actorId = varchar("actor_id", 50)
+    val action = varchar("action", 20)
+    val fromStatus = varchar("from_status", 20).nullable()
+    val toStatus = varchar("to_status", 20).nullable()
+    /** Proof file, or the old and new icon. */
+    val detail = text("detail").nullable()
+    val createdAt = long("created_at")
 
     override val primaryKey = PrimaryKey(id)
 

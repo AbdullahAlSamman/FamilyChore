@@ -152,7 +152,7 @@ fun Route.choreRoutes(
                 parentChoreId = request.parentChoreId,
                 dueDate = request.dueDate
             )
-            val createdChore = choreRepository.createChore(chore)
+            val createdChore = choreRepository.createChore(chore, caller.userId)
             val choreDto = createdChore.toDto()
             sessionManager.broadcastChoreUpdate(familyId, choreDto)
             // Children only see instances: make today's now, not at the next timed run.
@@ -206,7 +206,7 @@ fun Route.choreRoutes(
                 choreId = choreId,
                 familyId = familyId,
                 newStatus = request.newStatus,
-                adminId = caller.userId,
+                actorId = caller.userId,
                 expectedStatus = existingChore.status
             )
 
@@ -222,15 +222,14 @@ fun Route.choreRoutes(
             choreRepository.getChoresByFamily(familyId).find { it.id == choreId }?.let {
                 sessionManager.broadcastChoreUpdate(familyId, it.toDto())
             }
-            Logger.i { "Chore $choreId (family $familyId): ${existingChore.status} -> ${request.newStatus} by ${caller.role} ${caller.userId}" }
             call.respond(HttpStatusCode.OK)
         }
 
         post("/{choreId}/image") {
             val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val choreId = call.parameters["choreId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
-            call.requireParent(familyId) ?: return@post
-            
+            val caller = call.requireParent(familyId) ?: return@post
+
             val chores = choreRepository.getChoresByFamily(familyId)
             val chore = chores.find { it.id == choreId }
             if (chore == null) {
@@ -277,7 +276,7 @@ fun Route.choreRoutes(
             }
 
             val newIconName = File(savedFileId).name
-            if (!choreRepository.updateChoreIcon(choreId, familyId, newIconName)) {
+            if (!choreRepository.updateChoreIcon(choreId, familyId, newIconName, caller.userId)) {
                 fileStorage.deleteFile(savedFileId)
                 return@post call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
             }
@@ -285,7 +284,7 @@ fun Route.choreRoutes(
                 fileStorage.deleteFile("$familyId/$choreId/${File(oldIconName).name}")
             }
             // Instances made before this upload have no picture yet or the replaced one.
-            choreRepository.updateInstanceIcons(choreId, familyId, oldIconName, newIconName)
+            choreRepository.updateInstanceIcons(choreId, familyId, oldIconName, newIconName, caller.userId)
             choreRepository.getChoresByFamily(familyId)
                 .filter { it.id == choreId || (it.parentChoreId == choreId && it.iconName == newIconName) }
                 .forEach { sessionManager.broadcastChoreUpdate(familyId, it.toDto()) }

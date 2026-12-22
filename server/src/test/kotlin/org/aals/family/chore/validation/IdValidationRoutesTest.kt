@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.aals.family.chore.chore.ChoreScheduler
 import org.aals.family.chore.chore.choreRoutes
 import org.aals.family.chore.chore.sync.ChoreSessionManager
+import org.aals.family.chore.data.local.ChoreAuditTable
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.TransactionsTable
@@ -55,7 +56,7 @@ class IdValidationRoutesTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, TransactionsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable, TransactionsTable) }
         fixture.insert()
         choreRepository = SqlChoreRepository()
         transactionRepository = SqlTransactionRepository()

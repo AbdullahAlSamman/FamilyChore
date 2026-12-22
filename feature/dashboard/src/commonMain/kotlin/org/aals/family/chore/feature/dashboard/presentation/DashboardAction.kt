@@ -28,8 +28,8 @@ sealed interface DashboardAction {
     ) : ParentDashboardAction
 
     data class RequestApproval(val choreId: String) : ChildDashboardAction
-    data class ApproveChore(val choreId: String, val targetUserId: String) : ParentDashboardAction
-    data class DeclineChore(val choreId: String, val targetUserId: String) : ParentDashboardAction
+    data class ApproveChore(val choreId: String) : ParentDashboardAction
+    data class DeclineChore(val choreId: String) : ParentDashboardAction
 
     data class OnChoreNameChange(val name: String) : ParentDashboardAction
     data class OnChorePointsChange(val points: String) : ParentDashboardAction

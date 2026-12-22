@@ -72,13 +72,13 @@ class ChoreScheduler(
                 choreId = missed.id,
                 familyId = familyId,
                 newStatus = ChoreStatus.REJECTED,
-                adminId = SYSTEM_ACTOR_ID,
+                actorId = SYSTEM_ACTOR_ID,
                 expectedStatus = missed.status
             ).also { if (it) broadcast(familyId, missed.id) }
         }
         val created = plan.newInstances.count { instance ->
             if (choreRepository.getChoreById(instance.id) != null) return@count false
-            choreRepository.createChore(instance)
+            choreRepository.createChore(instance, SYSTEM_ACTOR_ID)
             broadcast(familyId, instance.id)
             true
         }

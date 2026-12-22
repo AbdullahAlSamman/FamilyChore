@@ -24,6 +24,7 @@ import org.aals.family.chore.auth.TestFamilies
 import org.aals.family.chore.auth.configureAuthentication
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.data.local.ChoreAuditTable
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.repository.SqlChoreRepository
@@ -53,7 +54,7 @@ class RecurringChoreRoutesTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable) }
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable) }
         fixture.insert()
     }
 
@@ -147,7 +148,7 @@ class RecurringChoreRoutesTest {
     fun `replacing the template's picture keeps an instance's own icon`() = choreApp {
         createChore("DAILY")
         val own = instances().first().id
-        chores.updateChoreIcon(own, "f1", "bundled:clean")
+        chores.updateChoreIcon(own, "f1", "bundled:clean", "p1")
 
         uploadPicture(byteArrayOf(1, 2, 3))
 

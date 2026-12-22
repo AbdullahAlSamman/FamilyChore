@@ -2,8 +2,11 @@ package org.aals.family.chore.feature.dashboard.presentation
 
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.chore_create_failed
 import familychore.core.generated.resources.chore_update_failed
 import familychore.core.generated.resources.chore_update_not_on_server
+import familychore.core.generated.resources.day_monday
+import familychore.core.generated.resources.day_sunday
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -11,6 +14,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +27,7 @@ import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
 import org.aals.family.chore.core.domain.util.localMinutesOfDay
+import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
@@ -38,6 +43,8 @@ import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
 import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
+import org.aals.family.chore.core.presentation.UiText
+import org.aals.family.chore.feature.dashboard.presentation.components.weekdayChips
 import org.aals.family.chore.feature.dashboard.presentation.navigation.BehaviorRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTodayRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.HistoryRoute
@@ -348,144 +355,270 @@ class ParentDashboardViewModelTest {
 
     @Test
     fun `a custom picture is attached after the create - never sent as a temp path`() = runTest {
+        viewModel.onAction(DashboardAction.OpenAddChore)
         viewModel.onAction(DashboardAction.OnChoreImagePicked(NEW_CHORE_ID, byteArrayOf(1, 2, 3)))
-
-        viewModel.onAction(DashboardAction.CreateChore(name = "Wash Dishes", points = 20, description = null, assignedTo = "child1"))
+        viewModel.onAction(DashboardAction.OnChoreNameChange("Wash Dishes"))
+        viewModel.onAction(DashboardAction.CreateChore)
 
         val created = choreRepository.createdChores.single()
         assertThat(created.iconName).isNull()
         assertThat(choreRepository.savedImagePaths).containsExactly(created.id to "/temp/fake_chore.jpg")
+        assertThat(choreRepository.clearedTempImages.isEmpty()).isTrue() // the attach still needs the file
+    }
+
+    private fun parentRole() = (viewModel.state.value as DashboardState.Success<ParentRoleState>).role
+
+    private fun openAddChore() = parentRole().addChore as AddChoreState.Open
+
+    /** Opens the Add Chore form and types a name and points. */
+    private fun fillAddChore(name: String = "Wash Dishes", points: String = "20") {
+        viewModel.onAction(DashboardAction.OpenAddChore)
+        viewModel.onAction(DashboardAction.OnChoreNameChange(name))
+        viewModel.onAction(DashboardAction.OnChorePointsChange(points))
     }
 
     @Test
-    fun `CreateChore action adds chore to repository`() = runTest {
-        viewModel.state.test {
-            awaitItem() // Initial state
-            val action = DashboardAction.CreateChore(
-                name = "Wash Dishes",
-                points = 20,
-                description = null,
-                assignedTo = "child1"
-            )
-            viewModel.onAction(action)
-            
-            assertThat(choreRepository.createdChores.size).isEqualTo(1)
-            assertThat(choreRepository.createdChores[0].name).isEqualTo("Wash Dishes")
-            assertThat(choreRepository.createdChores[0].assignedTo).isEqualTo("child1")
-            assertIsServerSafeUuid(choreRepository.createdChores[0].id)
+    fun `CreateChore saves the form and closes it`() = runTest {
+        fillAddChore(name = " Wash Dishes ", points = "20")
+        viewModel.onAction(DashboardAction.SelectAssignee("child2"))
+        viewModel.onAction(DashboardAction.OnChoreRequiresPhotoProofToggle(true))
 
-            val successState = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(successState.shared.chores.any { it.name == "Wash Dishes" }).isEqualTo(true)
-            cancelAndIgnoreRemainingEvents()
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        val created = choreRepository.createdChores.single()
+        assertThat(created.name).isEqualTo("Wash Dishes")
+        assertThat(created.points).isEqualTo(20)
+        assertThat(created.assignedTo).isEqualTo("child2")
+        assertThat(created.requiresPhotoProof).isTrue()
+        assertIsServerSafeUuid(created.id)
+        assertThat(parentRole().addChore).isEqualTo(AddChoreState.Closed)
+        val shared = (viewModel.state.value as DashboardState.Success<ParentRoleState>).shared
+        assertThat(shared.chores.any { it.name == "Wash Dishes" }).isTrue()
+    }
+
+    @Test
+    fun `the form is empty when it is opened again after a save`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        viewModel.onAction(DashboardAction.OpenAddChore)
+
+        assertThat(openAddChore()).isEqualTo(AddChoreState.Open())
+    }
+
+    @Test
+    fun `an invalid name keeps the form open with what was typed`() = runTest {
+        listOf("", "123", "a!b").forEach { name ->
+            fillAddChore(name = name)
+            viewModel.onAction(DashboardAction.CreateChore)
+
+            assertThat(openAddChore().form.nameError != null).isTrue()
+            assertThat(openAddChore().form.name).isEqualTo(name)
+            assertThat(openAddChore().form.points).isEqualTo("20")
         }
+        assertThat(choreRepository.createdChores.isEmpty()).isTrue()
     }
 
     @Test
-    fun `CreateChore with empty name shows error`() = runTest {
-        viewModel.state.test {
-            awaitItem() // Initial state
-            val action = DashboardAction.CreateChore(
-                name = "",
-                points = 20,
-                description = null,
-                assignedTo = "child1"
-            )
-            viewModel.onAction(action)
-            
-            val state = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.addChoreForm.nameError != null).isEqualTo(true)
-            assertThat(choreRepository.createdChores.isEmpty()).isEqualTo(true)
-            cancelAndIgnoreRemainingEvents()
+    fun `invalid points keep the form open with what was typed`() = runTest {
+        listOf("0", "", "1001", "-1", "ten").forEach { points ->
+            fillAddChore(points = points)
+            viewModel.onAction(DashboardAction.CreateChore)
+
+            assertThat(openAddChore().form.pointsError != null).isTrue()
+            assertThat(openAddChore().form.points).isEqualTo(points)
+            assertThat(openAddChore().form.name).isEqualTo("Wash Dishes")
         }
+        assertThat(choreRepository.createdChores.isEmpty()).isTrue()
     }
 
     @Test
-    fun `CreateChore with zero points shows error`() = runTest {
-        viewModel.state.test {
-            awaitItem() // Initial state
-            val action = DashboardAction.CreateChore(
-                name = "Valid Name",
-                points = 0,
-                description = null,
-                assignedTo = "child1"
-            )
-            viewModel.onAction(action)
-            
-            val state = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.addChoreForm.pointsError != null).isEqualTo(true)
-            assertThat(choreRepository.createdChores.isEmpty()).isEqualTo(true)
-            cancelAndIgnoreRemainingEvents()
+    fun `typing clears the error of that field`() = runTest {
+        fillAddChore(name = "", points = "0")
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        viewModel.onAction(DashboardAction.OnChoreNameChange("A"))
+        assertThat(openAddChore().form.nameError).isNull()
+        assertThat(openAddChore().form.pointsError != null).isTrue()
+
+        viewModel.onAction(DashboardAction.OnChorePointsChange("5"))
+        assertThat(openAddChore().form.pointsError).isNull()
+    }
+
+    @Test
+    fun `a failed create keeps the form with an error and can be sent again`() = runTest {
+        choreRepository.createError = DataError.Network.VALIDATION_ERROR
+        fillAddChore()
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        val failed = openAddChore()
+        assertThat(failed.form.name).isEqualTo("Wash Dishes")
+        assertThat(failed.isSaving).isEqualTo(false)
+        assertThat((failed.submitError as UiText.StringResource).id).isEqualTo(Res.string.chore_create_failed)
+
+        choreRepository.createError = null
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(choreRepository.createdChores.size).isEqualTo(1)
+        assertThat(parentRole().addChore).isEqualTo(AddChoreState.Closed)
+    }
+
+    @Test
+    fun `while saving a second tap - an edit and a dismiss are ignored`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        choreRepository.createGate = gate
+        fillAddChore()
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(openAddChore().isSaving).isTrue()
+
+        viewModel.onAction(DashboardAction.CreateChore)
+        viewModel.onAction(DashboardAction.OnChoreNameChange("Other"))
+        viewModel.onAction(DashboardAction.DismissAddChore)
+        assertThat(openAddChore().form.name).isEqualTo("Wash Dishes")
+
+        gate.complete(Unit)
+        assertThat(choreRepository.createdChores.map { it.name }).containsExactly("Wash Dishes")
+        assertThat(parentRole().addChore).isEqualTo(AddChoreState.Closed)
+    }
+
+    @Test
+    fun `dismissing the form clears it and deletes the draft picture`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreImagePicked(NEW_CHORE_ID, byteArrayOf(1, 2, 3)))
+
+        viewModel.onAction(DashboardAction.DismissAddChore)
+
+        assertThat(parentRole().addChore).isEqualTo(AddChoreState.Closed)
+        assertThat(choreRepository.clearedTempImages).containsExactly("/temp/fake_chore.jpg")
+        viewModel.onAction(DashboardAction.OpenAddChore)
+        assertThat(openAddChore()).isEqualTo(AddChoreState.Open())
+    }
+
+    @Test
+    fun `choosing a preset replaces and deletes the draft picture`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreImagePicked(NEW_CHORE_ID, byteArrayOf(1, 2, 3)))
+
+        viewModel.onAction(DashboardAction.SelectChorePreset(NEW_CHORE_ID, "dishes"))
+
+        assertThat(openAddChore().form.iconName).isEqualTo("bundled:dishes")
+        assertThat(openAddChore().form.tempImagePath).isNull()
+        assertThat(choreRepository.clearedTempImages).containsExactly("/temp/fake_chore.jpg")
+    }
+
+    @Test
+    fun `a refresh keeps the open form`() = runTest {
+        fillAddChore()
+
+        viewModel.onAction(DashboardAction.Refresh)
+
+        assertThat(openAddChore().form.name).isEqualTo("Wash Dishes")
+    }
+
+    @Test
+    fun `without a child the chore is not saved and never goes to the parent`() = runTest {
+        authRepository.familyMembers = mutableListOf(User("parent1", "family1", "Parent", UserRole.PARENT))
+        viewModel.onAction(DashboardAction.Refresh)
+        assertThat(parentRole().selectedAssigneeId).isNull()
+
+        fillAddChore()
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        assertThat(openAddChore().form.assigneeError != null).isTrue()
+        assertThat(choreRepository.createdChores.isEmpty()).isTrue()
+    }
+
+    @Test
+    fun `the first child added is selected and clears the way to save`() = runTest {
+        val parent = User("parent1", "family1", "Parent", UserRole.PARENT)
+        authRepository.familyMembers = mutableListOf(parent)
+        viewModel.onAction(DashboardAction.Refresh)
+
+        authRepository.familyMembers = mutableListOf(parent, User("child9", "family1", "Zoe", UserRole.CHILD))
+        viewModel.onAction(DashboardAction.Refresh)
+        assertThat(parentRole().selectedAssigneeId).isEqualTo("child9")
+
+        fillAddChore()
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(choreRepository.createdChores.single().assignedTo).isEqualTo("child9")
+    }
+
+    @Test
+    fun `a refresh keeps the chosen child - also when the members cannot be loaded`() = runTest {
+        viewModel.onAction(DashboardAction.SelectAssignee("child2"))
+        viewModel.onAction(DashboardAction.Refresh)
+        assertThat(parentRole().selectedAssigneeId).isEqualTo("child2")
+
+        authRepository.familyMembers = mutableListOf()
+        viewModel.onAction(DashboardAction.Refresh)
+        assertThat(parentRole().selectedAssigneeId).isEqualTo("child2")
+    }
+
+    @Test
+    fun `choosing a child clears the assignee error`() = runTest {
+        authRepository.familyMembers = mutableListOf(User("parent1", "family1", "Parent", UserRole.PARENT))
+        viewModel.onAction(DashboardAction.Refresh)
+        fillAddChore()
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        viewModel.onAction(DashboardAction.SelectAssignee("child1"))
+
+        assertThat(openAddChore().form.assigneeError).isNull()
+    }
+
+    @Test
+    fun `a weekly chore stores ISO days`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.WEEKLY))
+        listOf(Res.string.day_sunday, Res.string.day_monday).forEach { label ->
+            viewModel.onAction(DashboardAction.OnChoreActiveDayToggle(weekdayChips.single { it.label == label }.isoDayNumber))
         }
+
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        assertThat(choreRepository.createdChores.single().activeDays).containsExactly(1, 7)
     }
 
     @Test
-    fun `OnChoreNameChange clears error`() = runTest {
-        viewModel.state.test {
-            awaitItem() // Initial state
-            
-            // Trigger error
-            viewModel.onAction(DashboardAction.CreateChore("", 10, null, "child1"))
-            awaitItem()
-            
-            // Change name
-            viewModel.onAction(DashboardAction.OnChoreNameChange("A"))
-            val state = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.addChoreForm.nameError).isEqualTo(null)
-            cancelAndIgnoreRemainingEvents()
-        }
+    fun `changing the recurrence drops the fields that are no longer shown`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.WEEKLY))
+        viewModel.onAction(DashboardAction.OnChoreActiveDayToggle(1))
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.CUSTOM))
+        viewModel.onAction(DashboardAction.OnChoreWindowStartChange("13:00"))
+        viewModel.onAction(DashboardAction.OnChoreWindowEndChange("12:00"))
+        assertThat(openAddChore().form.timeWindowError != null).isTrue()
+
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.DAILY))
+        viewModel.onAction(DashboardAction.CreateChore)
+
+        val created = choreRepository.createdChores.single()
+        assertThat(created.activeDays.isEmpty()).isTrue()
+        assertThat(created.activeWindowStart).isNull()
+        assertThat(created.activeWindowEnd).isNull()
     }
 
     @Test
-    fun `Time window validation sets error when end time is before start time`() = runTest {
-        viewModel.state.test {
-            awaitItem() // Initial state
-            
-            viewModel.onAction(DashboardAction.OnChoreWindowStartChange("13:00"))
-            awaitItem()
-            
-            viewModel.onAction(DashboardAction.OnChoreWindowEndChange("12:00"))
-            val state = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.addChoreForm.timeWindowError != null).isEqualTo(true)
-            
-            // Attempt creation - should be blocked
-            val createAction = DashboardAction.CreateChore(
-                name = "Valid Chore",
-                points = 10,
-                description = null,
-                assignedTo = "child1",
-                recurrence = org.aals.family.chore.core.domain.model.Recurrence.CUSTOM
-            )
-            viewModel.onAction(createAction)
-            assertThat(choreRepository.createdChores.isEmpty()).isEqualTo(true)
-            
-            cancelAndIgnoreRemainingEvents()
-        }
+    fun `a time window that ends before it starts blocks saving`() = runTest {
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.CUSTOM))
+        viewModel.onAction(DashboardAction.OnChoreWindowStartChange("13:00"))
+        viewModel.onAction(DashboardAction.OnChoreWindowEndChange("12:00"))
+        assertThat(openAddChore().form.timeWindowError != null).isTrue()
+
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(choreRepository.createdChores.isEmpty()).isTrue()
     }
 
     @Test
-    fun `Due date validation sets error when date is in the past`() = runTest {
+    fun `a due date in the past blocks saving`() = runTest {
         timeProvider.staticTime = 1761400000000L
-        viewModel.state.test {
-            awaitItem() // Initial state
-            
-            // Set past date
-            viewModel.onAction(DashboardAction.OnChoreDueDateChange("2020-01-01"))
-            val state = awaitItem() as DashboardState.Success<ParentRoleState>
-            assertThat(state.role.addChoreForm.dueDateError != null).isEqualTo(true)
-            
-            // Attempt creation - should be blocked
-            val createAction = DashboardAction.CreateChore(
-                name = "Past Chore",
-                points = 10,
-                description = null,
-                assignedTo = "child1",
-                recurrence = org.aals.family.chore.core.domain.model.Recurrence.CUSTOM
-            )
-            viewModel.onAction(createAction)
-            assertThat(choreRepository.createdChores.isEmpty()).isEqualTo(true)
-            
-            cancelAndIgnoreRemainingEvents()
-        }
+        fillAddChore()
+        viewModel.onAction(DashboardAction.OnChoreRecurrenceChange(Recurrence.CUSTOM))
+        viewModel.onAction(DashboardAction.OnChoreDueDateChange("2020-01-01"))
+        assertThat(openAddChore().form.dueDateError != null).isTrue()
+
+        viewModel.onAction(DashboardAction.CreateChore)
+        assertThat(choreRepository.createdChores.isEmpty()).isTrue()
     }
 
     @Test
@@ -935,6 +1068,8 @@ class ParentDashboardViewModelTest {
     fun `ShowChoreImageSourceDialog with NEW_CHORE sets choreImageTarget`() = runTest {
         viewModel.state.test {
             awaitItem() // initial
+            viewModel.onAction(DashboardAction.OpenAddChore)
+            awaitItem() // form open
             viewModel.onAction(DashboardAction.ShowChoreImageSourceDialog("NEW_CHORE"))
             val state = awaitItem() as DashboardState.Success<ParentRoleState>
             assertThat(state.role.choreImageTarget).isEqualTo("NEW_CHORE")

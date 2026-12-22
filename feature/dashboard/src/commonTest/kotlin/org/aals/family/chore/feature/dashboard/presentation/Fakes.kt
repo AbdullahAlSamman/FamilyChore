@@ -131,7 +131,13 @@ class FakeChoreRepository : ChoreRepository {
 
     override fun getChoresForFamily(familyId: String): Flow<List<Chore>> = chores
     override fun getChoresForUser(userId: String): Flow<List<Chore>> = chores
+    /** When set, creates fail with this error and nothing is stored. */
+    var createError: DataError? = null
+    /** When set, [createChore] suspends until completed, so tests can observe the saving state. */
+    var createGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun createChore(chore: Chore): Result<Unit, DataError> {
+        createGate?.await()
+        createError?.let { return Result.Error(it) }
         createdChores.add(chore)
         chores.value = chores.value + chore
         return Result.Success(Unit)
@@ -187,7 +193,10 @@ class FakeChoreRepository : ChoreRepository {
 
 
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> = Result.Success("/temp/fake_chore.jpg")
-    override suspend fun clearTempChoreImage(filePath: String) {}
+    val clearedTempImages = mutableListOf<String>()
+    override suspend fun clearTempChoreImage(filePath: String) {
+        clearedTempImages += filePath
+    }
     val savedImagePaths = mutableListOf<Pair<String, String>>()
     override suspend fun saveChoreImageFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> {
         savedImagePaths += choreId to filePath

@@ -180,7 +180,7 @@ class DashboardDisconnectedTest {
         assertThat(DashboardAction.ShowChoreImageSourceDialog("c1").changesServerData).isTrue()
         assertThat(DashboardAction.ChangeTab(BehaviorRoute).changesServerData).isFalse()
         assertThat(DashboardAction.Refresh.changesServerData).isFalse()
-        assertThat(DashboardAction.CreateChore("Dishes", 10, null, child.id).changesServerData).isTrue()
+        assertThat(DashboardAction.CreateChore.changesServerData).isTrue()
     }
 
     @Test

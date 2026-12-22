@@ -125,7 +125,6 @@ private class RecordingChoreRepository(initial: List<Chore>) : ChoreRepository {
     override fun observeRemoteChanges(familyId: String): Flow<Unit> = emptyFlow()
     override suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)
-    override suspend fun downloadChoreImage(familyId: String, choreId: String): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun clearTempChoreImage(filePath: String) = Unit
     override suspend fun saveChoreImageFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> = Result.Success(Unit)

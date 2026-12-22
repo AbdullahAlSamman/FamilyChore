@@ -4,6 +4,7 @@ import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isTrue
 import co.touchlab.kermit.Logger
@@ -16,8 +17,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import okio.FileSystem
 import okio.Path
+import okio.Path.Companion.toPath
 import okio.SYSTEM
 import org.aals.family.chore.core.data.local.ChoreImageStorage
+import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.domain.util.DataError
@@ -27,14 +30,17 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
-/** [ChoreImageRepositoryImpl.uploadSavedPicture] after a queued create. */
+/** Uploading a saved picture after a queued create, and downloading pictures made on other devices. */
 class ChoreImageRepositoryImplTest {
 
     private val fs = FileSystem.SYSTEM
     private lateinit var dir: Path
+    private val dao = FakeChoreDao()
     private val requests = mutableListOf<String>()
     private val authorizations = mutableListOf<String?>()
     private var cancelUpload = false
+    private var answer = byteArrayOf()
+    private var status = HttpStatusCode.OK
 
     @BeforeTest
     fun setUp() {
@@ -48,14 +54,14 @@ class ChoreImageRepositoryImplTest {
     }
 
     private fun repository() = ChoreImageRepositoryImpl(
-        choreDao = FakeChoreDao(),
+        choreDao = dao,
         storage = ChoreImageStorage(dir.toString()),
         remoteDataSource = ChoreDataSource(
             HttpClient(MockEngine { request ->
                 requests += request.url.encodedPath
                 authorizations += request.headers[HttpHeaders.Authorization]
                 if (cancelUpload) throw CancellationException("sync cancelled")
-                respond("", HttpStatusCode.OK)
+                respond(answer, status)
             }),
             baseUrlProvider = object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
             logger = Logger.withTag("ChoreImageRepositoryImplTest"),
@@ -92,5 +98,49 @@ class ChoreImageRepositoryImplTest {
 
         assertFailure { repository().uploadSavedPicture("family1", "c1", picture.toString(), "session") }
             .isInstanceOf(CancellationException::class)
+    }
+
+    @Test
+    fun `a picture is downloaded once under the server's name`() = runTest {
+        answer = byteArrayOf(4, 5, 6)
+
+        val first = repository().downloadPicture("family1", "c1", "uuid_c1_1.jpg")
+        val second = repository().downloadPicture("family1", "c1", "uuid_c1_1.jpg")
+
+        val path = (first as Result.Success).data.toPath()
+        assertThat(path.name).isEqualTo("uuid_c1_1.jpg")
+        assertThat(fs.read(path) { readByteArray() }.toList()).isEqualTo(listOf<Byte>(4, 5, 6))
+        assertThat(second).isEqualTo(first)
+        assertThat(requests).containsExactly("/family/family1/chores/c1/image")
+    }
+
+    @Test
+    fun `a picture the server does not have leaves no file`() = runTest {
+        status = HttpStatusCode.NotFound
+
+        val result = repository().downloadPicture("family1", "c1", "uuid_c1_1.jpg")
+
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.NOT_FOUND))
+        assertThat(fs.listRecursively(dir).filter { fs.metadata(it).isRegularFile }.toList()).isEqualTo(emptyList<Path>())
+    }
+
+    @Test
+    fun `a new picture deletes the old file only when no other chore shows it`() = runTest {
+        val shared = savedPicture()
+        listOf("t", "t_1").forEach { id ->
+            dao.upsertChore(
+                ChoreEntity(
+                    id = id, familyId = "family1", name = "Dishes", description = null, points = 1, status = "PENDING",
+                    assignedTo = "u1", createdBy = "p1", createdAt = 1L, updatedAt = 1L, iconName = shared.toString()
+                )
+            )
+        }
+
+        repository().saveCustomPicture("family1", "t_1", byteArrayOf(7))
+        assertThat(fs.exists(shared)).isTrue()
+
+        repository().saveCustomPicture("family1", "t", byteArrayOf(8))
+        assertThat(fs.exists(shared)).isFalse()
+        assertThat(fs.read(dao.chores.getValue("t").iconName!!.toPath()) { readByteArray() }.toList()).isEqualTo(listOf<Byte>(8))
     }
 }

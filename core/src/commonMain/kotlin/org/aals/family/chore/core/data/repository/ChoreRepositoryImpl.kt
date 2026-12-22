@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import okio.Path.Companion.toPath
 import kotlinx.coroutines.flow.map as flowMap
 
 class ChoreRepositoryImpl(
@@ -173,7 +174,8 @@ class ChoreRepositoryImpl(
         if (tokenStorage.getOfflineMode() == true) {
             return Result.Success(Unit)
         }
-        return syncMutex.withLock {
+        val missingPictures = mutableListOf<MissingPicture>()
+        val result = syncMutex.withLock {
             // The server gives family data only to a signed-in user; the Android worker also runs without one.
             val session = tokenStorage.getSession()
             if (session == null) {
@@ -183,11 +185,13 @@ class ChoreRepositoryImpl(
             pushPendingChores(familyId, session)
             choreDataSource.getChores(familyId)
                 .onSuccess { dtos ->
-                    dtos.forEach { upsertRemote(familyId, it) }
+                    dtos.forEach { dto -> upsertRemote(familyId, dto)?.let { missingPictures += it } }
                     tokenStorage.saveLastSyncedAt(timeProvider.now())
                 }
                 .map { Unit }
         }
+        downloadPictures(missingPictures)
+        return result
     }
 
     /**
@@ -402,9 +406,10 @@ class ChoreRepositoryImpl(
             emitAll(
                 choreDataSource.observeChoreSync(familyId)
                     .flowMap { choreDto ->
-                        syncMutex.withLock { upsertRemote(choreDto.familyId, choreDto) }
+                        val missingPicture = syncMutex.withLock { upsertRemote(choreDto.familyId, choreDto) }
                         tokenStorage.saveLastSyncedAt(timeProvider.now())
                         failures = 0
+                        downloadPictures(listOfNotNull(missingPicture))
                     }
                     // Only upstream errors: downstream errors and cancellation still propagate.
                     .catch { failure = it }
@@ -435,25 +440,62 @@ class ChoreRepositoryImpl(
         connectivityRepository.isServerReachable.dropWhile { !it }.first { !it }
     }
 
-    /** Upserts a server DTO unless the chore has a queued local change. Caller holds [syncMutex]. */
-    private suspend fun upsertRemote(familyId: String, dto: ChoreDto) {
+    /** Upserts a server DTO unless a local change is queued; returns a picture to download. Caller holds [syncMutex]. */
+    private suspend fun upsertRemote(familyId: String, dto: ChoreDto): MissingPicture? {
         val local = choreDao.getChoreById(dto.id, familyId)
         if (local != null && local.syncState != SyncState.SYNCED.name) {
             logger.d { "Skipping server copy of chore ${dto.id}: local change still queued (${local.syncState})" }
-            return
+            return null
         }
-        writeRemote(familyId, dto, local)
+        return writeRemote(familyId, dto, local)
     }
 
-    /** Writes a server DTO as [SyncState.SYNCED], keeping the local picture path; an instance uses its template's. */
-    private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?) {
-        val localIcon = local?.iconName?.takeIf(::isLocalPicturePath)
-            ?: dto.parentChoreId?.let { choreDao.getChoreIcon(it, familyId) }?.takeIf(::isLocalPicturePath)
-        val remote = dto.iconName
-        val keepLocal = localIcon != null &&
-            (remote == null || (!remote.startsWith(BUNDLED_PREFIX) && !remote.contains("/")))
-        val entity = dto.toEntity()
-        choreDao.upsertChore(if (keepLocal) entity.copy(iconName = localIcon) else entity)
+    /** Writes a server DTO; a replaced picture stays visible until the returned one is downloaded. Caller holds [syncMutex]. */
+    private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?): MissingPicture? {
+        val ownPath = local?.iconName?.takeIf(::isLocalPicturePath)
+        val templatePath = dto.parentChoreId?.let { choreDao.getChoreIcon(it, familyId) }?.takeIf(::isLocalPicturePath)
+        val serverPicture = dto.iconName?.takeIf(::isServerPictureName)
+        val current = serverPicture?.let { name -> listOfNotNull(ownPath, templatePath).firstOrNull { isCopyOf(it, name) } }
+        val icon = when {
+            serverPicture != null -> current ?: ownPath ?: serverPicture
+            dto.iconName == null -> ownPath ?: templatePath
+            else -> dto.iconName
+        }
+        choreDao.upsertChore(dto.toEntity().copy(iconName = icon))
+        if (serverPicture == null || current != null) {
+            wantedPictures.remove(dto.id)
+            return null
+        }
+        wantedPictures[dto.id] = serverPicture
+        return MissingPicture(familyId, dto.id, serverPicture)
+    }
+
+    /** By chore id, so a slow download never replaces a newer picture. Guarded by [syncMutex]. */
+    private val wantedPictures = mutableMapOf<String, String>()
+
+    /** Call without [syncMutex]: a slow download must not block local changes. A failed one waits for the next pull. */
+    private suspend fun downloadPictures(missing: List<MissingPicture>) {
+        for ((serverName, chores) in missing.groupBy { it.serverName }) {
+            val source = chores.first()
+            when (val result = choreImageRepository.downloadPicture(source.familyId, source.choreId, serverName)) {
+                is Result.Success -> chores.forEach { showPicture(it, result.data) }
+                is Result.Error -> {
+                    logger.w { "Picture $serverName of chore ${source.choreId} not downloaded: ${result.error}" }
+                    // Unreachable or signed out: the others would only wait for the same timeout.
+                    if (result.error in PICTURE_RETRY_ERRORS) return
+                }
+            }
+        }
+    }
+
+    private suspend fun showPicture(picture: MissingPicture, path: String) = syncMutex.withLock {
+        if (wantedPictures[picture.choreId] != picture.serverName) return@withLock
+        wantedPictures.remove(picture.choreId)
+        val replaced = choreDao.getChoreIcon(picture.choreId, picture.familyId)
+        choreDao.updateChoreIcon(picture.choreId, picture.familyId, path)
+        if (replaced != null && replaced != path && isLocalPicturePath(replaced) && choreDao.countChoresWithIcon(replaced) == 0) {
+            choreImageRepository.deletePicture(replaced)
+        }
     }
 
     override suspend fun uploadPhotoProof(
@@ -483,9 +525,6 @@ class ChoreRepositoryImpl(
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> =
         choreImageRepository.savePreset(familyId, choreId, presetKey)
 
-    override suspend fun downloadChoreImage(familyId: String, choreId: String): EmptyResult<DataError> =
-        choreImageRepository.downloadImage(familyId, choreId)
-
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> =
         choreImageRepository.saveTempImage(imageBytes)
 
@@ -499,7 +538,7 @@ class ChoreRepositoryImpl(
         /** Max uncollected refusals; beyond this the oldest is dropped and logged. */
         private const val REFUSED_BUFFER = 16
 
-        /** Retryable upload errors; others drop the picture so the queue never blocks. */
+        /** Temporary transfer errors. An upload keeps its create queued; any other error drops the picture. */
         private val PICTURE_RETRY_ERRORS = setOf(
             DataError.Network.NO_INTERNET,
             DataError.Network.REQUEST_TIMEOUT,
@@ -659,6 +698,18 @@ private fun ChoreEntity.synced(): ChoreEntity =
 
 /** A device picture path (not a preset or server file name); uploaded, never sent as `iconName`. */
 internal fun isLocalPicturePath(iconName: String): Boolean = !iconName.startsWith(BUNDLED_PREFIX) && iconName.contains("/")
+
+/** A stored file name on the server, not a preset or a path. */
+internal fun isServerPictureName(iconName: String): Boolean =
+    iconName.isNotBlank() && !iconName.startsWith(BUNDLED_PREFIX) && iconName.none { it == '/' || it == '\\' } && iconName != ".."
+
+/** Downloads keep the server's name; the server stores an upload as `<uuid>_<file name>`. */
+internal fun isCopyOf(localPath: String, serverName: String): Boolean {
+    val fileName = localPath.toPath().name
+    return serverName == fileName || serverName.endsWith("_$fileName")
+}
+
+private data class MissingPicture(val familyId: String, val choreId: String, val serverName: String)
 
 private fun ChoreEntity.toCreateRequest() = CreateChoreRequest(
     id = id,

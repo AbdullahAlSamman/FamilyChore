@@ -111,6 +111,28 @@ sealed interface ProofImage {
     data object Unavailable : ProofImage
 }
 
+/** The PIN dialog as one object, so a reload keeps all of it or nothing (#79). */
+sealed interface PinDialogState {
+    data object Closed : PinDialogState
+
+    @Immutable
+    data class Open(
+        val target: User,
+        val mode: PinDialogMode,
+        val draft: String = "",
+        val isPinVisible: Boolean = false,
+        val error: UiText? = null,
+        val isSaving: Boolean = false,
+    ) : PinDialogState
+}
+
+enum class PinDialogMode {
+    /** First PIN of a child: saving also turns on the PIN requirement. */
+    SET_UP,
+    /** New PIN only; the requirement stays as it is. */
+    CHANGE
+}
+
 /** Parent only UI state: behavior points, task forms, family management, pictures, proof viewer. */
 @Immutable
 data class ParentRoleState(
@@ -119,12 +141,7 @@ data class ParentRoleState(
     val addChore: AddChoreState = AddChoreState.Closed,
     val addMemberForm: AddMemberFormState = AddMemberFormState(),
     val inviteQrContent: String? = null,
-    val pinSetupTarget: User? = null,
-    val pinSetupDraft: String = "",
-    val isPinSetupVisible: Boolean = false,
-    val pinSetupError: UiText? = null,
-    val pinSetupSaving: Boolean = false,
-    val isPinChangeMode: Boolean = false,
+    val pinDialog: PinDialogState = PinDialogState.Closed,
     val pictureTarget: User? = null,
     val showPresetPicker: Boolean = false,
     val isSavingPicture: Boolean = false,

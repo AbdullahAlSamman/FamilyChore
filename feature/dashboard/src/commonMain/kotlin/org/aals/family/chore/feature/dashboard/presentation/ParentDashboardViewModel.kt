@@ -111,9 +111,7 @@ class ParentDashboardViewModel(
             addChore = previous?.addChore ?: AddChoreState.Closed,
             addMemberForm = previous?.addMemberForm ?: AddMemberFormState(),
             inviteQrContent = previous?.inviteQrContent,
-            pinSetupTarget = previous?.pinSetupTarget,
-            pinSetupError = previous?.pinSetupError,
-            pinSetupSaving = previous?.pinSetupSaving ?: false,
+            pinDialog = previous?.pinDialog ?: PinDialogState.Closed,
             memberPictures = previous?.memberPictures ?: emptyMap(),
         )
 
@@ -179,44 +177,16 @@ class ParentDashboardViewModel(
             is DashboardAction.UpdateUserPinRequirement -> {
                 if (action.requiresPin) {
                     // Enabling PIN requirement for a child -> prompt to set a PIN first
-                    val target = (_state.value as? DashboardState.Success)
-                        ?.shared?.familyMembers?.find { it.id == action.userId }
-                    if (target != null) {
-                        updateRole { 
-                            it.copy(
-                                pinSetupTarget = target, 
-                                pinSetupDraft = "",
-                                isPinSetupVisible = false,
-                                pinSetupError = null, 
-                                isPinChangeMode = false
-                            ) 
-                        }
-                    }
+                    openPinDialog(action.userId, PinDialogMode.SET_UP)
                 } else {
                     updateUserPinRequirement(action.userId, false)
                 }
             }
-            is DashboardAction.ChangeMemberPin -> openChangePinDialog(action.userId)
-            is DashboardAction.OnPinSetupDraftChange -> {
-                updateRole { it.copy(pinSetupDraft = action.pin, pinSetupError = null) }
-            }
-            DashboardAction.TogglePinSetupVisibility -> {
-                updateRole { it.copy(isPinSetupVisible = !it.isPinSetupVisible) }
-            }
-            is DashboardAction.ConfirmChildPinSetup -> confirmChildPinSetup(
-                userId = action.userId,
-                pin = action.pin,
-                enableRequiresPin = action.enableRequiresPin
-            )
-            DashboardAction.DismissChildPinSetup -> updateRole {
-                it.copy(
-                    pinSetupTarget = null, 
-                    pinSetupDraft = "",
-                    isPinSetupVisible = false,
-                    pinSetupError = null, 
-                    isPinChangeMode = false
-                )
-            }
+            is DashboardAction.ChangeMemberPin -> openPinDialog(action.userId, PinDialogMode.CHANGE)
+            is DashboardAction.OnPinSetupDraftChange -> updatePinDialog { it.copy(draft = action.pin, error = null) }
+            DashboardAction.TogglePinSetupVisibility -> updatePinDialog { it.copy(isPinVisible = !it.isPinVisible) }
+            DashboardAction.ConfirmChildPinSetup -> confirmPinDialog()
+            DashboardAction.DismissChildPinSetup -> updateRole { it.copy(pinDialog = PinDialogState.Closed) }
             is DashboardAction.ShowInviteQr -> showInviteQr(
                 userId = action.userId,
                 role = (_state.value as? DashboardState.Success)?.shared?.familyMembers
@@ -498,86 +468,68 @@ class ParentDashboardViewModel(
         }
     }
 
-    private fun openChangePinDialog(userId: String) {
-        val target = (_state.value as? DashboardState.Success)
-            ?.shared?.familyMembers?.find { it.id == userId }
-        if (target != null) {
-            updateRole { 
-                it.copy(
-                    pinSetupTarget = target, 
-                    pinSetupDraft = "",
-                    isPinSetupVisible = false,
-                    pinSetupError = null, 
-                    isPinChangeMode = true
-                ) 
-            }
+    private fun openPinDialog(userId: String, mode: PinDialogMode) {
+        val target = currentSuccess()?.shared?.familyMembers?.find { it.id == userId } ?: return
+        updateRole { it.copy(pinDialog = PinDialogState.Open(target, mode)) }
+    }
+
+    /** Changes the open dialog. With [userId] only that member's, so a late answer never lands on another one. */
+    private fun updatePinDialog(userId: String? = null, change: (PinDialogState.Open) -> PinDialogState) {
+        updateRole { role ->
+            val dialog = role.pinDialog as? PinDialogState.Open
+            if (dialog == null || (userId != null && dialog.target.id != userId)) role else role.copy(pinDialog = change(dialog))
         }
     }
 
-    private fun confirmChildPinSetup(userId: String, pin: String, enableRequiresPin: Boolean) {
-        val validationError = AuthValidator.validatePin(pin)
+    private fun confirmPinDialog() {
+        val dialog = currentSuccess()?.role?.pinDialog as? PinDialogState.Open ?: return
+        if (dialog.isSaving) return
+        val validationError = AuthValidator.validatePin(dialog.draft)
         if (validationError != null) {
-            updateRole { it.copy(pinSetupError = validationError.toUiText()) }
+            updatePinDialog { it.copy(error = validationError.toUiText()) }
             return
         }
 
+        val userId = dialog.target.id
+        updatePinDialog { it.copy(error = null, isSaving = true) }
         viewModelScope.launch {
-            updateRole { it.copy(pinSetupError = null, pinSetupSaving = true) }
-            authRepository.setupPin(userId, pin)
+            authRepository.setupPin(userId, dialog.draft)
                 .onSuccess {
-                    val currentState = _state.value as? DashboardState.Success
-                    val isOwnPin = currentState?.shared?.user?.id == userId
-
-                    if (enableRequiresPin) {
-                        authRepository.updateUserPinRequirement(userId, true)
-                            .onSuccess {
-                                updateRole {
-                                    it.copy(
-                                        pinSetupTarget = null,
-                                        pinSetupDraft = "",
-                                        isPinSetupVisible = false,
-                                        pinSetupError = null,
-                                        pinSetupSaving = false,
-                                        isPinChangeMode = false
-                                    )
-                                }
-                                _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.child_pin_set_success)))
-                                loadDashboardData(isRefreshing = true)
-                            }
-                            .onFailure { e ->
-                                logger.e { "Failed to enable PIN requirement for $userId: $e" }
-                                updateRole { it.copy(pinSetupError = e.toUiText(), pinSetupSaving = false) }
-                            }
-                    } else {
-                        // Direct PIN override (admin reset / change). Does not touch requiresPin.
-                        updateRole {
-                            it.copy(
-                                pinSetupTarget = null,
-                                pinSetupDraft = "",
-                                isPinSetupVisible = false,
-                                pinSetupError = null,
-                                pinSetupSaving = false,
-                                isPinChangeMode = false
-                            )
-                        }
-                        loadDashboardData(isRefreshing = true)
-                        if (isOwnPin) {
-                            // Security: force re-auth with the new PIN via User Selection
-                            _events.send(
-                                DashboardEvent.Logout(
-                                    isServerOnline = currentState.shared.isServerReachable,
-                                    familyId = currentState.shared.user.familyId
-                                )
-                            )
-                        } else {
-                            _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.member_pin_change_success)))
-                        }
+                    when (dialog.mode) {
+                        PinDialogMode.SET_UP -> enablePinRequirement(userId)
+                        PinDialogMode.CHANGE -> onPinChanged(userId)
                     }
                 }
                 .onFailure { e ->
                     logger.e { "Failed to set PIN for $userId: $e" }
-                    updateRole { it.copy(pinSetupError = e.toUiText(), pinSetupSaving = false) }
+                    updatePinDialog(userId) { it.copy(error = e.toUiText(), isSaving = false) }
                 }
+        }
+    }
+
+    private suspend fun enablePinRequirement(userId: String) {
+        authRepository.updateUserPinRequirement(userId, true)
+            .onSuccess {
+                updatePinDialog(userId) { PinDialogState.Closed }
+                _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.child_pin_set_success)))
+                loadDashboardData(isRefreshing = true)
+            }
+            .onFailure { e ->
+                logger.e { "Failed to enable PIN requirement for $userId: $e" }
+                updatePinDialog(userId) { it.copy(error = e.toUiText(), isSaving = false) }
+            }
+    }
+
+    /** Direct PIN override (admin reset / change). Does not touch requiresPin. */
+    private suspend fun onPinChanged(userId: String) {
+        val shared = currentSuccess()?.shared
+        updatePinDialog(userId) { PinDialogState.Closed }
+        loadDashboardData(isRefreshing = true)
+        if (shared?.user?.id == userId) {
+            // Security: force re-auth with the new PIN via User Selection
+            _events.send(DashboardEvent.Logout(isServerOnline = shared.isServerReachable, familyId = shared.user.familyId))
+        } else {
+            _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.member_pin_change_success)))
         }
     }
 

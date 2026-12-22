@@ -36,6 +36,8 @@ class FakeAuthRepository : AuthRepository {
     var nextPairingToken: String = "token123"
     val setupPinCalls = mutableListOf<Pair<String, String>>()
     val updatePinRequirementCalls = mutableListOf<Pair<String, Boolean>>()
+    /** When set, [setupPin] suspends until completed. */
+    var setupPinGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var setupPinResult: Result<Unit, DataError.Network> = Result.Success(Unit)
     
     override suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
@@ -54,6 +56,7 @@ class FakeAuthRepository : AuthRepository {
     override suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun setupPin(userId: String, pin: String): Result<Unit, DataError.Network> {
         setupPinCalls.add(userId to pin)
+        setupPinGate?.await()
         return setupPinResult
     }
     override suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)

@@ -69,6 +69,7 @@ class ChoreRepositoryPendingSyncTest {
             choreDao = dao,
             choreDataSource = server.dataSource(),
             choreImageRepository = pictures,
+            proofFiles = testProofFiles(),
             tokenStorage = tokenStorage,
             connectivityRepository = FakeReachability(),
             timeProvider = object : TimeProvider { override fun now() = now },

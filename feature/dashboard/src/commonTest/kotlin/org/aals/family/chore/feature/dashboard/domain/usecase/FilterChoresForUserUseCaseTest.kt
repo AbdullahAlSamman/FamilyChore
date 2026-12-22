@@ -83,4 +83,18 @@ class FilterChoresForUserUseCaseTest {
             assertThat(result).containsExactly("today", "oneOffTonight")
         }
     }
+
+    @Test
+    fun `child still sees today's instance after moving to another time zone`() {
+        fun at(day: Int, hour: Int, zone: TimeZone) =
+            LocalDateTime(2026, 12, day, hour, 0, 0).toInstant(zone).toEpochMilliseconds()
+        val berlin = TimeZone.of("Europe/Berlin")
+        val chores = listOf(21, 22, 23).map { chore("t_2026-12-$it", parent = "t", due = at(it, 0, berlin)) }
+
+        listOf("America/New_York", "Asia/Tokyo").map { TimeZone.of(it) }.forEach { zone ->
+            val result = useCase(chores, child, at(22, 12, zone), zone).map { it.id }
+
+            assertThat(result).containsExactly("t_2026-12-22")
+        }
+    }
 }

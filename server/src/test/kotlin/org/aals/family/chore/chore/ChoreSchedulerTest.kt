@@ -40,7 +40,6 @@ class ChoreSchedulerTest {
     private val utc = TimeZone.UTC
     private val now = LocalDateTime(2026, 12, 16, 10, 0, 0).toInstant(utc).toEpochMilliseconds()
     private val today = LocalDateTime(2026, 12, 16, 0, 0, 0).toInstant(utc).toEpochMilliseconds()
-    private val tomorrow = LocalDateTime(2026, 12, 17, 0, 0, 0).toInstant(utc).toEpochMilliseconds()
     private val yesterday = LocalDateTime(2026, 12, 15, 0, 0, 0).toInstant(utc).toEpochMilliseconds()
 
     private val scheduler = ChoreScheduler(chores, fixture.families, ChoreSessionManager(), clock = { now }, timeZone = utc)
@@ -84,8 +83,23 @@ class ChoreSchedulerTest {
         scheduler.runOnce()
 
         val instances = familyChores("f1").filter { it.parentChoreId == "t1" }
-        assertEquals(setOf("t1_$today", "t1_$tomorrow"), instances.map { it.id }.toSet())
+        assertEquals(setOf("t1_2026-12-16", "t1_2026-12-17"), instances.map { it.id }.toSet())
         assertTrue(instances.all { it.status == ChoreStatus.PENDING && it.createdBy == "p1" && it.assignedTo == "u1" })
+    }
+
+    @Test
+    fun `a new server time zone does not repeat today's instances`() = runBlocking {
+        chores.createChore(chore("t1", recurrence = Recurrence.DAILY), "p1")
+        scheduler.runOnce()
+
+        // 10:00 UTC is the same calendar day in both zones.
+        listOf("America/New_York", "Asia/Tokyo").forEach { zone ->
+            ChoreScheduler(chores, fixture.families, ChoreSessionManager(), clock = { now }, timeZone = TimeZone.of(zone)).runOnce()
+        }
+
+        val instances = familyChores("f1").filter { it.parentChoreId == "t1" }
+        assertEquals(setOf("t1_2026-12-16", "t1_2026-12-17"), instances.map { it.id }.toSet())
+        assertTrue(instances.all { it.status == ChoreStatus.PENDING })
     }
 
     @Test
@@ -133,8 +147,8 @@ class ChoreSchedulerTest {
 
         scheduler.runOnce()
 
-        assertEquals(setOf("t1_$today", "t1_$tomorrow"), familyChores("f1").filter { it.parentChoreId != null }.map { it.id }.toSet())
-        assertEquals(setOf("t2_$today", "t2_$tomorrow"), familyChores("f2").filter { it.parentChoreId != null }.map { it.id }.toSet())
+        assertEquals(setOf("t1_2026-12-16", "t1_2026-12-17"), familyChores("f1").filter { it.parentChoreId != null }.map { it.id }.toSet())
+        assertEquals(setOf("t2_2026-12-16", "t2_2026-12-17"), familyChores("f2").filter { it.parentChoreId != null }.map { it.id }.toSet())
     }
 
     @Test
@@ -151,7 +165,7 @@ class ChoreSchedulerTest {
                 .map { it[ChoreAuditTable.choreId] to it[ChoreAuditTable.action] }
         }
         assertEquals(
-            setOf("missed" to "STATUS_CHANGED", "t1_$today" to "CREATED", "t1_$tomorrow" to "CREATED"),
+            setOf("missed" to "STATUS_CHANGED", "t1_2026-12-16" to "CREATED", "t1_2026-12-17" to "CREATED"),
             bySystem.toSet()
         )
     }

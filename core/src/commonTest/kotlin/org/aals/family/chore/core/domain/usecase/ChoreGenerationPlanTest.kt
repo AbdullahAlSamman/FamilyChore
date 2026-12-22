@@ -17,6 +17,9 @@ import kotlin.test.Test
 class ChoreGenerationPlanTest {
 
     private val utc = TimeZone.UTC
+    private val berlin = TimeZone.of("Europe/Berlin")
+    private val newYork = TimeZone.of("America/New_York")
+    private val tokyo = TimeZone.of("Asia/Tokyo")
 
     // Wednesday 2026-12-16 10:00 UTC.
     private val now = millis(2026, 12, 16, 10, utc)
@@ -45,7 +48,7 @@ class ChoreGenerationPlanTest {
     fun `a daily template gets fresh pending instances for today and tomorrow`() {
         val plan = planChoreGeneration(listOf(template()), now, utc)
 
-        assertThat(plan.newInstances.map { it.id }).containsExactlyInAnyOrder("t1_$today", "t1_$tomorrow")
+        assertThat(plan.newInstances.map { it.id }).containsExactlyInAnyOrder("t1_2026-12-16", "t1_2026-12-17")
         plan.newInstances.forEach {
             assertThat(it.parentChoreId).isEqualTo("t1")
             assertThat(it.status).isEqualTo(ChoreStatus.PENDING)
@@ -105,7 +108,6 @@ class ChoreGenerationPlanTest {
 
     @Test
     fun `days are cut at local midnight across a daylight saving change`() {
-        val berlin = TimeZone.of("Europe/Berlin")
         // 2026-03-29 has 23 hours in Berlin (clocks go forward at 02:00).
         val beforeChange = millis(2026, 3, 28, 12, berlin)
         val onChange = millis(2026, 3, 29, 12, berlin)
@@ -119,7 +121,6 @@ class ChoreGenerationPlanTest {
 
     @Test
     fun `tomorrow planned today has the same instance id as today planned tomorrow`() {
-        val berlin = TimeZone.of("Europe/Berlin")
         // Into and out of the 23h day (March) and the 25h day (October).
         listOf(3 to 28, 3 to 29, 10 to 24, 10 to 25).forEach { (month, day) ->
             val plannedAhead = planChoreGeneration(listOf(template()), millis(2026, month, day, 23, berlin), berlin)
@@ -129,5 +130,44 @@ class ChoreGenerationPlanTest {
 
             assertThat(plannedAhead.id).isEqualTo(plannedOnTheDay.id)
         }
+    }
+
+    @Test
+    fun `moving to another time zone does not repeat the day`() {
+        // 2026-12-22 is a Tuesday; the second plan runs on the same calendar day in the other zone.
+        listOf(berlin to newYork, newYork to berlin, berlin to tokyo).forEach { (before, after) ->
+            val planned = planChoreGeneration(listOf(template()), millis(2026, 12, 22, 9, before), before).newInstances
+
+            val moved = planChoreGeneration(listOf(template()) + planned, millis(2026, 12, 22, 9, after), after)
+
+            assertThat(moved.newInstances).isEmpty()
+            assertThat(moved.missed).isEmpty()
+        }
+    }
+
+    @Test
+    fun `moving across midnight plans the new day once and misses only the day that is over`() {
+        val planned = planChoreGeneration(listOf(template()), millis(2026, 12, 22, 20, berlin), berlin).newInstances
+
+        // 20:00 in Berlin on the 22nd is 04:00 in Tokyo on the 23rd.
+        val east = planChoreGeneration(listOf(template()) + planned, millis(2026, 12, 22, 20, berlin), tokyo)
+        assertThat(east.newInstances.map { it.id }).containsExactlyInAnyOrder("t1_2026-12-24")
+        assertThat(east.missed.map { it.id }).containsExactlyInAnyOrder("t1_2026-12-22")
+
+        // 02:00 in Berlin on the 22nd is 20:00 in New York on the 21st: the 22nd is tomorrow and stays open.
+        val night = planChoreGeneration(listOf(template()), millis(2026, 12, 22, 2, berlin), berlin).newInstances
+        val west = planChoreGeneration(listOf(template()) + night, millis(2026, 12, 22, 2, berlin), newYork)
+        assertThat(west.newInstances.map { it.id }).containsExactlyInAnyOrder("t1_2026-12-21")
+        assertThat(west.missed).isEmpty()
+    }
+
+    @Test
+    fun `an instance with an id from before the calendar date is recognised in its time zone`() {
+        val old = millis(2026, 12, 22, 0, berlin)
+
+        val plan = planChoreGeneration(listOf(template(), instance(old, ChoreStatus.PENDING)), millis(2026, 12, 22, 9, berlin), berlin)
+
+        assertThat(plan.newInstances.map { it.id }).containsExactlyInAnyOrder("t1_2026-12-23")
+        assertThat(plan.missed).isEmpty()
     }
 }

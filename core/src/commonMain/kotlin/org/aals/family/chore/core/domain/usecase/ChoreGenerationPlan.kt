@@ -1,10 +1,16 @@
 package org.aals.family.chore.core.domain.usecase
 
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
-import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
+import org.aals.family.chore.core.domain.model.instanceDate
+import org.aals.family.chore.core.domain.model.recurringInstanceId
 import org.aals.family.chore.core.domain.util.startOfTodayEpochMillis
 import org.aals.family.chore.core.domain.util.startOfTomorrowEpochMillis
 
@@ -18,32 +24,36 @@ data class ChoreGenerationPlan(
 
 /**
  * Plans the upkeep for one family's [chores] at [now] in [timeZone]. Pure, so the server job (multi-device)
- * and `ChoreGenerationUseCase` (single-device mode) apply the same rules and instance ids.
+ * and `ChoreGenerationUseCase` (single-device mode) apply the same rules and instance ids. Compares
+ * calendar dates, not midnights, which move with the time zone (#85).
  */
 fun planChoreGeneration(chores: List<Chore>, now: Long, timeZone: TimeZone): ChoreGenerationPlan {
-    val isoDayOfWeek = localIsoDayOfWeek(now, timeZone) // 1=Monday, 7=Sunday
-    val tomorrowIsoDayOfWeek = if (isoDayOfWeek == 7) 1 else isoDayOfWeek + 1
-    val startOfDayMillis = startOfTodayEpochMillis(now, timeZone)
-    val startOfTomorrowMillis = startOfTomorrowEpochMillis(now, timeZone)
+    val today = Instant.fromEpochMilliseconds(now).toLocalDateTime(timeZone).date
+    val days = listOf(
+        today to startOfTodayEpochMillis(now, timeZone),
+        today.plus(1, DateTimeUnit.DAY) to startOfTomorrowEpochMillis(now, timeZone),
+    )
 
     val templates = chores.filter {
         it.parentChoreId == null && it.recurrence != Recurrence.NONE && it.recurrence != Recurrence.CUSTOM
     }
     val instances = chores.filter { it.parentChoreId != null }
 
-    val missed = instances.filter {
-        (it.status == ChoreStatus.PENDING || it.status == ChoreStatus.IN_PROGRESS) && (it.dueDate ?: 0L) < startOfDayMillis
+    val missed = instances.filter { instance ->
+        val date = instance.instanceDate(timeZone)
+        (instance.status == ChoreStatus.PENDING || instance.status == ChoreStatus.IN_PROGRESS) && (date == null || date < today)
     }
 
+    val existing = instances.map { it.parentChoreId to it.instanceDate(timeZone) }.toSet()
     val newInstances = templates.flatMap { template ->
-        listOf(startOfDayMillis to isoDayOfWeek, startOfTomorrowMillis to tomorrowIsoDayOfWeek)
-            .filter { (dueDate, isoDay) ->
-                (template.activeDays.isEmpty() || isoDay in template.activeDays) &&
-                    instances.none { it.parentChoreId == template.id && it.dueDate == dueDate }
+        days
+            .filter { (date, _) ->
+                (template.activeDays.isEmpty() || date.dayOfWeek.isoDayNumber in template.activeDays) &&
+                    (template.id to date) !in existing
             }
-            .map { (dueDate, _) ->
+            .map { (date, dueDate) ->
                 template.copy(
-                    id = "${template.id}_$dueDate",
+                    id = recurringInstanceId(template.id, date),
                     parentChoreId = template.id,
                     status = ChoreStatus.PENDING,
                     dueDate = dueDate,

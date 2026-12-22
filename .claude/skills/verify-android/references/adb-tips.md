@@ -25,7 +25,7 @@ The AVD was last booted by Android Studio Canary (newer emulator). Neither `sdk/
 ## Server
 - Server must listen before connecting: wait for `Responding at http://0.0.0.0:8080` in its log.
 - `adb reverse tcp:8080 tcp:8080`, then Connect Manually with `http://10.0.2.2:8080` (10.0.2.2 is the host from the emulator). mDNS discovery shows the host IP, which may not be reachable.
-- Single Device mode has no server; anything that calls the network there (e.g. photo proof upload) fails with `NO_INTERNET` to `http://localhost`.
+- Single Device mode has no server; anything that calls the network there fails with `NO_INTERNET` to `http://localhost`.
 
 ## Fast UI changes
 An upload that takes ~80 ms finishes before a screenshot. Note such states (spinners) as "not observed" rather than claiming them.

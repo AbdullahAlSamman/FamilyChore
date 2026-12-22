@@ -45,6 +45,7 @@ class ChoreRepositoryPictureDownloadTest {
             choreDao = dao,
             choreDataSource = server,
             choreImageRepository = pictures,
+            proofFiles = testProofFiles(),
             tokenStorage = tokenStorage,
             connectivityRepository = FakeReachability(),
             timeProvider = object : TimeProvider { override fun now() = 1L },

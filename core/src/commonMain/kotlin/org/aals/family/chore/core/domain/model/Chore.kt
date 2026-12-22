@@ -1,5 +1,9 @@
 package org.aals.family.chore.core.domain.model
 
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -35,6 +39,16 @@ data class Chore(
     val proofFileId: String? = null, // current submission under review; null once declined
     val proofs: List<ChoreProof> = emptyList() // every submission, kept for comparison and audit
 )
+
+/** Id of the instance of [templateId] for [date], the same in every time zone. */
+fun recurringInstanceId(templateId: String, date: LocalDate): String = "${templateId}_$date"
+
+/** Read from the id, as [Chore.dueDate] shifts with the time zone; ids from before #85 only have [Chore.dueDate]. */
+fun Chore.instanceDate(timeZone: TimeZone): LocalDate? {
+    val template = parentChoreId ?: return null
+    val dateInId = id.removePrefix("${template}_").let { suffix -> runCatching { LocalDate.parse(suffix) }.getOrNull() }
+    return dateInId ?: dueDate?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(timeZone).date }
+}
 
 /**
  * `adminId` sent with status changes the app makes on its own (no parent involved), e.g. the daily

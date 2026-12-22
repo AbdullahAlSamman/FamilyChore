@@ -48,11 +48,11 @@ import org.aals.family.chore.core.domain.util.getOrElse
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.util.isDateInPast
-import org.aals.family.chore.core.domain.util.isWithinActiveWindow
-import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.parseDateToEpochMillis
 import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.usecase.chorePointsTransaction
+import org.aals.family.chore.core.domain.usecase.isMissed
+import org.aals.family.chore.core.domain.usecase.isWindowOver
 import org.aals.family.chore.core.domain.util.toMinutesOfDay
 import org.aals.family.chore.core.domain.validation.AuthValidator
 import org.aals.family.chore.core.domain.validation.ChoreValidator
@@ -132,6 +132,12 @@ class ParentDashboardViewModel(
         loadMemberPictures()
     }
 
+    override fun onChoresShown() {
+        val now = timeProvider.now()
+        val missed = currentSuccess()?.shared?.chores.orEmpty().filter { it.isMissed(now) }.map { it.id }.toSet()
+        updateRole { it.copy(missedChoreIds = missed) }
+    }
+
     override fun handleParentAction(action: ParentDashboardAction) {
         when (action) {
             is DashboardAction.SelectAssignee -> {
@@ -146,6 +152,8 @@ class ParentDashboardViewModel(
             DashboardAction.CreateChore -> createChore()
             is DashboardAction.ApproveChore -> approveChore(action.choreId)
             is DashboardAction.DeclineChore -> declineChore(action.choreId)
+            is DashboardAction.ApplyPenalty -> decideMissedChore(action.choreId, "apply penalty", ChoreStatus.REJECTED)
+            is DashboardAction.ExcuseChore -> decideMissedChore(action.choreId, "excuse", ChoreStatus.EXCUSED)
             is DashboardAction.OnChoreNameChange -> updateAddChoreForm { it.copy(name = action.name, nameError = null) }
             is DashboardAction.OnChorePointsChange -> updateAddChoreForm { it.copy(points = action.points, pointsError = null) }
             is DashboardAction.OnChoreRecurrenceChange -> updateAddChoreForm { it.withRecurrence(action.recurrence) }
@@ -673,31 +681,30 @@ class ParentDashboardViewModel(
         }
     }
 
-    private fun declineChore(choreId: String) {
-        val currentState = _state.value as? DashboardState.Success ?: return
-        viewModelScope.launch {
-            val chore = currentState.shared.chores.find { it.id == choreId } ?: return@launch
-            
-            // Declined inside the active window: back to PENDING so the child can retry.
-            // Declined after the window ended (or the due day passed): REJECTED with penalty.
-            val now = timeProvider.now()
-            val windowStart = chore.activeWindowStart
-            val windowEnd = chore.activeWindowEnd
-            val isWindowPassed = (windowStart != null || windowEnd != null) &&
-                !isWithinActiveWindow(localMinutesOfDay(now), windowStart, windowEnd)
+    /** Before the window ends the child can try again; after it the decline is final and takes the penalty. */
+    private fun declineChore(choreId: String) = decideChore(choreId, "decline") { chore ->
+        if (chore.isWindowOver(timeProvider.now())) ChoreStatus.REJECTED else ChoreStatus.PENDING
+    }
 
-            val newStatus = if (isWindowPassed) ChoreStatus.REJECTED else ChoreStatus.PENDING
-            
+    private fun decideMissedChore(choreId: String, action: String, newStatus: ChoreStatus) = decideChore(choreId, action) { chore ->
+        newStatus.takeIf { chore.isMissed(timeProvider.now()) } // null: submitted in the meantime
+    }
+
+    private fun decideChore(choreId: String, action: String, decide: (Chore) -> ChoreStatus?) {
+        val shared = currentSuccess()?.shared ?: return
+        val chore = shared.chores.find { it.id == choreId } ?: return
+        val newStatus = decide(chore) ?: return
+        viewModelScope.launch {
             choreRepository.updateChoreStatus(
-                familyId = currentState.shared.user.familyId,
+                familyId = shared.user.familyId,
                 choreId = choreId,
                 newStatus = newStatus,
-                adminId = currentState.shared.user.id
+                adminId = shared.user.id
             ).onSuccess {
-                showChorePoints(chore, newStatus, currentState.shared.user.id)
-                triggerSyncFallback(currentState.shared.user.familyId)
+                showChorePoints(chore, newStatus, shared.user.id)
+                triggerSyncFallback(shared.user.familyId)
             }.onFailure { error ->
-                reportChoreUpdateFailure("decline", error)
+                reportChoreUpdateFailure(action, error)
             }
         }
     }

@@ -45,7 +45,7 @@ data class AddChoreFormState(
     val iconName: String? = null,
     val tempImagePath: String? = null,
 ) {
-    /** Declining takes the penalty only outside a time window, so only then the form offers it. */
+    /** A penalty is only taken once a time window is over, so only then the form offers it. */
     val hasTimeWindow: Boolean get() = activeWindowStart.isNotBlank() || activeWindowEnd.isNotBlank()
 
     val hasErrors: Boolean
@@ -149,6 +149,8 @@ data class ParentRoleState(
     val choreImageTarget: String? = null, // Which chore we are setting an image for
     val showChorePresetPicker: Boolean = false,
     val isSavingChoreImage: Boolean = false,
+    /** Chores nobody submitted in time: the parent takes the penalty or excuses the child. */
+    val missedChoreIds: Set<String> = emptySet(),
 )
 
 /** Child only UI state: photo proof capture and upload. */

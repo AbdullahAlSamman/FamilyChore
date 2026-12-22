@@ -151,7 +151,7 @@
     <string name="task_management_name_label">Chore Name</string>
     <string name="task_management_points_label">Points</string>
     <string name="task_management_penalty_label">Penalty points</string>
-    <string name="task_management_penalty_hint">Taken off if you decline the chore outside its time window. 0 means no penalty.</string>
+    <string name="task_management_penalty_hint">Taken off if you decline the chore after its time window, or if you apply it to a chore not submitted in time. 0 means no penalty.</string>
     <string name="task_management_save_action">Save Chore</string>
     <string name="task_management_assign_to">Assign to:</string>
     <string name="task_management_empty">No chores created yet.</string>
@@ -231,6 +231,9 @@
     <string name="add_proof">Add Proof</string>
     <string name="approve">Approve</string>
     <string name="decline">Decline</string>
+    <string name="task_missed_hint">Not submitted within the time window</string>
+    <string name="task_btn_excuse">Excuse</string>
+    <string name="task_btn_apply_penalty">Apply penalty (%1$d)</string>
     <string name="gallery">Gallery</string>
     <string name="presets">Presets</string>
     <string name="camera">Camera</string>

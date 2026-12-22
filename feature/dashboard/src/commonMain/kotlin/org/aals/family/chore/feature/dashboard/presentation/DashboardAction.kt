@@ -21,6 +21,9 @@ sealed interface DashboardAction {
     data class RequestApproval(val choreId: String) : ChildDashboardAction
     data class ApproveChore(val choreId: String) : ParentDashboardAction
     data class DeclineChore(val choreId: String) : ParentDashboardAction
+    /** Decisions on a missed chore, see [ParentRoleState.missedChoreIds]. */
+    data class ApplyPenalty(val choreId: String) : ParentDashboardAction
+    data class ExcuseChore(val choreId: String) : ParentDashboardAction
 
     data class OnChoreNameChange(val name: String) : ParentDashboardAction
     data class OnChorePointsChange(val points: String) : ParentDashboardAction
@@ -98,6 +101,8 @@ val DashboardAction.changesServerData: Boolean
         DashboardAction.CreateChore,
         is DashboardAction.ApproveChore,
         is DashboardAction.DeclineChore,
+        is DashboardAction.ApplyPenalty,
+        is DashboardAction.ExcuseChore,
         is DashboardAction.RequestApproval,
         is DashboardAction.StartPhotoProofCapture,
         is DashboardAction.OnPhotoProofCaptured,

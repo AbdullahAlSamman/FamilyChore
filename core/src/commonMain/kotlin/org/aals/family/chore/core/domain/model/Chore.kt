@@ -63,5 +63,7 @@ enum class ChoreStatus {
     COMPLETED,
     PENDING_APPROVAL,
     APPROVED,
-    REJECTED
+    REJECTED,
+    /** Missed, but a parent took no penalty. */
+    EXCUSED
 }

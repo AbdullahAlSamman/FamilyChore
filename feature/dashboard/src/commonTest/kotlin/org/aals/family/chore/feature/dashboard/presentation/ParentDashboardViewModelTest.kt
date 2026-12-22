@@ -1,5 +1,7 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
+import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentTasksRoute
+import org.aals.family.chore.core.domain.util.parseDateToEpochMillis
 import familychore.core.generated.resources.chore_active_days_missing_error
 import familychore.core.generated.resources.chore_points_too_high_error
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
@@ -29,7 +31,6 @@ import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
-import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -281,10 +282,9 @@ class ParentDashboardViewModelTest {
 
     @Test
     fun `points of a decision show before the sync that may wait for pictures`() = runTest {
-        val minutes = localMinutesOfDay(timeProvider.now())
-        val (start, end) = if (minutes < 1380) (minutes + 30) to (minutes + 60) else 0 to 30
+        timeProvider.staticTime = at("2026-12-21", 19)
         val approved = pendingApprovalChore()
-        val rejected = pendingApprovalChore().copy(penalty = 5, activeWindowStart = start, activeWindowEnd = end)
+        val rejected = windowChore(ChoreStatus.PENDING_APPROVAL)
         choreRepository.chores.value = listOf(approved, rejected)
         viewModel.onAction(DashboardAction.Refresh)
         choreRepository.onSync = { awaitCancellation() }
@@ -324,10 +324,8 @@ class ParentDashboardViewModelTest {
 
     @Test
     fun `DeclineChore after the active window rejects and holds the penalty until the rejection is confirmed`() = runTest {
-        val minutes = localMinutesOfDay(timeProvider.now())
-        // A window that does not contain the current minute, so the decline is a rejection.
-        val (start, end) = if (minutes < 1380) (minutes + 30) to (minutes + 60) else 0 to 30
-        val chore = pendingApprovalChore().copy(penalty = 5, activeWindowStart = start, activeWindowEnd = end)
+        timeProvider.staticTime = at("2026-12-21", 19)
+        val chore = windowChore(ChoreStatus.PENDING_APPROVAL)
         choreRepository.chores.value = listOf(chore)
         viewModel.onAction(DashboardAction.Refresh)
 
@@ -339,6 +337,92 @@ class ParentDashboardViewModelTest {
         assertThat(penalty.userId).isEqualTo("child1")
         assertThat(transactionRepository.awaitedStatuses[penalty.id])
             .isEqualTo(ChoreStatusConfirmation(chore.id, ChoreStatus.REJECTED))
+    }
+
+    /** Due on Monday 2026-12-21 from 17:00 to 18:00, 5 points penalty. */
+    private fun windowChore(status: ChoreStatus) = pendingApprovalChore().copy(
+        status = status, recurrence = Recurrence.CUSTOM, penalty = 5,
+        activeWindowStart = 17 * 60, activeWindowEnd = 18 * 60, dueDate = at("2026-12-21", 0)
+    )
+
+    private fun at(date: String, hour: Int): Long = parseDateToEpochMillis(date)!! + hour * 3_600_000L
+
+    private fun status(id: String) = choreRepository.chores.value.single { it.id == id }.status
+
+    @Test
+    fun `DeclineChore takes the penalty once the window is over whatever the time of day`() = runTest {
+        val decidedAt = mapOf(
+            at("2026-12-21", 17) to ChoreStatus.PENDING,
+            at("2026-12-21", 19) to ChoreStatus.REJECTED,
+            at("2026-12-22", 9) to ChoreStatus.REJECTED,
+            at("2026-12-22", 17) to ChoreStatus.REJECTED,
+        )
+        for ((now, expected) in decidedAt) {
+            transactionRepository.addedTransactions.clear()
+            timeProvider.staticTime = now
+            val chore = windowChore(ChoreStatus.PENDING_APPROVAL)
+            choreRepository.chores.value = listOf(chore)
+
+            viewModel.onAction(DashboardAction.DeclineChore(chore.id))
+
+            assertThat(status(chore.id)).isEqualTo(expected)
+            val points = transactionRepository.addedTransactions.map { it.amount }
+            assertThat(points).isEqualTo(if (expected == ChoreStatus.REJECTED) listOf(-5) else emptyList())
+        }
+    }
+
+    private fun missedIds() = (viewModel.state.value as DashboardState.Success<ParentRoleState>).role.missedChoreIds
+
+    @Test
+    fun `a chore nobody submitted shows as missed once its window is over`() = runTest {
+        timeProvider.staticTime = at("2026-12-21", 17)
+        val open = windowChore(ChoreStatus.PENDING)
+        choreRepository.chores.value = listOf(open, windowChore(ChoreStatus.PENDING_APPROVAL))
+        assertThat(missedIds()).isEqualTo(emptySet())
+
+        timeProvider.staticTime = at("2026-12-21", 19)
+        viewModel.onAction(DashboardAction.ChangeTab(ParentTasksRoute)) // no chore changed, only the time
+
+        assertThat(missedIds()).isEqualTo(setOf(open.id))
+    }
+
+    @Test
+    fun `ApplyPenalty rejects a missed chore and takes its penalty`() = runTest {
+        timeProvider.staticTime = at("2026-12-22", 9)
+        val chore = windowChore(ChoreStatus.PENDING)
+        choreRepository.chores.value = listOf(chore)
+
+        viewModel.onAction(DashboardAction.ApplyPenalty(chore.id))
+
+        assertThat(status(chore.id)).isEqualTo(ChoreStatus.REJECTED)
+        assertThat(transactionRepository.addedTransactions.map { it.amount }).isEqualTo(listOf(-5))
+        assertThat(missedIds()).isEqualTo(emptySet())
+    }
+
+    @Test
+    fun `ExcuseChore closes a missed chore without points`() = runTest {
+        timeProvider.staticTime = at("2026-12-22", 9)
+        val chore = windowChore(ChoreStatus.PENDING)
+        choreRepository.chores.value = listOf(chore)
+
+        viewModel.onAction(DashboardAction.ExcuseChore(chore.id))
+
+        assertThat(status(chore.id)).isEqualTo(ChoreStatus.EXCUSED)
+        assertThat(transactionRepository.addedTransactions.isEmpty()).isTrue()
+        assertThat(missedIds()).isEqualTo(emptySet())
+    }
+
+    @Test
+    fun `a chore submitted in the meantime takes neither a penalty nor an excuse`() = runTest {
+        timeProvider.staticTime = at("2026-12-22", 9)
+        val chore = windowChore(ChoreStatus.PENDING_APPROVAL)
+        choreRepository.chores.value = listOf(chore)
+
+        viewModel.onAction(DashboardAction.ApplyPenalty(chore.id))
+        viewModel.onAction(DashboardAction.ExcuseChore(chore.id))
+
+        assertThat(status(chore.id)).isEqualTo(ChoreStatus.PENDING_APPROVAL)
+        assertThat(transactionRepository.addedTransactions.isEmpty()).isTrue()
     }
 
     @Test

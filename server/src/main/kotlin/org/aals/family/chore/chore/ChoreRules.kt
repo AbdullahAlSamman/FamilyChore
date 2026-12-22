@@ -22,19 +22,20 @@ internal fun isChildTransition(current: ChoreStatus, newStatus: ChoreStatus): Bo
 
 /**
  * Legal status transitions. Same-status updates are idempotent no-ops.
- * APPROVED and REJECTED are terminal.
+ * APPROVED, REJECTED and EXCUSED are terminal.
  */
 internal fun isValidTransition(current: ChoreStatus, newStatus: ChoreStatus): Boolean {
     if (current == newStatus) return true
     return when (current) {
         ChoreStatus.PENDING, ChoreStatus.IN_PROGRESS -> newStatus in setOf(
-            ChoreStatus.IN_PROGRESS, ChoreStatus.PENDING_APPROVAL, ChoreStatus.COMPLETED, ChoreStatus.REJECTED
+            ChoreStatus.IN_PROGRESS, ChoreStatus.PENDING_APPROVAL, ChoreStatus.COMPLETED, ChoreStatus.REJECTED,
+            ChoreStatus.EXCUSED
         )
         ChoreStatus.PENDING_APPROVAL -> newStatus in setOf(
             ChoreStatus.APPROVED, ChoreStatus.REJECTED, ChoreStatus.PENDING
         )
         ChoreStatus.COMPLETED -> newStatus in setOf(ChoreStatus.APPROVED, ChoreStatus.REJECTED)
-        ChoreStatus.APPROVED, ChoreStatus.REJECTED -> false
+        ChoreStatus.APPROVED, ChoreStatus.REJECTED, ChoreStatus.EXCUSED -> false
     }
 }
 

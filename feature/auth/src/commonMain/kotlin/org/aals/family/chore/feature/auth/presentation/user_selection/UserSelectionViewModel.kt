@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.auth_invite_invalid
 import familychore.core.generated.resources.error_missing_params
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -196,7 +197,7 @@ class UserSelectionViewModel(
                         return@onFailure
                     }
                     _state.value = UserSelectionState.Error(
-                        message = error.toUiText(),
+                        message = error.toMessage(),
                         isOfflineMode = currentConnectivityStatus.isOfflineMode,
                         isServerReachable = currentConnectivityStatus.isServerReachable,
                     )
@@ -251,10 +252,18 @@ class UserSelectionViewModel(
                     }
                 }
                 .onFailure { error ->
-                    _state.value = currentSuccess.copy(isConfirming = false, error = error.toUiText())
+                    _state.value = currentSuccess.copy(isConfirming = false, error = error.toMessage())
                 }
         }
     }
+
+    /** The server answers 400 to an invite that expired, was used or does not fit; no PIN is involved while joining. */
+    private fun DataError.toMessage(): UiText =
+        if (pairingToken != null && this == DataError.Network.VALIDATION_ERROR) {
+            UiText.StringResource(Res.string.auth_invite_invalid)
+        } else {
+            toUiText()
+        }
 
     /** Signs in a child without a PIN; if the server says a PIN was set since, asks for it instead. */
     private suspend fun startPinlessSession(user: User) {

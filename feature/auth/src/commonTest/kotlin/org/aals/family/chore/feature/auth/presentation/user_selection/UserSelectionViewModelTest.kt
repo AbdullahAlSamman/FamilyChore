@@ -5,6 +5,8 @@ import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import co.touchlab.kermit.Logger
+import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.auth_invite_invalid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -161,6 +163,53 @@ class UserSelectionViewModelTest {
         assertThat(authRepository.confirmedUserIds).isEqualTo(listOf("c1"))
         // Joining by invite is not a sign-out of anyone.
         assertThat(authRepository.signOutCalls).isEqualTo(0)
+    }
+
+    private fun UiText?.resource() = (this as UiText.StringResource).id
+
+    private fun invitedViewModel() = UserSelectionViewModel(
+        authRepository,
+        FakeChoreRepository(),
+        observeConnectivityUseCase,
+        SavedStateHandle(mapOf("pairingToken" to pairingToken)),
+        profilePictureRepository,
+        FilterChoresForUserUseCase(),
+        choreGeneration(),
+        timeProvider,
+        Logger.withTag("Test")
+    )
+
+    @Test
+    fun `an expired or used invite is named as the reason`() = runTest {
+        authRepository.error = DataError.Network.VALIDATION_ERROR
+
+        viewModel = invitedViewModel()
+
+        val state = viewModel.state.value as UserSelectionState.Error
+        assertThat(state.message.resource()).isEqualTo(Res.string.auth_invite_invalid)
+    }
+
+    @Test
+    fun `an invite that expires before a member is picked is named as the reason`() = runTest {
+        val child = User("c1", "f1", "Kid", UserRole.CHILD, 0)
+        authRepository.users.add(child)
+        viewModel = invitedViewModel()
+
+        authRepository.error = DataError.Network.VALIDATION_ERROR
+        viewModel.onAction(UserSelectionAction.OnUserClick(child))
+
+        val state = viewModel.state.value as UserSelectionState.Success
+        assertThat(state.error.resource()).isEqualTo(Res.string.auth_invite_invalid)
+    }
+
+    @Test
+    fun `joining without a connection keeps the connection message`() = runTest {
+        authRepository.error = DataError.Network.NO_INTERNET
+
+        viewModel = invitedViewModel()
+
+        val state = viewModel.state.value as UserSelectionState.Error
+        assertThat(state.message.resource()).isEqualTo(DataError.Network.NO_INTERNET.toUiText().resource())
     }
 
     @Test

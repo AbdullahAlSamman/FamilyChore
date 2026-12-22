@@ -44,6 +44,7 @@
     <string name="auth_pin_invalid_length_error">PIN must be between 4 and 8 digits</string>
     <string name="auth_pin_not_digits_error">PIN must contain only digits</string>
     <string name="auth_pin_mismatch_error">PINs do not match</string>
+    <string name="auth_invite_invalid">This invite has expired or was already used. Ask a parent for a new QR code.</string>
     <string name="auth_pairing_lost">This device is no longer part of the family. Scan a new invite QR code to join again.</string>
 
     <!-- Validation Errors - Chore -->

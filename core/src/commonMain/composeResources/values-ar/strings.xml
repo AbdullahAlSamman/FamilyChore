@@ -44,6 +44,7 @@
     <string name="auth_pin_invalid_length_error">يجب أن يتكون رمز PIN من 4 إلى 8 أرقام</string>
     <string name="auth_pin_not_digits_error">يجب أن يحتوي رمز PIN على أرقام فقط</string>
     <string name="auth_pin_mismatch_error">رمزا PIN غير متطابقين</string>
+    <string name="auth_invite_invalid">انتهت صلاحية هذه الدعوة أو سبق استخدامها. اطلب من أحد الوالدين رمز QR جديدًا.</string>
     <string name="auth_pairing_lost">لم يعد هذا الجهاز جزءًا من العائلة. امسح رمز QR لدعوة جديدة للانضمام مرة أخرى.</string>
 
     <!-- Validation Errors - Chore -->

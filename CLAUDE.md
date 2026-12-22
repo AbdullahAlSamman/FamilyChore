@@ -39,6 +39,8 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 | `pin` | digits | 8 | length 4-8 |
 | `choreName` | letters + digits | 80 | >=1 letter/digit |
 | `chorePoints` | integer | n/a | >0 and <=1000 |
+| `penalty` | integer | n/a | 0-1000, default 0; only for a chore with a time window |
+| `activeDays` | ISO days 1-7 | 7 | no day twice; weekly chore: >=1 day (`validateActiveDays`) |
 | `manualUrl` | IPv4:port | n/a | e.g. `192.168.1.2:2222` |
 | `id` (chore, transaction, user, family) | any, generated | 50 | non-blank; `IdValidator`; new ids `randomUUID()` |
 | `iconName` | preset key, file name or device path | 4096 | optional; `ChoreValidator.validateIconName`; a preset change takes only `bundled:<preset>`, or `bundled:` to remove (`validatePresetIcon`) |

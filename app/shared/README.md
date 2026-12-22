@@ -23,8 +23,8 @@ The `:app:shared` module acts as the "orchestration layer" for all client applic
 The app supports English and Arabic with full RTL support. 
 - **Localization**: All strings are stored in `:core` and accessed via `stringResource(Res.string.key)`.
 - **Locale Management**: `MainViewModel` observes the language preference from `TokenStorage` and updates the `MainState`.
-- **RTL Handling**: `App.kt` wraps the content in the platform `LanguageProvider` and `key(language)`, so Compose resources reload on a language change. Android and iOS `LanguageProvider` provide `LocalLayoutDirection` (iOS since T64); the platform locale itself is set by `AppLocaleApplier` from `MainViewModel`.
-- **iOS entry**: `iosApp/iOSApp.swift` (`import Shared`, `KoinKt.doInitKoin`) and `ContentView.swift` (`MainViewControllerKt.MainViewController()`). Build: `xcodebuild -project app/iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=<device>' CODE_SIGNING_ALLOWED=NO build`.
+- **RTL Handling**: `App.kt` wraps the content in the platform `LanguageProvider` and `key(language)`, so Compose resources reload on a language change. `LanguageProvider` provides `LocalLayoutDirection` on every platform (iOS since T64, desktop since #66); the platform locale itself is set by `AppLocaleApplier` from `MainViewModel`.
+- **iOS entry**: `iosApp/iOSApp.swift` (`import Shared`, `KoinKt.doInitKoin`) and `ContentView.swift` (`MainViewControllerKt.MainViewController(onFirstFrame:)`). Build: `xcodebuild -project app/iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=<device>' CODE_SIGNING_ALLOWED=NO build`.
 - **Arabic Support**: Mandatory Arabic translations are provided in `values-ar/strings.xml`.
 
 ## Testing
@@ -33,6 +33,8 @@ The app supports English and Arabic with full RTL support.
 
 ## Smart Start
 `App.kt` picks the start destination from `TokenStorage`: authenticated user goes to Dashboard, remembered server goes to Welcome/User Selection, fresh install goes to Server Discovery. Language change re-keys the `NavHost` (`key(language)`) so all screens reload strings and layout direction.
+
+`MainState.Loading` shows `LoadingScreen` (app name and spinner) until the start destination is known (#65). On iOS `LaunchScreen.storyboard` has the same look and covers the time before that: `ContentView.swift` keeps it behind Compose until `MainViewController(onFirstFrame)` reports the first frame. Change both together. It has no translated text, because the saved language is not loaded yet.
 
 ## Language handling
 - `MainViewModel` applies the language through `AppLocaleApplier` (core) on startup and on every change; `LanguageProvider` (Android) only provides layout direction and a locale-adjusted `Configuration` and has no side effects in composition.

@@ -25,6 +25,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 ## Chores (CHORE)
 - `CHORE-01` Create chore. S/M. Tasks tab, Add Chore, name, points, assignee, Save Chore. Expected: chore listed as PENDING for the assignee.
 - `CHORE-02` Child submits a chore without proof. S/M. Child Today tab, submit the chore. Expected: PENDING_APPROVAL; parent sees it with Approve / Decline.
+- `CHORE-03` Picture from another device. M. A second device (or curl with a parent session) uploads a chore picture, then replaces it, while the app is on Tasks. Expected: the picture appears and changes without a refresh; a recurring chore's instances show it too.
 
 ## Photo proof (PROOF)
 - `PROOF-01` Add proof, grant, upload. M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; upload succeeds; chore PENDING_APPROVAL; "Previous proofs" shown.

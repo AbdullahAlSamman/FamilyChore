@@ -115,6 +115,36 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `background sync starts once the device is paired - without a relaunch`() = runTest {
+        tokenStorage.setOfflineMode(false)
+        createViewModel()
+        advanceUntilIdle()
+        assertThat(syncScheduler.scheduled).isEqualTo(emptyList())
+
+        tokenStorage.saveFamilyId("family_123")
+        viewModel.onOnboardingComplete()
+        advanceUntilIdle()
+
+        assertThat(syncScheduler.scheduled).isEqualTo(listOf("family_123"))
+    }
+
+    @Test
+    fun `background sync never starts in single-device mode or without a family`() = runTest {
+        tokenStorage.setOfflineMode(true)
+        tokenStorage.saveFamilyId("family_123")
+        createViewModel()
+        viewModel.onOnboardingComplete()
+        advanceUntilIdle()
+
+        tokenStorage.clear()
+        tokenStorage.setOfflineMode(false)
+        viewModel.onOnboardingComplete()
+        advanceUntilIdle()
+
+        assertThat(syncScheduler.scheduled).isEqualTo(emptyList())
+    }
+
+    @Test
     fun `navigates to Discovery Error when server unreachable`() = runTest {
         tokenStorage.setOfflineMode(false)
         tokenStorage.saveServerUrl("http://localhost")

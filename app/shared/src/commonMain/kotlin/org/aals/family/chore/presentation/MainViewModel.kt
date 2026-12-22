@@ -66,6 +66,14 @@ class MainViewModel(
         }
     }
 
+    /** The device just created, joined or signed in to its family: start the background sync, never in single-device mode. */
+    fun onOnboardingComplete() {
+        viewModelScope.launch {
+            val familyId = sessionRepository.getFamilyId() ?: return@launch
+            if (appPreferences.getOfflineMode() != true) syncScheduler.schedule(familyId)
+        }
+    }
+
     /** The server refused the device credential: unpair, stop syncing the old family and go to Welcome. */
     fun onPairingLost() {
         viewModelScope.launch {

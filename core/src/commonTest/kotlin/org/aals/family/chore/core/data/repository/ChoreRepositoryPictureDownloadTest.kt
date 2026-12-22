@@ -132,6 +132,17 @@ class ChoreRepositoryPictureDownloadTest {
     }
 
     @Test
+    fun `a picture the server fails on does not stop the others`() = runTest {
+        server.chores = listOf(dto("c1", "u1_c1.jpg"), dto("c2", "u2_c2.jpg"), dto("c3", "u3_c3.jpg"))
+        pictures.errors["u1_c1.jpg"] = DataError.Network.SERVER_ERROR
+        pictures.errors["u2_c2.jpg"] = DataError.Network.TOO_MANY_REQUESTS
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c3")).isEqualTo("/pictures/u3_c3.jpg")
+    }
+
+    @Test
     fun `an unreachable server ends the downloads of this sync`() = runTest {
         server.chores = listOf(dto("c1", "u1_c1.jpg"), dto("c2", "u2_c2.jpg"))
         pictures.errors["u1_c1.jpg"] = DataError.Network.REQUEST_TIMEOUT

@@ -143,6 +143,31 @@ class ChoreRepositoryPictureDownloadTest {
     }
 
     @Test
+    fun `a picture whose file is gone is downloaded again`() = runTest {
+        server.chores = listOf(dto("c1", "u1_c1.jpg"))
+        repository.syncChores("family1")
+        pictures.gone += "/pictures/u1_c1.jpg"
+        pictures.onDownload = { pictures.gone.clear() }
+
+        repository.syncChores("family1")
+
+        assertThat(pictures.downloads.size).isEqualTo(2)
+        assertThat(icon("c1")).isEqualTo("/pictures/u1_c1.jpg")
+    }
+
+    @Test
+    fun `a picture whose folder moved is found without a download`() = runTest {
+        server.chores = listOf(dto("c1", "u1_c1.jpg"))
+        repository.syncChores("family1")
+        pictures.moved["/pictures/u1_c1.jpg"] = "/new/pictures/u1_c1.jpg"
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/new/pictures/u1_c1.jpg")
+        assertThat(pictures.downloads.size).isEqualTo(1)
+    }
+
+    @Test
     fun `an unreachable server ends the downloads of this sync`() = runTest {
         server.chores = listOf(dto("c1", "u1_c1.jpg"), dto("c2", "u2_c2.jpg"))
         pictures.errors["u1_c1.jpg"] = DataError.Network.REQUEST_TIMEOUT
@@ -194,6 +219,12 @@ private class ServedChores : ChoreDataSource(
 
 /** Answers with `/pictures/<server name>`, or the error set for that name. */
 private class ServedPictures : ChoreImageRepository by NoOpChoreImageRepository() {
+    /** Files deleted, or moved with the app's folder, behind the app's back. */
+    val gone = mutableSetOf<String>()
+    val moved = mutableMapOf<String, String>()
+
+    override suspend fun findPicture(filePath: String): String? = if (filePath in gone) null else moved[filePath] ?: filePath
+
     val downloads = mutableListOf<String>()
     val deleted = mutableListOf<String>()
     val errors = mutableMapOf<String, DataError>()

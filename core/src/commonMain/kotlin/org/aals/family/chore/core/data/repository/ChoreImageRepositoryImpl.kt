@@ -69,6 +69,15 @@ class ChoreImageRepositoryImpl(
         }
     }
 
+    override suspend fun findPicture(filePath: String): String? = try {
+        val fs = FileSystem.SYSTEM
+        val path = filePath.toPath()
+        listOf(path, storage.picturesDirectory() / path.name).firstOrNull { fs.exists(it) }?.toString()
+    } catch (e: IOException) {
+        logger.w { "Could not look up picture $filePath: $e" }
+        null
+    }
+
     override suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> {
         return try {
             choreDao.updateChoreIcon(choreId, familyId, "$BUNDLED_PREFIX$presetKey")
@@ -174,9 +183,9 @@ class ChoreImageRepositoryImpl(
         sessionToken: String
     ): EmptyResult<DataError> {
         return try {
-            val path = filePath.toPath()
             val fs = FileSystem.SYSTEM
-            if (!fs.exists(path)) {
+            val path = findPicture(filePath)?.toPath()
+            if (path == null) {
                 logger.w { "Saved picture $filePath of chore $choreId is missing; not uploaded" }
                 return Result.Error(DataError.Local.UNKNOWN)
             }

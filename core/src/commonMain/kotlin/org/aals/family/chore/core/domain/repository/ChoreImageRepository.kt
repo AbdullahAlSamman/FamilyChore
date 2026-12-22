@@ -18,6 +18,9 @@ interface ChoreImageRepository {
     /** Saves a custom image locally and uploads it; if the chore's create is queued, the sync uploads it. */
     suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError>
 
+    /** [filePath] if the file exists, else the same file in today's pictures folder (iOS can move it), else null. */
+    suspend fun findPicture(filePath: String): String?
+
     /** Stores a bundled preset infographic reference for [choreId]. */
     suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError>
 

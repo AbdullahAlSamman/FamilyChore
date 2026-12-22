@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.proofSubmissions
 import org.aals.family.chore.core.domain.model.UserRole
@@ -278,7 +281,13 @@ abstract class BaseDashboardViewModel<R : Any>(
                 // through the chore flow above) and reconnects on its own. The catch is a safeguard: a
                 // failure here must never cancel the sibling Room collections or crash the app.
                 choreRepository.observeRemoteChanges(user.familyId)
-                    .onEach { logger.d { "Received remote chore change" } }
+                    .onEach { change -> logger.d { "Received remote change: $change" } }
+                    .filter { it == RemoteChange.Ledger }
+                    .conflate() // a slow pull must not hold up the socket
+                    .onEach {
+                        transactionRepository.syncTransactions(user.familyId)
+                            .onFailure { logger.w { "Transaction sync after a ledger change failed: $it" } }
+                    }
                     .catch { error -> logger.e(error) { "Remote chore sync stopped" } }
                     .launchIn(this)
             }

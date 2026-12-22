@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.presentation.UiText
 import org.jetbrains.compose.resources.StringResource
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -107,8 +108,11 @@ class FakeTransactionRepository : TransactionRepository {
     var syncCount = 0
     override suspend fun syncTransactions(familyId: String): Result<Unit, DataError> {
         syncCount++
+        onSync()
         return Result.Success(Unit)
     }
+    /** Runs during each transaction sync, e.g. to make it throw. */
+    var onSync: () -> Unit = {}
     /** Emit to simulate a queued transaction the server refused for good. */
     val refused = kotlinx.coroutines.flow.MutableSharedFlow<org.aals.family.chore.core.domain.model.RefusedChange>(extraBufferCapacity = 8)
     override val refusedChanges: Flow<org.aals.family.chore.core.domain.model.RefusedChange> = refused
@@ -162,8 +166,8 @@ class FakeChoreRepository : ChoreRepository {
     val refused = kotlinx.coroutines.flow.MutableSharedFlow<org.aals.family.chore.core.domain.model.RefusedChange>(extraBufferCapacity = 8)
     override val refusedChanges: Flow<org.aals.family.chore.core.domain.model.RefusedChange> = refused
     /** Stream returned by [observeRemoteChanges]; set a throwing flow to simulate a dropped socket. */
-    var remoteChanges: Flow<Unit> = emptyFlow()
-    override fun observeRemoteChanges(familyId: String): Flow<Unit> = remoteChanges
+    var remoteChanges: Flow<RemoteChange> = emptyFlow()
+    override fun observeRemoteChanges(familyId: String): Flow<RemoteChange> = remoteChanges
     /** When set, [uploadPhotoProof] suspends until completed, so tests can observe the in-flight state. */
     var uploadGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 

@@ -6,6 +6,8 @@ import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.data.remote.dto.ChoresResponse
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
+import org.aals.family.chore.core.data.remote.dto.SyncEvent
+import org.aals.family.chore.core.data.remote.dto.SyncEventDto
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -17,6 +19,8 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.MultiPartFormDataContent
@@ -67,7 +71,7 @@ open class ChoreDataSource(
         return httpClient.get<ByteArray>("family/$familyId/chores/$choreId/proof/$relativePath")
     }
     /**
-     * Streams chore changes pushed by the server over its WebSocket.
+     * Streams chore changes and ledger notices pushed by the server over its WebSocket.
      *
      * Throws when the socket cannot be opened or drops (for example `EOFException` when the server stops)
      * and completes normally when the server closes it. Callers must treat both as a disconnect;
@@ -75,20 +79,27 @@ open class ChoreDataSource(
      * Malformed frames are logged and skipped. Emits outside any `try` so downstream errors and
      * cancellation are never swallowed here.
      */
-    open fun observeChoreSync(familyId: String): Flow<ChoreDto> = flow {
+    open fun observeChoreSync(familyId: String): Flow<ChoreSyncMessage> = flow {
         val baseUrl = baseUrlProvider.getBaseUrl() ?: return@flow
         val wsUrl = baseUrl.replace("http://", "ws://").replace("https://", "wss://").trimEnd('/') + "/family/$familyId/chores/ws"
         httpClient.webSocket(wsUrl) {
             for (frame in incoming) {
                 if (frame !is Frame.Text) continue
-                val choreDto = decodeChoreFrame(frame.readText()) ?: continue
-                emit(choreDto)
+                val message = decodeSyncFrame(frame.readText()) ?: continue
+                emit(message)
             }
         }
     }
 
-    internal fun decodeChoreFrame(text: String): ChoreDto? = try {
-        Json.decodeFromString<ChoreDto>(text)
+    internal fun decodeSyncFrame(text: String): ChoreSyncMessage? = try {
+        val json = Json.parseToJsonElement(text)
+        if ("event" in json.jsonObject) {
+            when (Json.decodeFromJsonElement<SyncEventDto>(json).event) {
+                SyncEvent.LEDGER_CHANGED -> ChoreSyncMessage.LedgerChanged
+            }
+        } else {
+            ChoreSyncMessage.ChoreChanged(Json.decodeFromJsonElement<ChoreDto>(json))
+        }
     } catch (e: IllegalArgumentException) {
         // SerializationException is an IllegalArgumentException.
         logger.w(e) { "Skipping malformed chore sync frame" }

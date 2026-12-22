@@ -74,6 +74,18 @@ data class UpdateChoreStatusRequest(
     val clientIsoDayOfWeek: Int? = null
 )
 
+/** Family news on the chore WebSocket besides chores, which are sent as a bare [ChoreDto]; older apps skip it. */
+@Serializable
+data class SyncEventDto(
+    val event: SyncEvent
+)
+
+@Serializable
+enum class SyncEvent {
+    /** The points ledger changed: pull the transactions. */
+    LEDGER_CHANGED
+}
+
 @Serializable
 data class ChoresResponse(
     val chores: List<ChoreDto>

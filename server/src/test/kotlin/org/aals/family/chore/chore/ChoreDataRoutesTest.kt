@@ -107,7 +107,7 @@ class ChoreDataRoutesTest {
             routing {
                 choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions))
                 photoProofRoutes(chores, sessions, storage)
-                transactionRoutes(transactions, fixture.families)
+                transactionRoutes(transactions, fixture.families, sessions)
             }
         }
         block()

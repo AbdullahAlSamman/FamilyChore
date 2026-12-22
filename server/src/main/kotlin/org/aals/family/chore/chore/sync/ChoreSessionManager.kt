@@ -8,6 +8,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
+import org.aals.family.chore.core.data.remote.dto.SyncEvent
+import org.aals.family.chore.core.data.remote.dto.SyncEventDto
 import co.touchlab.kermit.Logger
 
 class ChoreSessionManager {
@@ -36,9 +38,17 @@ class ChoreSessionManager {
     }
 
     suspend fun broadcastChoreUpdate(familyId: String, chore: ChoreDto) {
-        val message = Json.encodeToString(chore)
+        broadcast(familyId, Json.encodeToString(chore), "chore update")
+    }
+
+    /** Tells the family's apps to pull the ledger; carries no amounts. */
+    suspend fun broadcastLedgerChange(familyId: String) {
+        broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.LEDGER_CHANGED)), "ledger change")
+    }
+
+    private suspend fun broadcast(familyId: String, message: String, what: String) {
         val familySessions = mutex.withLock { sessions[familyId]?.toList() ?: emptyList() }
-        Logger.i { "Broadcasting chore update to ${familySessions.size} sessions for family $familyId" }
+        Logger.i { "Broadcasting $what to ${familySessions.size} sessions for family $familyId" }
         familySessions.forEach { session ->
             try {
                 session.send(Frame.Text(message))

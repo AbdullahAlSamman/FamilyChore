@@ -1,0 +1,282 @@
+package org.aals.family.chore.chore
+
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.client.request.get
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.install
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.aals.family.chore.auth.TestFamilies
+import org.aals.family.chore.auth.configureAuthentication
+import org.aals.family.chore.chore.sync.ChoreSessionManager
+import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
+import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.core.domain.model.TransactionType
+import org.aals.family.chore.data.local.ChoreAuditTable
+import org.aals.family.chore.data.local.ChoreProofsTable
+import org.aals.family.chore.data.local.ChoresTable
+import org.aals.family.chore.data.local.TransactionsTable
+import org.aals.family.chore.data.repository.SqlChoreRepository
+import org.aals.family.chore.data.repository.SqlTransactionRepository
+import org.aals.family.chore.storage.local.LocalDiskFileStorage
+import org.aals.family.chore.transaction.transactionRoutes
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.io.File
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+
+/**
+ * T39: what the chore status, image, proof and transaction routes do for an allowed caller.
+ * Who is allowed is covered by `DataRoutesAccessTest`.
+ */
+class ChoreDataRoutesTest {
+
+    private val testDir = File("data_test_chore_data_routes")
+    private val fixture = TestFamilies()
+    private val chores = SqlChoreRepository()
+    private val transactions = SqlTransactionRepository()
+    private lateinit var storage: LocalDiskFileStorage
+
+    @BeforeTest
+    fun setUp() {
+        testDir.deleteRecursively()
+        testDir.mkdirs()
+        Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
+        transaction { SchemaUtils.create(*TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable, TransactionsTable) }
+        fixture.insert()
+        storage = LocalDiskFileStorage(File(testDir, "storage"))
+    }
+
+    @AfterTest
+    fun tearDown() {
+        testDir.deleteRecursively()
+    }
+
+    private fun insertChore(id: String = "c1", change: Chore.() -> Chore = { this }) = runBlocking {
+        chores.createChore(
+            Chore(
+                id = id, familyId = "f1", name = "Dishes", description = null, points = 5, penalty = 3,
+                status = ChoreStatus.PENDING, assignedTo = "u1", createdBy = "p1", createdAt = 1L, updatedAt = 1L
+            ).change(),
+            actorId = "p1"
+        )
+    }
+
+    private fun chore(id: String = "c1") = runBlocking { chores.getChoreById(id) }!!
+
+    private fun ledger() = runBlocking { transactions.getTransactionsForFamily("f1") }.map { it.id to it.amount }
+
+    private fun auditActors(action: String) = transaction {
+        ChoreAuditTable.selectAll().map { it }.filter { it[ChoreAuditTable.action] == action }.map { it[ChoreAuditTable.actorId] }
+    }
+
+    private fun storedFiles() = File(testDir, "storage").walk().filter { it.isFile }.count()
+
+    private fun dataApp(block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
+        val sessions = ChoreSessionManager()
+        application {
+            install(ContentNegotiation) { json() }
+            configureAuthentication(fixture.tokens, fixture.families)
+            routing {
+                choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions))
+                photoProofRoutes(chores, sessions, storage)
+                transactionRoutes(transactions, fixture.families)
+            }
+        }
+        block()
+    }
+
+    private suspend fun ApplicationTestBuilder.setStatus(status: ChoreStatus, userId: String, choreId: String = "c1") =
+        client.patch("/family/f1/chores/$choreId/status") {
+            bearerAuth(fixture.session(userId))
+            contentType(ContentType.Application.Json)
+            setBody(Json.encodeToString(UpdateChoreStatusRequest(choreId, "f1", status)))
+        }.status
+
+    /** Uploads [files] (content to content type) in one request. */
+    private suspend fun ApplicationTestBuilder.upload(
+        kind: String,
+        userId: String,
+        vararg files: Pair<ByteArray, String> = arrayOf(PHOTO to "image/jpeg"),
+        choreId: String = "c1",
+    ): HttpResponse = client.submitFormWithBinaryData(
+        url = "/family/f1/chores/$choreId/$kind",
+        formData = formData {
+            files.forEach { (bytes, type) ->
+                append("file", bytes, Headers.build {
+                    append(HttpHeaders.ContentType, type)
+                    append(HttpHeaders.ContentDisposition, "filename=\"photo.jpg\"")
+                })
+            }
+        },
+        block = { bearerAuth(fixture.session(userId)) }
+    )
+
+    private suspend fun ApplicationTestBuilder.getImage(choreId: String = "c1") =
+        client.get("/family/f1/chores/$choreId/image") { bearerAuth(fixture.session("u1")) }
+
+    // Status
+
+    @Test
+    fun `an approval sent twice records the points once`() = dataApp {
+        insertChore { copy(status = ChoreStatus.PENDING_APPROVAL) }
+
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.APPROVED, "p1"))
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.APPROVED, "p1"))
+
+        assertEquals(listOf("c1" to 5), ledger())
+        assertEquals(listOf("p1"), auditActors("STATUS_CHANGED"))
+    }
+
+    @Test
+    fun `a rejection records the penalty and a decline for another try does not`() = dataApp {
+        insertChore { copy(status = ChoreStatus.PENDING_APPROVAL) }
+
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.PENDING, "p1"))
+        assertEquals(emptyList(), ledger())
+
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.REJECTED, "p1"))
+        assertEquals(listOf("c1" to -3), ledger())
+    }
+
+    @Test
+    fun `an illegal status change gets 409 and changes nothing`() = dataApp {
+        insertChore()
+        insertChore("done") { copy(status = ChoreStatus.REJECTED) }
+
+        assertEquals(HttpStatusCode.Conflict, setStatus(ChoreStatus.APPROVED, "p1"))
+        assertEquals(HttpStatusCode.Conflict, setStatus(ChoreStatus.APPROVED, "p1", choreId = "done"))
+
+        assertEquals(ChoreStatus.PENDING, chore().status)
+        assertEquals(emptyList(), ledger())
+    }
+
+    @Test
+    fun `an unknown chore gets 404`() = dataApp {
+        assertEquals(HttpStatusCode.NotFound, setStatus(ChoreStatus.APPROVED, "p1", choreId = "gone"))
+        assertEquals(HttpStatusCode.NotFound, upload("image", "p1", choreId = "gone").status)
+        assertEquals(HttpStatusCode.NotFound, upload("proof", "u1", choreId = "gone").status)
+        assertEquals(HttpStatusCode.NotFound, getImage("gone").status)
+    }
+
+    @Test
+    fun `a chore that needs a photo cannot be submitted without one`() = dataApp {
+        insertChore { copy(requiresPhotoProof = true) }
+
+        assertEquals(HttpStatusCode.BadRequest, setStatus(ChoreStatus.PENDING_APPROVAL, "u1"))
+
+        assertEquals(ChoreStatus.PENDING, chore().status)
+    }
+
+    // Image
+
+    @Test
+    fun `a new image replaces the old one and its file`() = dataApp {
+        insertChore()
+        assertEquals(HttpStatusCode.NotFound, getImage().status) // none yet
+
+        assertEquals(HttpStatusCode.OK, upload("image", "p1").status)
+        val replacement = byteArrayOf(9, 9)
+        assertEquals(HttpStatusCode.OK, upload("image", "p1", replacement to "image/jpeg").status)
+
+        assertContentEquals(replacement, getImage().bodyAsBytes())
+        assertEquals(1, storedFiles())
+        assertEquals(listOf("p1", "p1"), auditActors("ICON_CHANGED"))
+    }
+
+    @Test
+    fun `a refused image upload leaves no file and keeps the icon`() = dataApp {
+        insertChore { copy(iconName = "bundled:clean") }
+
+        assertEquals(HttpStatusCode.BadRequest, upload("image", "p1", PHOTO to "text/plain").status)
+        assertEquals(HttpStatusCode.BadRequest, upload("image", "p1", PHOTO to "image/jpeg", PHOTO to "image/jpeg").status)
+        assertEquals(HttpStatusCode.BadRequest, upload("image", "p1", *emptyArray()).status)
+        assertEquals(HttpStatusCode.PayloadTooLarge, upload("image", "p1", TOO_LARGE to "image/jpeg").status)
+
+        assertEquals("bundled:clean", chore().iconName)
+        assertEquals(0, storedFiles())
+        assertEquals(emptyList(), auditActors("ICON_CHANGED"))
+    }
+
+    // Proof
+
+    @Test
+    fun `an uploaded proof submits the chore`() = dataApp {
+        insertChore { copy(requiresPhotoProof = true) }
+
+        assertEquals(HttpStatusCode.Created, upload("proof", "u1").status)
+
+        assertEquals(ChoreStatus.PENDING_APPROVAL, chore().status)
+        assertEquals(listOf("u1"), auditActors("PROOF_SUBMITTED"))
+        // Already submitted: a second upload is refused and its file is not kept.
+        assertEquals(HttpStatusCode.Conflict, upload("proof", "u1").status)
+        assertEquals(1, storedFiles())
+    }
+
+    @Test
+    fun `a refused proof upload leaves no file and does not submit`() = dataApp {
+        insertChore { copy(requiresPhotoProof = true) }
+        insertChore("plain")
+
+        assertEquals(HttpStatusCode.BadRequest, upload("proof", "u1", choreId = "plain").status)
+        assertEquals(HttpStatusCode.BadRequest, upload("proof", "u1", PHOTO to "text/plain").status)
+        assertEquals(HttpStatusCode.BadRequest, upload("proof", "u1", PHOTO to "image/jpeg", PHOTO to "image/jpeg").status)
+        assertEquals(HttpStatusCode.BadRequest, upload("proof", "u1", *emptyArray()).status)
+        assertEquals(HttpStatusCode.PayloadTooLarge, upload("proof", "u1", TOO_LARGE to "image/jpeg").status)
+
+        assertEquals(ChoreStatus.PENDING, chore().status)
+        assertEquals(0, storedFiles())
+    }
+
+    // Transactions
+
+    @Test
+    fun `a transaction is recorded once per id and listed per user`() = dataApp {
+        suspend fun post(id: String, userId: String, familyId: String = "f1", parent: String = "p1") =
+            client.post("/$familyId/transactions") {
+                bearerAuth(fixture.session(parent))
+                contentType(ContentType.Application.Json)
+                setBody(Json.encodeToString(Transaction(id, familyId, userId, parent, 10, TransactionType.BONUS, 1L)))
+            }.status
+
+        assertEquals(HttpStatusCode.Created, post("t1", "u1"))
+        assertEquals(HttpStatusCode.OK, post("t1", "u1"))
+        assertEquals(HttpStatusCode.Created, post("t2", "u2"))
+        assertEquals(HttpStatusCode.Conflict, post("t1", "v1", familyId = "f2", parent = "p2"))
+
+        val listed = client.get("/f1/transactions?userId=u1") { bearerAuth(fixture.session("p1")) }.bodyAsText()
+        assertEquals(listOf("t1"), Json.decodeFromString<List<Transaction>>(listed).map { it.id })
+        val otherFamily = client.get("/f2/transactions?userId=u1") { bearerAuth(fixture.session("p2")) }.bodyAsText()
+        assertEquals(emptyList(), Json.decodeFromString<List<Transaction>>(otherFamily))
+    }
+
+    private companion object {
+        val PHOTO = byteArrayOf(1, 2, 3)
+        val TOO_LARGE = ByteArray((MAX_IMAGE_BYTES + 1).toInt())
+    }
+}

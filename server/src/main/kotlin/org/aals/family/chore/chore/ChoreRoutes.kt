@@ -25,6 +25,7 @@ import org.aals.family.chore.auth.AUTH_BEARER
 import org.aals.family.chore.auth.requireParent
 import org.aals.family.chore.auth.requireSession
 import org.aals.family.chore.core.domain.model.UserRole
+import org.aals.family.chore.domain.repository.ChoreIconChange
 import org.aals.family.chore.domain.repository.ChoreRepository
 import org.aals.family.chore.domain.repository.FamilyRepository
 import io.ktor.server.auth.authenticate
@@ -286,11 +287,12 @@ fun Route.choreRoutes(
             }
 
             val newIconName = File(savedFileId).name
-            if (!choreRepository.updateChoreIcon(choreId, familyId, newIconName, caller.userId)) {
+            val change = choreRepository.updateChoreIcon(choreId, familyId, newIconName, caller.userId)
+            if (change == null) {
                 fileStorage.deleteFile(savedFileId)
                 return@post call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
             }
-            shareNewIcon(chore, newIconName, caller.userId, choreRepository, sessionManager, fileStorage)
+            shareNewIcon(choreId, familyId, change, choreRepository, sessionManager, fileStorage)
             call.respond(HttpStatusCode.OK)
         }
 
@@ -315,10 +317,9 @@ fun Route.choreRoutes(
                 ?: return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
             // A retry after a lost answer changes nothing.
             if (chore.iconName != iconName) {
-                if (!choreRepository.updateChoreIcon(choreId, familyId, iconName, caller.userId)) {
-                    return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
-                }
-                shareNewIcon(chore, iconName, caller.userId, choreRepository, sessionManager, fileStorage)
+                val change = choreRepository.updateChoreIcon(choreId, familyId, iconName, caller.userId)
+                    ?: return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Chore not found"))
+                shareNewIcon(choreId, familyId, change, choreRepository, sessionManager, fileStorage)
             }
             call.respond(HttpStatusCode.OK)
         }
@@ -352,24 +353,21 @@ fun Route.choreRoutes(
     }
 }
 
-/** After [chore]'s icon changed: deletes its replaced file, updates the instances that showed it and broadcasts all of them. */
+/** After a stored icon [change] of [choreId]: broadcasts every changed chore, then deletes the replaced file. */
 private suspend fun shareNewIcon(
-    chore: Chore,
-    newIconName: String,
-    actorId: String,
+    choreId: String,
+    familyId: String,
+    change: ChoreIconChange,
     choreRepository: ChoreRepository,
     sessionManager: ChoreSessionManager,
     fileStorage: FileStorage,
 ) {
-    val oldIconName = chore.iconName
-    if (!oldIconName.isNullOrBlank() && !oldIconName.startsWith("bundled:") && oldIconName != newIconName) {
-        fileStorage.deleteFile("${chore.familyId}/${chore.id}/${File(oldIconName).name}")
+    val chores = choreRepository.getChoresByFamily(familyId)
+    chores.filter { it.id in change.changedIds }.forEach { sessionManager.broadcastChoreUpdate(familyId, it.toDto()) }
+    val previous = change.previousIcon
+    if (!previous.isNullOrBlank() && !previous.startsWith("bundled:") && chores.none { it.id == choreId && it.iconName == previous }) {
+        fileStorage.deleteFile("$familyId/$choreId/${File(previous).name}")
     }
-    // Instances made before this change have no picture yet or the replaced one.
-    choreRepository.updateInstanceIcons(chore.id, chore.familyId, oldIconName, newIconName, actorId)
-    choreRepository.getChoresByFamily(chore.familyId)
-        .filter { it.id == chore.id || (it.parentChoreId == chore.id && it.iconName == newIconName) }
-        .forEach { sessionManager.broadcastChoreUpdate(chore.familyId, it.toDto()) }
 }
 
 fun Chore.toDto(): ChoreDto = ChoreDto(

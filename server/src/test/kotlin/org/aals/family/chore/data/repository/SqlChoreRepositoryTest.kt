@@ -13,7 +13,10 @@ import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.FamiliesTable
 import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.local.UsersTable
+import org.aals.family.chore.domain.repository.ChoreIconChange
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -24,6 +27,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -285,7 +289,7 @@ class SqlChoreRepositoryTest {
 
         repository.updateChoreStatus("c1", "f1", ChoreStatus.PENDING_APPROVAL, "u1") // same status
         repository.updateChoreStatus("c1", "f1", ChoreStatus.APPROVED, "p1", expectedStatus = ChoreStatus.PENDING)
-        assertFalse(repository.updateChoreIcon("c1", "f2", "other.jpg", "p2")) // another family
+        assertNull(repository.updateChoreIcon("c1", "f2", "other.jpg", "p2")) // another family
         assertFalse(repository.updateChoreProof("c1", "f1", "f1/c1/late.jpg", "u1")) // already submitted
 
         assertEquals(listOf("CREATED"), audit().map { it.action })
@@ -294,17 +298,35 @@ class SqlChoreRepositoryTest {
     @Test
     fun `a template's new picture is audited on each instance that takes it`() = runBlocking {
         val template = createChore()
+        repository.updateChoreIcon("c1", "f1", "old.jpg", "p1")
         listOf("i1" to null, "i2" to "old.jpg", "own" to "bundled:clean").forEach { (id, icon) ->
             repository.createChore(template.copy(id = id, parentChoreId = "c1", iconName = icon), "system")
         }
 
-        assertEquals(2, repository.updateInstanceIcons("c1", "f1", "old.jpg", "new.jpg", "p1"))
+        val change = repository.updateChoreIcon("c1", "f1", "new.jpg", "p1")
 
+        assertEquals(ChoreIconChange("old.jpg", setOf("c1", "i1", "i2")), change)
         val changes = transaction {
-            ChoreAuditTable.selectAll().where { ChoreAuditTable.action eq "ICON_CHANGED" }
+            ChoreAuditTable.selectAll().where { (ChoreAuditTable.action eq "ICON_CHANGED") and (ChoreAuditTable.choreId neq "c1") }
                 .map { Triple(it[ChoreAuditTable.choreId], it[ChoreAuditTable.actorId], it[ChoreAuditTable.detail]) }
         }
         assertEquals(setOf(Triple("i1", "p1", "none -> new.jpg"), Triple("i2", "p1", "old.jpg -> new.jpg")), changes.toSet())
         assertEquals("bundled:clean", repository.getChoreById("own")!!.iconName)
+    }
+
+    @Test
+    fun `an icon change that fails on an instance changes nothing so a retry repairs it`() = runBlocking {
+        val template = createChore()
+        repository.createChore(template.copy(id = "i1", parentChoreId = "c1"), "system")
+        transaction {
+            exec("CREATE TRIGGER refuse_instance BEFORE UPDATE ON ${ChoresTable.tableName} WHEN NEW.id = 'i1' BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        }
+
+        assertFails { repository.updateChoreIcon("c1", "f1", "bundled:laundry", "p1") }
+        assertNull(repository.getChoreById("c1")!!.iconName)
+
+        transaction { exec("DROP TRIGGER refuse_instance") }
+        repository.updateChoreIcon("c1", "f1", "bundled:laundry", "p1")
+        assertEquals("bundled:laundry", repository.getChoreById("i1")!!.iconName)
     }
 }

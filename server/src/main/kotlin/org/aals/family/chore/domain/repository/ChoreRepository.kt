@@ -24,11 +24,13 @@ interface ChoreRepository {
         expectedStatus: ChoreStatus? = null,
         recordPoints: Boolean = true
     ): Boolean
-    suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String, actorId: String): Boolean
-    /** Gives instances of [templateId] that have no icon or [oldIconName] the template's [newIconName]; returns how many. */
-    suspend fun updateInstanceIcons(templateId: String, familyId: String, oldIconName: String?, newIconName: String, actorId: String): Int
+    /** Also gives [iconName] to the chore's instances with no icon or the replaced one, in the same DB transaction; null if there is no such chore. */
+    suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String, actorId: String): ChoreIconChange?
     /** Stores a new submission (history row) and moves the chore to PENDING_APPROVAL. */
     suspend fun updateChoreProof(choreId: String, familyId: String, proofFileId: String, actorId: String): Boolean
     /** True if [fileId] is one of this chore's proof submissions (current or past). */
     suspend fun isProofOfChore(choreId: String, familyId: String, fileId: String): Boolean
 }
+
+/** A stored icon change: the icon it replaced and every chore that shows the new one because of it. */
+data class ChoreIconChange(val previousIcon: String?, val changedIds: Set<String>)

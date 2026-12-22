@@ -30,6 +30,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `CHORE-07` Time zone change. S. Daily chore, relaunch; change the device time zone to one with the same calendar day (`adb shell cmd alarm set-timezone America/New_York`), relaunch, log in as the child. Expected: one instance for today, still open; restore the time zone.
 - `CHORE-02` Child submits a chore without proof. S/M. Child Today tab, submit the chore. Expected: PENDING_APPROVAL; parent sees it with Approve / Decline.
 - `CHORE-03` Picture from another device. M. A second device (or curl with a parent session) uploads a chore picture, then replaces it, while the app is on Tasks. Expected: the picture appears and changes without a refresh; a recurring chore's instances show it too.
+- `CHORE-08` Change and remove a preset picture. M. Parent picks another preset for an existing chore, then Remove Image; refresh. Expected: a second client gets both changes; the picture stays changed here after the refresh; a removed picture shows the empty tile.
 
 ## Photo proof (PROOF)
 - `PROOF-01` Add proof, grant, submit. S/M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; the proof is saved (S: on the device, M: on the server); chore PENDING_APPROVAL; "Previous proofs" shown.
@@ -41,6 +42,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 ## Review (REVIEW)
 - `REVIEW-01` Approve. S/M. Parent approves a PENDING_APPROVAL chore. Expected: APPROVED; child points increase; History shows the transaction.
 - `REVIEW-02` Decline. S/M. Parent declines. Expected: back to PENDING inside the active window, REJECTED after it; penalty applied when set.
+- `REVIEW-03` Live points. M. Child dashboard open on this device; a parent on a second client approves a chore and gives behavior points. Expected: points and History change at once, without a refresh.
 
 ## Navigation and lifecycle (NAV)
 - `NAV-01` Tab switch re-entry. S/M. Switch tabs and back during or after the flow under test. Expected: no dialog or action repeats by itself; state kept.
@@ -49,6 +51,8 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 
 ## Connectivity (CONN)
 - `CONN-01` Server down and back. M. Stop the server while on the dashboard, then restart it. Expected: "Server disconnected" banner, changes blocked with a message; after restart the banner clears and data re-syncs.
+- `CONN-02` Offline start of Select Profile. M. Stop the server, relaunch the app, add a member on the server side after restarting it. Expected: saved members and the banner; after the restart the banner clears and the new member appears without Refresh.
+- `CONN-03` Background sync after pairing. M. Clear app data, create a family. Expected: `adb shell dumpsys jobscheduler` lists a job for the app without a relaunch.
 
 ## Pending sync (SYNC)
 Trigger a change the app cannot deliver without the outage being noticed first: freeze the server you started with `kill -STOP <pid>` (TCP stays open, requests time out), act, wait ~15s for the timeout, then `kill -CONT <pid>`. Stopping the server is detected at once (the socket closes) and pauses changes instead; `adb reverse --remove` does not cut connections that are already open, so requests still reach the server. Check the server with `curl` (`/family/<familyId>/chores`, `/<familyId>/transactions`, `/auth/family/<familyId>/users`).

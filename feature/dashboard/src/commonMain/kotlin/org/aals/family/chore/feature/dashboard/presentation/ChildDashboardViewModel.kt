@@ -2,6 +2,8 @@ package org.aals.family.chore.feature.dashboard.presentation
 
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.proof_upload_failed
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.User
@@ -18,6 +20,7 @@ import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTabRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTodayRoute
@@ -99,6 +102,7 @@ class ChildDashboardViewModel(
             }.onFailure { error ->
                 logger.e { "Failed to upload photo proof: $error" }
                 updateRole { it.copy(isUploadingProof = false, photoProofChoreId = null) }
+                _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.proof_upload_failed)))
             }
         }
     }

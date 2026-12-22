@@ -247,6 +247,7 @@
     <string name="proof_btn_newer">Newer</string>
     <string name="proof_btn_older">Older</string>
     <string name="proof_load_failed">Could not load this photo.</string>
+    <string name="proof_upload_failed">The photo could not be saved. Tap Add Proof to try again.</string>
     <string name="chore_update_failed">Could not update the task. Please try again.</string>
     <string name="chore_update_not_on_server">This task was never saved on the server, so the change was undone.</string>
     <string name="sync_refused_chore_create">The server refused the task "%1$s", so it was removed from this device.</string>

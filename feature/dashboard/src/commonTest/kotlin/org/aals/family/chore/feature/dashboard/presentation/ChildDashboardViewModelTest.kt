@@ -6,6 +6,7 @@ import familychore.core.generated.resources.chore_update_not_on_server
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import co.touchlab.kermit.Logger
+import familychore.core.generated.resources.proof_upload_failed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -22,6 +23,8 @@ import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
@@ -148,6 +151,33 @@ class ChildDashboardViewModelTest {
         val done = viewModel.state.value as DashboardState.Success<ChildRoleState>
         assertThat(done.role.isUploadingProof).isEqualTo(false)
         assertThat(done.role.photoProofChoreId).isEqualTo(null)
+    }
+
+    @Test
+    fun `a failed proof upload is reported and leaves the chore open for a new photo`() = runTest {
+        timeProvider.staticTime = 1000L
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING))
+        choreRepository.uploadProofResult = Result.Error(DataError.Network.SERVER_ERROR)
+        val viewModel = createViewModel()
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+        viewModel.onAction(DashboardAction.OnCameraPermissionResult(granted = true))
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.OnPhotoProofCaptured("c1", byteArrayOf(1)))
+
+            val message = (awaitItem() as DashboardEvent.ShowMessage).message as UiText.StringResource
+            assertThat(message.id).isEqualTo(Res.string.proof_upload_failed)
+        }
+        val state = viewModel.state.value as DashboardState.Success<ChildRoleState>
+        assertThat(state.shared.showCameraCapture).isEqualTo(false)
+        assertThat(state.role).isEqualTo(ChildRoleState())
+        assertThat(state.shared.chores.single().status).isEqualTo(ChoreStatus.PENDING)
+
+        // The second try works.
+        choreRepository.uploadProofResult = Result.Success("fileId")
+        viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+        viewModel.onAction(DashboardAction.OnPhotoProofCaptured("c1", byteArrayOf(2)))
+        assertThat(choreRepository.chores.value.single().status).isEqualTo(ChoreStatus.PENDING_APPROVAL)
     }
 
     @Test

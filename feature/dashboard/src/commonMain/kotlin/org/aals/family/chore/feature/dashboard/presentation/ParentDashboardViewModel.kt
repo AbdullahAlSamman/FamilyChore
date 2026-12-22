@@ -13,7 +13,9 @@ import familychore.core.generated.resources.member_pin_change_success
 import familychore.core.generated.resources.picture_updated_success
 import familychore.core.generated.resources.time_window_invalid_error
 import familychore.core.generated.resources.due_date_past_error
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
@@ -53,6 +55,7 @@ import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.usecase.chorePointsTransaction
 import org.aals.family.chore.core.domain.usecase.isMissed
 import org.aals.family.chore.core.domain.usecase.isWindowOver
+import org.aals.family.chore.core.domain.usecase.missedFrom
 import org.aals.family.chore.core.domain.util.toMinutesOfDay
 import org.aals.family.chore.core.domain.validation.AuthValidator
 import org.aals.family.chore.core.domain.validation.ChoreValidator
@@ -99,6 +102,8 @@ class ParentDashboardViewModel(
     timeProvider = timeProvider,
 ) {
 
+    // Before init: loading the dashboard already uses it.
+    private var missedJob: Job? = null
 
     init {
         startDashboard()
@@ -134,8 +139,21 @@ class ParentDashboardViewModel(
 
     override fun onChoresShown() {
         val now = timeProvider.now()
-        val missed = currentSuccess()?.shared?.chores.orEmpty().filter { it.isMissed(now) }.map { it.id }.toSet()
-        updateRole { it.copy(missedChoreIds = missed) }
+        val missedFrom = currentSuccess()?.shared?.chores.orEmpty()
+            .mapNotNull { chore -> chore.missedFrom()?.let { chore.id to it } }
+        updateRole { it.copy(missedChoreIds = missedFrom.filter { (_, from) -> from <= now }.map { (id, _) -> id }.toSet()) }
+        refreshMissedAt(missedFrom.map { (_, from) -> from }.filter { it > now }.minOrNull(), now)
+    }
+
+    /** Runs [onChoresShown] again when the next open window ends, as no chore changes then. */
+    private fun refreshMissedAt(next: Long?, now: Long) {
+        missedJob?.cancel()
+        missedJob = next?.let {
+            viewModelScope.launch {
+                delay(minOf(it - now, MAX_MISSED_WAIT_MS))
+                onChoresShown()
+            }
+        }
     }
 
     override fun handleParentAction(action: ParentDashboardAction) {
@@ -735,5 +753,10 @@ class ParentDashboardViewModel(
                     logger.e { "Failed to award points: $error" }
                 }
         }
+    }
+
+    private companion object {
+        /** `delay` stands still while a phone sleeps, so look at the clock at least once a minute. */
+        const val MAX_MISSED_WAIT_MS = 60_000L
     }
 }

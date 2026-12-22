@@ -25,8 +25,16 @@ import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.TimeProvider
 
-class FakeTimeProvider(var staticTime: Long = 0L) : TimeProvider {
-    override fun now(): Long = staticTime
+/** Stands at [staticTime]; with [virtualTime] it also moves on with the test scheduler, so waits for a time end. */
+class FakeTimeProvider(staticTime: Long = 0L, private val virtualTime: () -> Long = { 0L }) : TimeProvider {
+    private var setAt = virtualTime()
+    var staticTime: Long = staticTime
+        set(value) {
+            field = value
+            setAt = virtualTime()
+        }
+
+    override fun now(): Long = staticTime + virtualTime() - setAt
 }
 
 class FakeAuthRepository : AuthRepository {

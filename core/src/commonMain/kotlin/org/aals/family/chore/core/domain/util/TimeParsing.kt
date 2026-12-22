@@ -6,17 +6,17 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
 /**
- * Parse a `yyyy-MM-DD` string to epoch millis at start of given date in current timezone.
+ * Parse a `yyyy-MM-DD` string to epoch millis at start of given date in [timeZone].
  * Returns null on malformed input.
  */
-fun parseDateToEpochMillis(date: String): Long? {
+fun parseDateToEpochMillis(date: String, timeZone: TimeZone = TimeZone.currentSystemDefault()): Long? {
     val parts = date.split("-")
     if (parts.size != 3) return null
     val year = parts[0].toIntOrNull() ?: return null
     val month = parts[1].toIntOrNull() ?: return null
     val day = parts[2].toIntOrNull() ?: return null
     return try {
-        LocalDateTime(year, month, day, 0, 0, 0).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        LocalDateTime(year, month, day, 0, 0, 0).toInstant(timeZone).toEpochMilliseconds()
     } catch (e: Exception) {
         null
     }
@@ -33,6 +33,15 @@ fun formatEpochMillisToDate(millis: Long, timeZone: TimeZone = TimeZone.currentS
     val day = dt.dayOfMonth.toString().padStart(2, '0')
     return "$year-$month-$day"
 }
+
+/** Today's date in [timeZone] as the Material date picker counts it: midnight of that date in UTC. */
+fun todayInDatePicker(nowMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Long {
+    val dt = kotlinx.datetime.Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(timeZone)
+    return LocalDateTime(dt.year, dt.month, dt.dayOfMonth, 0, 0, 0).toInstant(TimeZone.UTC).toEpochMilliseconds()
+}
+
+/** The `yyyy-MM-dd` date the user picked; the picker returns UTC midnight, whatever the device time zone. */
+fun formatPickedDate(pickedMillis: Long): String = formatEpochMillisToDate(pickedMillis, TimeZone.UTC)
 
 /**
  * Format a sync timestamp for display: `HH:mm` when it is on the same local day as [nowMillis],
@@ -97,7 +106,7 @@ fun startOfTomorrowEpochMillis(nowMillis: Long, timeZone: TimeZone = TimeZone.cu
  * Returns true if the given date string (`yyyy-MM-dd`) represents a date before today.
  */
 fun isDateInPast(dateStr: String, nowMillis: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
-    val dateMillis = parseDateToEpochMillis(dateStr) ?: return false
+    val dateMillis = parseDateToEpochMillis(dateStr, timeZone) ?: return false
     val todayStartMillis = startOfTodayEpochMillis(nowMillis, timeZone)
     return dateMillis < todayStartMillis
 }

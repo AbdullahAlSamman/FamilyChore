@@ -46,11 +46,11 @@ class ChoreWindowTest {
     }
 
     @Test
-    fun `without a due date the window of today counts`() {
-        val chore = chore(due = null)
+    fun `without a due date the first window after the creation counts and stays over`() {
+        val chore = chore(due = null, createdAt = at(21, 12))
 
-        assertThat(chore.isOver(at(22, 9))).isFalse()
-        assertThat(chore.isOver(at(22, 19))).isTrue()
+        assertThat(chore.isOver(at(21, 17, 30))).isFalse()
+        for (now in listOf(at(21, 19), at(22, 9), at(22, 17, 30), at(22, 19))) assertThat(chore.isOver(now)).isTrue()
     }
 
     @Test
@@ -94,5 +94,6 @@ class ChoreWindowTest {
         assertThat(chore(penalty = 0).isMissed(late, zone)).isFalse()
         assertThat(chore(recurrence = Recurrence.DAILY).isMissed(late, zone)).isFalse() // a template
         assertThat(chore().isMissed(at(21, 17), zone)).isFalse()
+        assertThat(chore(due = null).isMissed(late, zone)).isTrue() // still missed the next morning
     }
 }

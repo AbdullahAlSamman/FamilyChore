@@ -357,10 +357,11 @@ class ParentDashboardViewModelTest {
             at("2026-12-22", 9) to ChoreStatus.REJECTED,
             at("2026-12-22", 17) to ChoreStatus.REJECTED,
         )
-        for ((now, expected) in decidedAt) {
+        val dated = windowChore(ChoreStatus.PENDING_APPROVAL)
+        val undated = dated.copy(id = "undated", dueDate = null, createdAt = at("2026-12-21", 12))
+        for ((now, expected) in decidedAt) for (chore in listOf(dated, undated)) {
             transactionRepository.addedTransactions.clear()
             timeProvider.staticTime = now
-            val chore = windowChore(ChoreStatus.PENDING_APPROVAL)
             choreRepository.chores.value = listOf(chore)
 
             viewModel.onAction(DashboardAction.DeclineChore(chore.id))

@@ -1,4 +1,4 @@
-package org.aals.family.chore.feature.dashboard.domain.usecase
+package org.aals.family.chore.core.domain.usecase
 
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone

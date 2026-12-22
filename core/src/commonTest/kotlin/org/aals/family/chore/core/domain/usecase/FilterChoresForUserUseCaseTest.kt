@@ -1,4 +1,4 @@
-package org.aals.family.chore.feature.dashboard.domain.usecase
+package org.aals.family.chore.core.domain.usecase
 
 import assertk.assertThat
 import assertk.assertions.containsExactly

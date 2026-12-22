@@ -42,7 +42,7 @@ import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
-import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.presentation.components.weekdayChips

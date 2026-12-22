@@ -62,7 +62,7 @@ import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentOverviewRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentTabRoute
-import org.aals.family.chore.feature.dashboard.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 
 /**

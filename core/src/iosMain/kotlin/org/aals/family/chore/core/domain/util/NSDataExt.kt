@@ -1,4 +1,4 @@
-package org.aals.family.chore.core.data.util
+package org.aals.family.chore.core.domain.util
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf

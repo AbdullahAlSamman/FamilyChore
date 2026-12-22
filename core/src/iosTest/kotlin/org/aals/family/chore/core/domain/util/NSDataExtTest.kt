@@ -1,4 +1,4 @@
-package org.aals.family.chore.core.data.util
+package org.aals.family.chore.core.domain.util
 
 import assertk.assertThat
 import assertk.assertions.isEmpty

@@ -52,7 +52,7 @@ jobs:
           # GitHub Actions runners have 7GB of RAM total.
           # Limit the Gradle Daemon to 3GB to prevent the OS from killing the process (OOM).
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g"
-        run: ./gradlew testDebugUnitTest jvmTest test :koverXmlReport :koverHtmlReport :koverVerify --no-daemon --continue --stacktrace -Dksp.useKSP2=true -Dkotlin.compiler.execution.strategy=in-process
+        run: ./gradlew testDebugUnitTest jvmTest testAndroidHostTest test :koverXmlReport :koverHtmlReport :koverVerify --no-daemon --continue --stacktrace -Dksp.useKSP2=true -Dkotlin.compiler.execution.strategy=in-process
 
       # Coverage is report-only: below 60% line coverage shows a warning, it never fails the job.
       # UI composables are excluded (see build-logic/README.md).

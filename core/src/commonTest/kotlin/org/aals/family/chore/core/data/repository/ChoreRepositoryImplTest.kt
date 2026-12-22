@@ -355,6 +355,15 @@ internal class FakeChoreDao : ChoreDao {
     override suspend fun updateChoreIcon(choreId: String, familyId: String, iconName: String) {
         chores[choreId]?.let { chores[choreId] = it.copy(iconName = iconName) }
     }
+    override suspend fun updateOwnPicture(choreId: String, familyId: String, iconName: String, unsentPicture: String?) {
+        chores[choreId]?.let { chores[choreId] = it.copy(iconName = iconName, unsentPicture = unsentPicture) }
+    }
+    override suspend fun getChoresWithUnsentPicture(familyId: String): List<ChoreEntity> = chores.values.filter {
+        it.unsentPicture != null && it.unsentPicture == it.iconName && it.syncState != SyncState.PENDING_CREATE.name
+    }
+    override suspend fun clearUnsentPicture(choreId: String, familyId: String) {
+        chores[choreId]?.let { chores[choreId] = it.copy(unsentPicture = null) }
+    }
     override suspend fun getChoreIcon(choreId: String, familyId: String): String? = chores[choreId]?.iconName
     override suspend fun countChoresWithIcon(iconName: String): Int = chores.values.count { it.iconName == iconName }
     override suspend fun getPendingChores(familyId: String): List<ChoreEntity> =
@@ -366,7 +375,7 @@ internal class FakeChoreDao : ChoreDao {
 
 internal class NoOpChoreImageRepository : ChoreImageRepository {
     override suspend fun getChoreImage(familyId: String, choreId: String): String? = null
-    override suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray, awaitsUpload: Boolean): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun findPicture(filePath: String): String? = filePath
     override suspend fun savePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun downloadPicture(familyId: String, choreId: String, serverName: String): Result<String, DataError> =
@@ -374,6 +383,6 @@ internal class NoOpChoreImageRepository : ChoreImageRepository {
     override suspend fun deletePicture(filePath: String) = Unit
     override suspend fun saveTempImage(imageBytes: ByteArray): Result<String, DataError> = Result.Success("")
     override suspend fun clearTempImage(filePath: String) = Unit
-    override suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> = Result.Success(Unit)
+    override suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String, awaitsUpload: Boolean): EmptyResult<DataError> = Result.Success(Unit)
     override suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String, sessionToken: String): EmptyResult<DataError> = Result.Success(Unit)
 }

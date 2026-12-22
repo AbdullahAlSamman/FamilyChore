@@ -70,6 +70,11 @@ class ChoreImageRepositoryImplTest {
         logger = Logger.withTag("ChoreImageRepositoryImplTest"),
     )
 
+    private fun chore(id: String, icon: String?) = ChoreEntity(
+        id = id, familyId = "family1", name = "Dishes", description = null, points = 1, status = "PENDING",
+        assignedTo = "u1", createdBy = "p1", createdAt = 1L, updatedAt = 1L, iconName = icon
+    )
+
     private fun savedPicture(): Path = (dir / "c1_1.jpg").also { fs.write(it) { write(byteArrayOf(1, 2, 3)) } }
 
     @Test
@@ -128,21 +133,26 @@ class ChoreImageRepositoryImplTest {
     @Test
     fun `a new picture deletes the old file only when no other chore shows it`() = runTest {
         val shared = savedPicture()
-        listOf("t", "t_1").forEach { id ->
-            dao.upsertChore(
-                ChoreEntity(
-                    id = id, familyId = "family1", name = "Dishes", description = null, points = 1, status = "PENDING",
-                    assignedTo = "u1", createdBy = "p1", createdAt = 1L, updatedAt = 1L, iconName = shared.toString()
-                )
-            )
-        }
+        listOf("t", "t_1").forEach { id -> dao.upsertChore(chore(id, icon = shared.toString())) }
 
-        repository().saveCustomPicture("family1", "t_1", byteArrayOf(7))
+        repository().saveCustomPicture("family1", "t_1", byteArrayOf(7), awaitsUpload = false)
         assertThat(fs.exists(shared)).isTrue()
 
-        repository().saveCustomPicture("family1", "t", byteArrayOf(8))
+        repository().saveCustomPicture("family1", "t", byteArrayOf(8), awaitsUpload = false)
         assertThat(fs.exists(shared)).isFalse()
         assertThat(fs.read(dao.chores.getValue("t").iconName!!.toPath()) { readByteArray() }.toList()).isEqualTo(listOf<Byte>(8))
+    }
+
+    @Test
+    fun `a new picture is marked as unsent only when it awaits an upload`() = runTest {
+        dao.upsertChore(chore("c1", icon = null))
+
+        repository().saveCustomPicture("family1", "c1", byteArrayOf(7), awaitsUpload = true)
+        assertThat(dao.chores.getValue("c1").unsentPicture).isEqualTo(dao.chores.getValue("c1").iconName)
+
+        repository().saveCustomPicture("family1", "c1", byteArrayOf(8), awaitsUpload = false)
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+        assertThat(requests).isEqualTo(emptyList<String>()) // the chore repository uploads
     }
 
     @Test

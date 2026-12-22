@@ -182,7 +182,7 @@ class ChoreRepositoryImpl(
                 logger.i { "No one signed in; chores of family $familyId sync after the next sign-in" }
                 return@withLock Result.Success(Unit)
             }
-            pushPendingChores(familyId, session)
+            if (pushPendingChores(familyId, session)) pushUnsentPictures(familyId, session)
             choreDataSource.getChores(familyId)
                 .onSuccess { dtos ->
                     dtos.forEach { dto -> upsertRemote(familyId, dto)?.let { missingPictures += it } }
@@ -196,23 +196,46 @@ class ChoreRepositoryImpl(
 
     /**
      * Sends the signed-in user's queued creates, then their queued status changes, oldest first; other
-     * users' changes wait (see [sessionFor]). Caller holds [syncMutex].
+     * users' changes wait (see [sessionFor]). False if it stopped early. Caller holds [syncMutex].
      */
-    private suspend fun pushPendingChores(familyId: String, session: UserSession) {
+    private suspend fun pushPendingChores(familyId: String, session: UserSession): Boolean {
         val pending = choreDao.getPendingChores(familyId).filterNot { dropIfDeviceMade(it) }
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) return true
         val actor = session.userId
         logger.i { "Sending queued chore changes of user $actor for family $familyId (${pending.size} queued)" }
         // Stop at the first unsent change: keeps order, avoids repeated timeouts.
         for (entity in pending.filter { it.syncState == SyncState.PENDING_CREATE.name && it.createdBy == actor }) {
-            if (pushCreate(entity, session) == PushOutcome.Queued) return
+            if (pushCreate(entity, session) == PushOutcome.Queued) return false
         }
         val updates = choreDao.getPendingChores(familyId)
             .filter { it.syncState == SyncState.PENDING_UPDATE.name && it.pendingAdminId == actor }
             .sortedBy { it.pendingActionAt ?: it.updatedAt }
         for (entity in updates) {
-            if (pushStatus(entity, session) == PushOutcome.Queued) return
+            if (pushStatus(entity, session) == PushOutcome.Queued) return false
         }
+        return true
+    }
+
+    /** Uploads pictures an earlier attempt could not. Caller holds [syncMutex]. */
+    private suspend fun pushUnsentPictures(familyId: String, session: UserSession) {
+        for (entity in choreDao.getChoresWithUnsentPicture(familyId)) {
+            val result = pushUnsentPicture(entity, session)
+            // A child's session may not upload: the picture waits for a parent.
+            if (result is Result.Error && (result.error in UNREACHABLE_ERRORS || result.error == DataError.Network.FORBIDDEN)) return
+        }
+    }
+
+    /** Uploads a chore's new picture; it stays marked unless the server has it or will never take it. */
+    private suspend fun pushUnsentPicture(entity: ChoreEntity, session: UserSession): EmptyResult<DataError> {
+        val path = entity.unsentPicture ?: return Result.Success(Unit)
+        val result = choreImageRepository.uploadSavedPicture(entity.familyId, entity.id, path, session.token)
+        if (result is Result.Error && result.error !in PICTURE_REFUSED_ERRORS) {
+            logger.w { "New picture of chore ${entity.id} not sent yet: ${result.error}" }
+            return result
+        }
+        if (result is Result.Error) logger.w { "New picture of chore ${entity.id} refused (${result.error}); the server keeps the old one" }
+        choreDao.clearUnsentPicture(entity.id, entity.familyId)
+        return result
     }
 
     /**
@@ -272,14 +295,15 @@ class ChoreRepositoryImpl(
                 // Re-read: the picture may be saved after this row was loaded.
                 val local = choreDao.getChoreById(entity.id, entity.familyId) ?: entity
                 if (pushPicture(local, session) == PushOutcome.Queued) return PushOutcome.Queued
+                val sent = local.copy(unsentPicture = null)
                 val dto = result.data
                 if (local.pendingActionAt != null && dto.status.name != local.status) {
                     // A status change made before the create still has to be sent.
                     choreDao.upsertChore(
-                        local.copy(syncState = SyncState.PENDING_UPDATE.name, confirmedStatus = dto.status.name)
+                        sent.copy(syncState = SyncState.PENDING_UPDATE.name, confirmedStatus = dto.status.name)
                     )
                 } else {
-                    writeRemote(entity.familyId, dto, local)
+                    writeRemote(entity.familyId, dto, sent)
                 }
                 PushOutcome.Pushed
             }
@@ -453,6 +477,12 @@ class ChoreRepositoryImpl(
     /** Writes a server DTO; a replaced picture stays visible until the returned one is downloaded. Caller holds [syncMutex]. */
     private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?): MissingPicture? {
         val ownPath = local?.iconName.savedPicture()
+        if (ownPath != null && local?.unsentPicture == local?.iconName) {
+            // The server still names the picture this one replaces.
+            wantedPictures.remove(dto.id)
+            choreDao.upsertChore(dto.toEntity().copy(iconName = ownPath, unsentPicture = ownPath))
+            return null
+        }
         val templatePath = dto.parentChoreId?.let { choreDao.getChoreIcon(it, familyId) }.savedPicture()
         val serverPicture = dto.iconName?.takeIf(::isServerPictureName)
         val current = serverPicture?.let { name -> listOfNotNull(ownPath, templatePath).firstOrNull { isCopyOf(it, name) } }
@@ -524,10 +554,35 @@ class ChoreRepositoryImpl(
     }
 
     override suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError> =
-        choreImageRepository.saveCustomPicture(familyId, choreId, imageBytes)
+        savePicture(familyId, choreId) { awaitsUpload ->
+            choreImageRepository.saveCustomPicture(familyId, choreId, imageBytes, awaitsUpload)
+        }
+
+    /** Saves a picked picture and uploads it. Success also means queued: every sync tries again. */
+    private suspend fun savePicture(
+        familyId: String,
+        choreId: String,
+        save: suspend (awaitsUpload: Boolean) -> EmptyResult<DataError>
+    ): EmptyResult<DataError> {
+        if (tokenStorage.getOfflineMode() == true) return save(false)
+        return syncMutex.withLock {
+            val saved = save(true)
+            if (saved is Result.Error) return@withLock saved
+            wantedPictures.remove(choreId) // a download still running must not replace it
+            val chore = choreDao.getChoreById(choreId, familyId) ?: return@withLock Result.Success(Unit)
+            // Sent with the queued create, or once a user is signed in.
+            if (chore.syncState == SyncState.PENDING_CREATE.name) return@withLock Result.Success(Unit)
+            val session = tokenStorage.getSession() ?: return@withLock Result.Success(Unit)
+            val sent = pushUnsentPicture(chore, session)
+            if (sent is Result.Error && sent.error in PICTURE_REFUSED_ERRORS) sent else Result.Success(Unit)
+        }
+    }
 
     override suspend fun saveChoreImagePreset(familyId: String, choreId: String, presetKey: String): EmptyResult<DataError> =
-        choreImageRepository.savePreset(familyId, choreId, presetKey)
+        syncMutex.withLock {
+            wantedPictures.remove(choreId)
+            choreImageRepository.savePreset(familyId, choreId, presetKey)
+        }
 
     override suspend fun saveTempChoreImage(imageBytes: ByteArray): Result<String, DataError> =
         choreImageRepository.saveTempImage(imageBytes)
@@ -536,7 +591,9 @@ class ChoreRepositoryImpl(
         choreImageRepository.clearTempImage(filePath)
 
     override suspend fun saveChoreImageFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError> =
-        choreImageRepository.saveCustomPictureFromPath(familyId, choreId, filePath)
+        savePicture(familyId, choreId) { awaitsUpload ->
+            choreImageRepository.saveCustomPictureFromPath(familyId, choreId, filePath, awaitsUpload)
+        }
 
     companion object {
         /** Max uncollected refusals; beyond this the oldest is dropped and logged. */
@@ -558,6 +615,15 @@ class ChoreRepositoryImpl(
             DataError.Network.REQUEST_TIMEOUT,
             DataError.Network.SERVICE_UNAVAILABLE,
             DataError.Network.UNAUTHORIZED,
+        )
+
+        /** Sending the same picture again cannot succeed; the local error is a missing file. */
+        private val PICTURE_REFUSED_ERRORS = setOf(
+            DataError.Network.BAD_REQUEST,
+            DataError.Network.VALIDATION_ERROR,
+            DataError.Network.NOT_FOUND,
+            DataError.Network.PAYLOAD_TOO_LARGE,
+            DataError.Local.UNKNOWN,
         )
 
         val RECONNECT_INITIAL_DELAY: Duration = 1.seconds

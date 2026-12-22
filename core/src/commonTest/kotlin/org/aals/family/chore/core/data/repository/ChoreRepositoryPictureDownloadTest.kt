@@ -5,6 +5,7 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
 import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -39,7 +40,7 @@ class ChoreRepositoryPictureDownloadTest {
         tokenStorage = FakeTokenStorage()
         tokenStorage.signIn("child1")
         server = ServedChores()
-        pictures = ServedPictures()
+        pictures = ServedPictures(dao)
         repository = ChoreRepositoryImpl(
             choreDao = dao,
             choreDataSource = server,
@@ -167,6 +168,88 @@ class ChoreRepositoryPictureDownloadTest {
         assertThat(pictures.downloads.size).isEqualTo(1)
     }
 
+    // Pictures picked here whose upload failed
+
+    private suspend fun pickedWhileUploadsFail(error: DataError = DataError.Network.REQUEST_TIMEOUT): Result<Unit, DataError> {
+        server.chores = listOf(dto("c1", "u1_a.jpg"))
+        repository.syncChores("family1")
+        pictures.uploadError = error
+        return repository.saveChoreImage("family1", "c1", byteArrayOf(1))
+    }
+
+    @Test
+    fun `a new picture survives pulls until its upload succeeds`() = runTest {
+        assertThat(pickedWhileUploadsFail()).isEqualTo(Result.Success(Unit))
+
+        repository.syncChores("family1")
+        assertThat(icon("c1")).isEqualTo("/pictures/c1_new.jpg")
+        assertThat(pictures.deleted).isEmpty()
+
+        pictures.uploadError = null
+        pictures.onUpload = { server.chores = listOf(dto("c1", "u2_c1_new.jpg")) }
+        repository.syncChores("family1")
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/c1_new.jpg")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+        assertThat(pictures.uploads.size).isEqualTo(3) // at once, one failed retry, one that got through
+    }
+
+    @Test
+    fun `an uploaded picture gives way to a later one from another device`() = runTest {
+        pictures.onUpload = { server.chores = listOf(dto("c1", "u2_c1_new.jpg")) }
+        server.chores = listOf(dto("c1", null))
+        repository.syncChores("family1")
+        repository.saveChoreImage("family1", "c1", byteArrayOf(1))
+        server.chores = listOf(dto("c1", "u3_other.jpg"))
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/u3_other.jpg")
+    }
+
+    @Test
+    fun `a picture the server will never take goes back to the server's`() = runTest {
+        val result = pickedWhileUploadsFail(DataError.Network.PAYLOAD_TOO_LARGE)
+        assertThat(result).isEqualTo(Result.Error(DataError.Network.PAYLOAD_TOO_LARGE))
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/u1_a.jpg")
+    }
+
+    @Test
+    fun `a parent's unsent picture waits while a child is signed in`() = runTest {
+        pickedWhileUploadsFail(DataError.Network.FORBIDDEN)
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/c1_new.jpg")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isEqualTo("/pictures/c1_new.jpg")
+    }
+
+    @Test
+    fun `a picture picked during a download is not replaced by it`() = runTest {
+        server.chores = listOf(dto("c1", "u1_a.jpg"))
+        pictures.onDownload = { repository.saveChoreImage("family1", "c1", byteArrayOf(1)) }
+
+        repository.syncChores("family1")
+
+        assertThat(icon("c1")).isEqualTo("/pictures/c1_new.jpg")
+    }
+
+    @Test
+    fun `offline mode saves a picture without an upload`() = runTest {
+        dao.upsertChore(dto("c1", null).toEntity())
+        tokenStorage.setOfflineMode(true)
+
+        repository.saveChoreImage("family1", "c1", byteArrayOf(1))
+
+        assertThat(icon("c1")).isEqualTo("/pictures/c1_new.jpg")
+        assertThat(dao.chores.getValue("c1").unsentPicture).isNull()
+        assertThat(pictures.uploads).isEmpty()
+    }
+
     @Test
     fun `an unreachable server ends the downloads of this sync`() = runTest {
         server.chores = listOf(dto("c1", "u1_c1.jpg"), dto("c2", "u2_c2.jpg"))
@@ -218,10 +301,30 @@ private class ServedChores : ChoreDataSource(
 }
 
 /** Answers with `/pictures/<server name>`, or the error set for that name. */
-private class ServedPictures : ChoreImageRepository by NoOpChoreImageRepository() {
+private class ServedPictures(private val dao: FakeChoreDao) : ChoreImageRepository by NoOpChoreImageRepository() {
+    val uploads = mutableListOf<String>()
+    var uploadError: DataError? = null
+    var onUpload: () -> Unit = {}
     /** Files deleted, or moved with the app's folder, behind the app's back. */
     val gone = mutableSetOf<String>()
     val moved = mutableMapOf<String, String>()
+
+    override suspend fun saveCustomPicture(
+        familyId: String, choreId: String, imageBytes: ByteArray, awaitsUpload: Boolean
+    ): Result<Unit, DataError> {
+        val path = "/pictures/${choreId}_new.jpg"
+        dao.updateOwnPicture(choreId, familyId, path, path.takeIf { awaitsUpload })
+        return Result.Success(Unit)
+    }
+
+    override suspend fun uploadSavedPicture(
+        familyId: String, choreId: String, filePath: String, sessionToken: String
+    ): Result<Unit, DataError> {
+        uploads += filePath
+        uploadError?.let { return Result.Error(it) }
+        onUpload()
+        return Result.Success(Unit)
+    }
 
     override suspend fun findPicture(filePath: String): String? = if (filePath in gone) null else moved[filePath] ?: filePath
 

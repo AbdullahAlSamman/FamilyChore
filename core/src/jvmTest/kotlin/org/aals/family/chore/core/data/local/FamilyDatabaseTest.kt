@@ -118,6 +118,28 @@ class FamilyDatabaseTest {
     }
 
     @Test
+    fun `an unsent picture is listed until it is sent or replaced`() = runTest {
+        val dao = database.choreDao()
+        val chore = ChoreEntity(
+            id = "c1", familyId = "f1", name = "Dishes", description = null, points = 1, status = "PENDING",
+            assignedTo = "u1", createdBy = "p1", createdAt = 1L, updatedAt = 1L
+        )
+        dao.upsertChore(chore)
+        dao.upsertChore(chore.copy(id = "new", syncState = "PENDING_CREATE", iconName = "/n.jpg", unsentPicture = "/n.jpg"))
+        assertThat(dao.getChoresWithUnsentPicture("f1").size).isEqualTo(0)
+
+        dao.updateOwnPicture("c1", "f1", "/a.jpg", "/a.jpg")
+        assertThat(dao.getChoresWithUnsentPicture("f1").map { it.id }).isEqualTo(listOf("c1"))
+
+        dao.updateChoreIcon("c1", "f1", "bundled:clean")
+        assertThat(dao.getChoresWithUnsentPicture("f1").size).isEqualTo(0)
+
+        dao.updateOwnPicture("c1", "f1", "/b.jpg", "/b.jpg")
+        dao.clearUnsentPicture("c1", "f1")
+        assertThat(dao.getChoresWithUnsentPicture("f1").size).isEqualTo(0)
+    }
+
+    @Test
     fun `only confirmed local copies of decisions count as unrecorded`() = runTest {
         val dao = database.transactionDao()
         fun row(id: String, syncState: String, awaits: String?, family: String = "f1") = TransactionEntity(

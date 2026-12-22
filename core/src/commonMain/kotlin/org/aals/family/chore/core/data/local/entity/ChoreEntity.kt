@@ -31,5 +31,7 @@ data class ChoreEntity(
     val pendingAdminId: String? = null,
     val pendingActionAt: Long? = null,
     // Last server-confirmed status; restored if the queued change is refused.
-    val confirmedStatus: String? = null
+    val confirmedStatus: String? = null,
+    // Own picture the server does not have yet; counts only while it is still the icon.
+    val unsentPicture: String? = null
 )

@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "ccb636bf779de80d9bf8d8200f16dfa5",
+    "identityHash": "9024257c6408e7b8ce5287bdd1928187",
     "entities": [
       {
         "tableName": "ChoreEntity",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `familyId` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT, `points` INTEGER NOT NULL, `status` TEXT NOT NULL, `assignedTo` TEXT NOT NULL, `createdBy` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `recurrence` TEXT NOT NULL, `activeDays` TEXT NOT NULL, `activeWindowStart` INTEGER, `activeWindowEnd` INTEGER, `penalty` INTEGER NOT NULL, `requiresPhotoProof` INTEGER NOT NULL, `iconName` TEXT, `parentChoreId` TEXT, `dueDate` INTEGER, `proofFileId` TEXT, `proofs` TEXT NOT NULL, `syncState` TEXT NOT NULL, `pendingAdminId` TEXT, `pendingActionAt` INTEGER, `confirmedStatus` TEXT, PRIMARY KEY(`id`, `familyId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `familyId` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT, `points` INTEGER NOT NULL, `status` TEXT NOT NULL, `assignedTo` TEXT NOT NULL, `createdBy` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `recurrence` TEXT NOT NULL, `activeDays` TEXT NOT NULL, `activeWindowStart` INTEGER, `activeWindowEnd` INTEGER, `penalty` INTEGER NOT NULL, `requiresPhotoProof` INTEGER NOT NULL, `iconName` TEXT, `parentChoreId` TEXT, `dueDate` INTEGER, `proofFileId` TEXT, `proofs` TEXT NOT NULL, `syncState` TEXT NOT NULL, `pendingAdminId` TEXT, `pendingActionAt` INTEGER, `confirmedStatus` TEXT, `unsentPicture` TEXT, PRIMARY KEY(`id`, `familyId`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -146,6 +146,11 @@
           {
             "fieldPath": "confirmedStatus",
             "columnName": "confirmedStatus",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "unsentPicture",
+            "columnName": "unsentPicture",
             "affinity": "TEXT"
           }
         ],
@@ -311,7 +316,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ccb636bf779de80d9bf8d8200f16dfa5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9024257c6408e7b8ce5287bdd1928187')"
     ]
   }
 }

@@ -15,8 +15,13 @@ interface ChoreImageRepository {
     /** Returns the stored chore image reference for [choreId], or null if none. */
     suspend fun getChoreImage(familyId: String, choreId: String): String?
 
-    /** Saves a custom image locally and uploads it; if the chore's create is queued, the sync uploads it. */
-    suspend fun saveCustomPicture(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError>
+    /** Saves a custom image locally; [awaitsUpload] marks it as not on the server yet. Never uploads. */
+    suspend fun saveCustomPicture(
+        familyId: String,
+        choreId: String,
+        imageBytes: ByteArray,
+        awaitsUpload: Boolean
+    ): EmptyResult<DataError>
 
     /** [filePath] if the file exists, else the same file in today's pictures folder (iOS can move it), else null. */
     suspend fun findPicture(filePath: String): String?
@@ -36,8 +41,13 @@ interface ChoreImageRepository {
     /** Removes a temporary image file if it exists. */
     suspend fun clearTempImage(filePath: String)
 
-    /** Saves a custom picture for [choreId] from a local file path. */
-    suspend fun saveCustomPictureFromPath(familyId: String, choreId: String, filePath: String): EmptyResult<DataError>
+    /** [saveCustomPicture] from a temporary file, which is then deleted. */
+    suspend fun saveCustomPictureFromPath(
+        familyId: String,
+        choreId: String,
+        filePath: String,
+        awaitsUpload: Boolean
+    ): EmptyResult<DataError>
 
     /** Uploads the saved local picture [filePath] for [choreId] with the queue's [sessionToken]; keeps the local file. */
     suspend fun uploadSavedPicture(familyId: String, choreId: String, filePath: String, sessionToken: String): EmptyResult<DataError>

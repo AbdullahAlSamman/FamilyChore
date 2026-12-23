@@ -99,8 +99,9 @@ class ConnectivityRepositoryImplTest {
     }
 
     @Test
-    fun `the server id is learned from the first answer`() = runTest {
+    fun `the server id is learned from the first answer after pairing`() = runTest {
         tokenStorage.saveServerUrl(OLD)
+        tokenStorage.saveDeviceToken("device")
         healthDataSource.result = Result.Success("server-1")
 
         assertThat(repository.checkHealth()).isEqualTo(Result.Success(Unit))
@@ -112,12 +113,26 @@ class ConnectivityRepositoryImplTest {
     fun `another server or anything else at the old address counts as unreachable`() = runTest {
         tokenStorage.saveServerUrl(OLD)
         tokenStorage.learnServerId(OLD, "server-1")
+        tokenStorage.saveDeviceToken("device")
 
         for (answered in listOf("server-2", null)) {
             healthDataSource.result = Result.Success(answered)
             assertThat(repository.checkHealth()).isEqualTo(Result.Error(DataError.Network.SERVICE_UNAVAILABLE))
             assertThat(repository.isServerReachable.first()).isEqualTo(false)
         }
+        assertThat(tokenStorage.getServerId()).isEqualTo("server-1")
+    }
+
+    @Test
+    fun `a server seen before pairing does not count - only the one paired with`() = runTest {
+        tokenStorage.saveServerUrl(OLD)
+        healthDataSource.result = Result.Success("server-2")
+        assertThat(repository.checkHealth()).isEqualTo(Result.Success(Unit))
+        assertThat(tokenStorage.getServerId()).isEqualTo(null)
+
+        tokenStorage.saveDeviceToken("device")
+        healthDataSource.result = Result.Success("server-1")
+        assertThat(repository.checkHealth()).isEqualTo(Result.Success(Unit))
         assertThat(tokenStorage.getServerId()).isEqualTo("server-1")
     }
 

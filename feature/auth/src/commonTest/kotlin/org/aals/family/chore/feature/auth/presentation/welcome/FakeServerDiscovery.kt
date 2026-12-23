@@ -7,10 +7,9 @@ import org.aals.family.chore.core.domain.discovery.ServerDiscovery
 
 class FakeServerDiscovery : ServerDiscovery {
     private val _discoveryFlow = MutableSharedFlow<DiscoveredServer>()
-    
+    val runningSearches: Int get() = _discoveryFlow.subscriptionCount.value
+
     override fun startDiscovery(): Flow<DiscoveredServer> = _discoveryFlow
-    
-    override fun stopDiscovery() {}
     
     suspend fun emit(server: DiscoveredServer) {
         _discoveryFlow.emit(server)

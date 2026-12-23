@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +52,8 @@ class ServerDiscoveryViewModel(
     private val _events = Channel<ServerDiscoveryEvent>()
     val events = _events.receiveAsFlow()
 
+    private var scanJob: Job? = null
+
     init {
         startScanning()
     }
@@ -58,7 +61,8 @@ class ServerDiscoveryViewModel(
     private fun startScanning() {
         logger.d { "Starting server discovery scan" }
         _state.update { it.copy(isScanning = true, discoveredServers = emptyList()) }
-        serverDiscovery.startDiscovery()
+        scanJob?.cancel()
+        scanJob = serverDiscovery.startDiscovery()
             .onEach { server ->
                 _state.update { state ->
                     if (state.discoveredServers.any { it.url == server.url }) {
@@ -88,7 +92,6 @@ class ServerDiscoveryViewModel(
             }
             ServerDiscoveryAction.OnScanAgainClick -> {
                 logger.d { "Rescanning for servers" }
-                serverDiscovery.stopDiscovery()
                 startScanning()
             }
             is ServerDiscoveryAction.OnManualUrlChange -> {

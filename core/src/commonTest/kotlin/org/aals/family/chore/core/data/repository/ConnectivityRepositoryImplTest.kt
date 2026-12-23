@@ -24,12 +24,14 @@ class ConnectivityRepositoryImplTest {
     private lateinit var healthDataSource: FakeServerHealthDataSource
     private lateinit var tokenStorage: FakeTokenStorage
     private val testScope = TestScope()
+    private val serverFinder: ServerFinder
+        get() = ServerFinder(FakeServerDiscovery(), healthDataSource, tokenStorage, Logger.withTag("Test"))
 
     @BeforeTest
     fun setUp() {
         healthDataSource = FakeServerHealthDataSource()
         tokenStorage = FakeTokenStorage()
-        repository = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, testScope, Logger.withTag("Test"))
+        repository = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, serverFinder, testScope, Logger.withTag("Test"))
     }
 
     @Test
@@ -52,7 +54,7 @@ class ConnectivityRepositoryImplTest {
     @Test
     fun `polls every 30s while reachable and every 5s while unreachable`() = runTest {
         tokenStorage.saveServerUrl("http://localhost:8080")
-        ConnectivityRepositoryImpl(healthDataSource, tokenStorage, backgroundScope, Logger.withTag("Test"))
+        ConnectivityRepositoryImpl(healthDataSource, tokenStorage, serverFinder, backgroundScope, Logger.withTag("Test"))
         runCurrent()
         assertThat(healthDataSource.calls).isEqualTo(1) // immediate check at start
 
@@ -82,7 +84,7 @@ class ConnectivityRepositoryImplTest {
     @Test
     fun `an outside health failure wakes the poller into fast polling`() = runTest {
         tokenStorage.saveServerUrl("http://localhost:8080")
-        val repo = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, backgroundScope, Logger.withTag("Test"))
+        val repo = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, serverFinder, backgroundScope, Logger.withTag("Test"))
         runCurrent()
 
         advanceTimeBy(2.seconds)

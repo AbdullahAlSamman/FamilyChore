@@ -14,6 +14,9 @@ data class TransactionEntity(
     val type: TransactionType,
     val timestamp: Long,
     val note: String?,
+    val behaviorId: String? = null,
+    val comment: String? = null,
+    val revertsId: String? = null,
     // Pending sync, local only: PENDING_CREATE until the server confirms it.
     val syncState: String = SyncState.SYNCED.name,
     // Chore status the server must confirm for this to stay; see ChoreStatusConfirmation.

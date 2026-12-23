@@ -67,6 +67,7 @@ actual val platformModule: Module = module {
     single { get<FamilyDatabase>().choreDao() }
     single { get<FamilyDatabase>().transactionDao() }
     single { get<FamilyDatabase>().familyDao() }
+    single { get<FamilyDatabase>().behaviorDao() }
     single {
         val documentDirectory: NSURL? = NSFileManager.defaultManager.URLForDirectory(
             directory = NSDocumentDirectory,

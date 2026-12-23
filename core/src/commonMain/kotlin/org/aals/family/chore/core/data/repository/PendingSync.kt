@@ -13,7 +13,7 @@ internal sealed interface PushOutcome {
     /** No connection or 5xx: maybe applied, stays queued. */
     data object Queued : PushOutcome
 
-    /** Held until a queued chore status is confirmed. */
+    /** Held until a queued chore status or deduction is confirmed. */
     data object Waiting : PushOutcome
 
     /** Dropped unsent: the chore status it waited for did not happen. */

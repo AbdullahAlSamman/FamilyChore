@@ -89,7 +89,10 @@ data class SyncEventDto(
 @Serializable
 enum class SyncEvent {
     /** The points ledger changed: pull the transactions. */
-    LEDGER_CHANGED
+    LEDGER_CHANGED,
+
+    /** The behavior list changed: parents pull it. */
+    BEHAVIORS_CHANGED
 }
 
 @Serializable

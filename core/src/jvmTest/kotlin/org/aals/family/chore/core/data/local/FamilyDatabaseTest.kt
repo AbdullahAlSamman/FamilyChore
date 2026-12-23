@@ -8,7 +8,9 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.aals.family.chore.core.data.local.entity.BehaviorEntity
 import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.local.entity.FamilyEntity
 import org.aals.family.chore.core.data.local.entity.TransactionEntity
@@ -137,6 +139,23 @@ class FamilyDatabaseTest {
         dao.updateOwnPicture("c1", "f1", "/b.jpg", "/b.jpg")
         dao.clearUnsentPicture("c1", "f1")
         assertThat(dao.getChoresWithUnsentPicture("f1").size).isEqualTo(0)
+    }
+
+    @Test
+    fun `behaviors are listed oldest first without removed ones`() = runTest {
+        val dao = database.behaviorDao()
+        fun row(id: String, createdAt: Long, family: String = "f1") = BehaviorEntity(id, family, "Name $id", 5, createdAt)
+        dao.upsertBehaviors(listOf(row("late", 2L), row("early", 1L), row("other", 1L, family = "f2")))
+        assertThat(dao.getBehaviors("f1").first().map { it.id }).isEqualTo(listOf("early", "late"))
+
+        assertThat(dao.updateBehavior("early", "f1", "Kind", -7)).isEqualTo(1)
+        assertThat(dao.updateBehavior("other", "f1", "Kind", -7)).isEqualTo(0)
+        dao.removeBehavior("late", "f1")
+        assertThat(dao.getBehaviors("f1").first()).isEqualTo(listOf(row("early", 1L).copy(name = "Kind", points = -7)))
+
+        dao.replaceFamilyBehaviors("f1", listOf(row("new", 3L)))
+        assertThat(dao.getBehaviors("f1").first().map { it.id }).isEqualTo(listOf("new"))
+        assertThat(dao.getBehaviors("f2").first().size).isEqualTo(1)
     }
 
     @Test

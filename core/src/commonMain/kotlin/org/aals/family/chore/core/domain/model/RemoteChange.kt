@@ -7,4 +7,7 @@ sealed interface RemoteChange {
 
     /** The points ledger changed; the transactions still have to be pulled. */
     data object Ledger : RemoteChange
+
+    /** The behavior list changed; it still has to be pulled. */
+    data object Behaviors : RemoteChange
 }

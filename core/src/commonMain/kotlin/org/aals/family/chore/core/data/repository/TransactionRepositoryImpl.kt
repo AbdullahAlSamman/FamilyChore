@@ -128,6 +128,7 @@ class TransactionRepositoryImpl(
     /** Sends one queued transaction (resend-safe, server is idempotent by id); a refused one is deleted and reported. */
     private suspend fun push(entity: TransactionEntity, session: UserSession): PushOutcome {
         awaitedChoreOutcome(entity)?.let { return it }
+        if (isDeductionQueued(entity)) return PushOutcome.Waiting
         return when (val result = transactionDataSource.addTransaction(entity.toDomain(), session.token)) {
             is Result.Success -> {
                 transactionDao.markSynced(entity.id, entity.familyId)
@@ -143,6 +144,12 @@ class TransactionRepositoryImpl(
                 PushOutcome.Queued
             }
         }
+    }
+
+    /** Points given back before their deduction reached the server would be refused, so they wait for it. */
+    private suspend fun isDeductionQueued(entity: TransactionEntity): Boolean {
+        val deductionId = entity.revertsId ?: return false
+        return transactionDao.getPendingTransactions(entity.familyId).any { it.id == deductionId }
     }
 
     /** Outcome of a decision's points, never sent as the server records its own; null for any other transaction. */
@@ -214,7 +221,10 @@ fun TransactionEntity.toDomain(): Transaction {
         amount = amount,
         type = type,
         timestamp = timestamp,
-        note = note
+        note = note,
+        behaviorId = behaviorId,
+        comment = comment,
+        revertsId = revertsId
     )
 }
 
@@ -227,6 +237,9 @@ fun Transaction.toEntity(): TransactionEntity {
         amount = amount,
         type = type,
         timestamp = timestamp,
-        note = note
+        note = note,
+        behaviorId = behaviorId,
+        comment = comment,
+        revertsId = revertsId
     )
 }

@@ -97,6 +97,7 @@ open class ChoreDataSource(
         if ("event" in json.jsonObject) {
             when (Json.decodeFromJsonElement<SyncEventDto>(json).event) {
                 SyncEvent.LEDGER_CHANGED -> ChoreSyncMessage.LedgerChanged
+                SyncEvent.BEHAVIORS_CHANGED -> ChoreSyncMessage.BehaviorsChanged
             }
         } else {
             ChoreSyncMessage.ChoreChanged(Json.decodeFromJsonElement<ChoreDto>(json))

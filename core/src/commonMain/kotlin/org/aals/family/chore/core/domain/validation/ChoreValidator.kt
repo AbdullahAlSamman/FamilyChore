@@ -67,7 +67,7 @@ object ChoreValidator {
             trimmedName.isBlank() -> ChoreValidationError.NameError.EMPTY
             trimmedName.length < NAME_MIN_LENGTH -> ChoreValidationError.NameError.TOO_SHORT
             trimmedName.length > NAME_MAX_LENGTH -> ChoreValidationError.NameError.TOO_LONG
-            !trimmedName.all { it.isLetterOrDigit() || it.isWhitespace() } -> ChoreValidationError.NameError.INVALID_CHARACTERS
+            !trimmedName.all { it.isLetterOrMark() || it.isDigit() || it.isWhitespace() } -> ChoreValidationError.NameError.INVALID_CHARACTERS
             trimmedName.none { it.isLetter() && !it.isWhitespace() } -> ChoreValidationError.NameError.INVALID_CHARACTERS // at least one letter
             else -> null
         }

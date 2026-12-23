@@ -60,6 +60,18 @@ class FakeTokenStorage : TokenStorage {
 
     override suspend fun saveServerUrl(url: String) {
         _serverUrl.value = url
+        storedServerId = null
+    }
+
+    var storedServerId: String? = null
+    override suspend fun getServerId(): String? = storedServerId
+    override suspend fun learnServerId(url: String, serverId: String) {
+        if (getServerUrl() == url && storedServerId == null) storedServerId = serverId
+    }
+    override suspend fun moveServer(serverId: String, url: String): Boolean {
+        if (storedServerId != serverId) return false
+        _serverUrl.value = url
+        return true
     }
 
     override suspend fun getServerUrl(): String? = _serverUrl.value
@@ -83,6 +95,7 @@ class FakeTokenStorage : TokenStorage {
         _familyId.value = null
         _userId.value = null
         _serverUrl.value = null
+        storedServerId = null
         _serverName.value = null
         _language.value = null
     }
@@ -95,6 +108,7 @@ class FakeTokenStorage : TokenStorage {
     override suspend fun clearPairing() {
         clearAuth()
         deviceToken = null
+        storedServerId = null
         _familyId.value = null
         _lastSyncedAt.value = null
     }

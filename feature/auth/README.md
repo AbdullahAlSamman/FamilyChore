@@ -45,7 +45,7 @@ Follows the project's strict MVI pattern:
 - **`QrDecoderTest`** (`androidHostTest`, `:feature:auth:testAndroidHostTest`): invite with an Arabic family name, padded camera rows, turned, dim and noisy frames, frames without a code. The task also runs the common tests against the Android build.
 
 ## Server Discovery
-- **ServerDiscoveryScreen/ViewModel**: scans LAN via `ServerDiscovery`, lists `DiscoveredServer` (name + url), saves selection to `TokenStorage`. Manual URL entry validated by `DiscoveryValidator`.
+- **ServerDiscoveryScreen/ViewModel**: scans LAN via `ServerDiscovery`, lists `DiscoveredServer` (name + url), saves selection to `TokenStorage`. "Scan again" cancels the running search first; searches are independent of each other, so the background search for a moved server (`core` README, T104) does not disturb this screen. Manual URL entry validated by `DiscoveryValidator`.
 - **Platforms**: Android NSD, JVM JmDNS, iOS `NSNetServiceBrowser` (`:core` `IosServerDiscovery`: main run loop, strong references to browser/delegates/services, first IPv4 of the resolved addresses via `ipv4FromSockaddr`; iOS asks for local-network access on first use). iOS discovery is not verified on a physical iPhone yet. It cannot be checked on the simulator with the server on the same Mac: the simulator uses the Mac's mDNSResponder, which does not see the server's JmDNS announcements from its own address (Python zeroconf sees them, `NSNetServiceBrowser` on the Mac does not).
 - **Smart Start** (in `:app:shared` `MainViewModel`): a stored family goes to User Selection (paired mode also needs the device credential, otherwise the device re-pairs); serverUrl only goes to Welcome; otherwise Discovery.
 

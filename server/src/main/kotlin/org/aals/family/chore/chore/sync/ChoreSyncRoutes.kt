@@ -28,8 +28,8 @@ fun Route.choreSyncRoutes(sessionManager: ChoreSessionManager) = authenticate(AU
                 return@webSocket
             }
 
-            sessionManager.addSession(familyId, this)
             try {
+                sessionManager.addSession(familyId, this)
                 // Keep the connection open and consume incoming messages (if any, like keep-alives)
                 incoming.consumeEach { frame ->
                     // Just log or handle pings if needed

@@ -91,7 +91,7 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `a dropped socket is recovered - re-checks health - catches up and reconnects`() = runTest {
+    fun `a dropped socket is recovered - re-checks health and reconnects`() = runTest {
         dataSource.sessions += flow { throw IllegalStateException("EOFException") }
         dataSource.sessions += liveSession
 
@@ -102,7 +102,7 @@ class ChoreRepositoryImplTest {
 
         assertThat(dataSource.connectAttempts).isEqualTo(2)
         assertThat(connectivity.healthChecks).isEqualTo(1)
-        assertThat(dataSource.getChoresCalls).isEqualTo(1) // catch-up sync before reconnecting
+        assertThat(dataSource.getChoresCalls).isEqualTo(0) // the collector pulls on Subscribed
         assertThat(dao.chores["c1"]?.name).isEqualTo("Dishes")
         assertThat(tokenStorage.lastSyncedAt.first()).isEqualTo(42L)
     }
@@ -170,7 +170,6 @@ class ChoreRepositoryImplTest {
         }
 
         assertThat(dataSource.connectAttempts).isEqualTo(2)
-        assertThat(dataSource.getChoresCalls).isEqualTo(1) // catch-up sync before reconnecting
     }
 
     @Test
@@ -315,6 +314,7 @@ class ChoreRepositoryImplTest {
         val valid = """{"id":"c1","familyId":"family1","name":"Dishes","description":null,"points":10,""" +
             """"status":"PENDING","assignedTo":"child1","createdBy":"parent1","createdAt":1,"updatedAt":1}"""
         assertThat(dataSource.decodeSyncFrame(valid)).isEqualTo(ChoreSyncMessage.ChoreChanged(dto))
+        assertThat(dataSource.decodeSyncFrame("""{"event":"SUBSCRIBED"}""")).isEqualTo(ChoreSyncMessage.Subscribed)
         assertThat(dataSource.decodeSyncFrame("""{"event":"LEDGER_CHANGED"}""")).isEqualTo(ChoreSyncMessage.LedgerChanged)
         assertThat(dataSource.decodeSyncFrame("""{"event":"BEHAVIORS_CHANGED"}""")).isEqualTo(ChoreSyncMessage.BehaviorsChanged)
     }
@@ -337,20 +337,22 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `a reconnect reports ledger and behavior changes as one may have been missed`() = runTest {
-        dataSource.sessions += flow { throw IllegalStateException("drop") }
+    fun `every connect is reported and ends the backoff`() = runTest {
+        val dropsAfterConnect = flow {
+            emit(ChoreSyncMessage.Subscribed)
+            throw IllegalStateException("drop")
+        }
+        dataSource.sessions += List(3) { dropsAfterConnect }
 
         repository.observeRemoteChanges("family1").test {
-            assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
-            assertThat(awaitItem()).isEqualTo(RemoteChange.Behaviors)
-            expectNoEvents()
+            repeat(3) { assertThat(awaitItem()).isEqualTo(RemoteChange.Subscribed) }
+            assertThat(currentTime).isEqualTo(2_000L) // 1s each, not 1s + 2s
             cancelAndIgnoreRemainingEvents()
         }
     }
 
-    /** Skips the ledger change each reconnect reports. */
     private suspend fun TurbineTestContext<RemoteChange>.awaitChoreChange() {
-        while (awaitItem() != RemoteChange.Chore) Unit
+        assertThat(awaitItem()).isEqualTo(RemoteChange.Chore)
     }
 }
 

@@ -22,6 +22,8 @@ class ChoreSessionManager {
             sessions.getOrPut(familyId) { mutableSetOf() }.add(session)
         }
         Logger.i { "Added WebSocket session for family $familyId" }
+        // After registering, so no change falls between the app's pull and the first broadcast.
+        session.send(Frame.Text(Json.encodeToString(SyncEventDto(SyncEvent.SUBSCRIBED))))
     }
 
     suspend fun removeSession(familyId: String, session: DefaultWebSocketSession) {

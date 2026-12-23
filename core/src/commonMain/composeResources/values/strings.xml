@@ -188,11 +188,47 @@
 
     <!-- Behavior -->
     <string name="behavior_title">Behavior Management</string>
-    <string name="behavior_award_to">Award to: %1$s</string>
     <string name="behavior_politeness">Politeness</string>
     <string name="behavior_helping">Helping others</string>
     <string name="behavior_rudeness">Rudeness</string>
     <string name="behavior_ignoring">Ignoring instructions</string>
+    <string name="behavior_btn_manage">Manage</string>
+    <string name="behavior_btn_done">Done</string>
+    <string name="behavior_btn_add">Add behavior</string>
+    <string name="behavior_btn_give">Give</string>
+    <string name="behavior_btn_give_back">Made up for it</string>
+    <string name="behavior_btn_confirm_give_back">Give back</string>
+    <string name="behavior_btn_remove">Remove</string>
+    <string name="behavior_choose_child">Choose a child first.</string>
+    <string name="behavior_no_children">Add a child in the Family tab first.</string>
+    <string name="behavior_list_empty">No behaviors yet. Add the first one.</string>
+    <string name="behavior_give_title">%1$s: %2$s</string>
+    <string name="behavior_give_back_title">%1$s made up for it</string>
+    <string name="behavior_give_back_body">Points given back: %1$s (%2$s)</string>
+    <string name="behavior_note_label">Note (optional)</string>
+    <string name="behavior_note_hint">%1$s will see this note.</string>
+    <string name="behavior_points_given">%1$s for %2$s</string>
+    <string name="behavior_add_title">New behavior</string>
+    <string name="behavior_edit_title">Edit behavior</string>
+    <string name="behavior_remove_title">Remove behavior</string>
+    <string name="behavior_remove_body">Remove %1$s from the list? Points already given stay in History.</string>
+    <string name="behavior_name_label">Name</string>
+    <string name="behavior_kind_good">Good</string>
+    <string name="behavior_kind_bad">Bad</string>
+    <string name="behavior_points_label">Points</string>
+    <string name="behavior_name_empty_error">Enter a name.</string>
+    <string name="behavior_name_too_short_error">The name is too short (min 3 letters).</string>
+    <string name="behavior_name_too_long_error">The name is too long (max 80 letters).</string>
+    <string name="behavior_name_invalid_error">Use only letters and spaces.</string>
+    <string name="behavior_note_too_long_error">The note is too long (max 400 characters).</string>
+    <string name="behavior_save_failed_error">Not saved. Check the connection and try again.</string>
+    <string name="behavior_gone_error">This behavior no longer exists. Another parent removed it.</string>
+    <string name="behavior_remove_failed_error">Not removed. Check the connection and try again.</string>
+    <string name="behavior_history_title">Behavior history: %1$s</string>
+    <string name="behavior_history_empty">No behavior points yet.</string>
+    <string name="behavior_latest_title">Latest behavior points</string>
+    <string name="history_behavior_given_back">Made up for: %1$s</string>
+    <string name="history_points_given_back">Points given back</string>
 
     <!-- History & Transactions -->
     <string name="dashboard_points_label">Your Points</string>

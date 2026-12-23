@@ -8,13 +8,15 @@ import familychore.core.generated.resources.behavior_helping
 import familychore.core.generated.resources.behavior_ignoring
 import familychore.core.generated.resources.behavior_politeness
 import familychore.core.generated.resources.behavior_rudeness
+import familychore.core.generated.resources.history_behavior_given_back
 import familychore.core.generated.resources.history_chore_approved
 import familychore.core.generated.resources.history_chore_declined
 import familychore.core.generated.resources.transaction_no_note
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.presentation.UiText
-import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
+import org.aals.family.chore.core.domain.model.BehaviorDefaults
+import org.aals.family.chore.core.domain.usecase.giveBackTransaction
 import kotlin.test.Test
 
 class TransactionNoteTest {
@@ -49,13 +51,21 @@ class TransactionNoteTest {
 
     @Test
     fun `every behavior keeps its own name`() {
-        val titles = BehaviorDefaults.defaultItems.map { item ->
-            resource(item.name, if (item.points >= 0) TransactionType.BONUS else TransactionType.PENALTY).id
-        }
+        val titles = BehaviorDefaults.names.map { resource(it).id }
 
         assertThat(titles).containsExactly(
             Res.string.behavior_politeness, Res.string.behavior_helping, Res.string.behavior_rudeness, Res.string.behavior_ignoring
         )
+    }
+
+    @Test
+    fun `a parent's own behavior is shown by its name and not as a chore`() {
+        val entry = Transaction("t", "f", "u", "p", -5, TransactionType.PENALTY, 1L, "Lying", behaviorId = "b1")
+        assertThat(entry.title()).isEqualTo(UiText.DynamicString("Lying"))
+
+        val givenBack = giveBackTransaction(entry.copy(note = BehaviorDefaults.RUDENESS), "p", null, 2L)!!.title() as UiText.StringResource
+        assertThat(givenBack.id).isEqualTo(Res.string.history_behavior_given_back)
+        assertThat((givenBack.args.single() as UiText.StringResource).id).isEqualTo(Res.string.behavior_rudeness)
     }
 
     @Test

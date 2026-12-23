@@ -12,6 +12,11 @@ import familychore.core.generated.resources.auth_nickname_too_long_error
 import familychore.core.generated.resources.auth_pin_invalid_length_error
 import familychore.core.generated.resources.auth_pin_not_digits_error
 import familychore.core.generated.resources.auth_pin_mismatch_error
+import familychore.core.generated.resources.behavior_name_empty_error
+import familychore.core.generated.resources.behavior_name_invalid_error
+import familychore.core.generated.resources.behavior_name_too_long_error
+import familychore.core.generated.resources.behavior_name_too_short_error
+import familychore.core.generated.resources.behavior_note_too_long_error
 import familychore.core.generated.resources.chore_active_days_missing_error
 import familychore.core.generated.resources.chore_assignee_missing_error
 import familychore.core.generated.resources.chore_name_empty_error
@@ -37,6 +42,7 @@ import familychore.core.generated.resources.error_unknown
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Error
 import org.aals.family.chore.core.domain.validation.AuthValidationError
+import org.aals.family.chore.core.domain.validation.BehaviorValidationError
 import org.aals.family.chore.core.domain.validation.ChoreValidationError
 import org.aals.family.chore.core.domain.validation.DiscoveryValidationError
 
@@ -76,6 +82,30 @@ fun ChoreValidationError.ActiveDaysError.toUiText(): UiText {
 fun ChoreValidationError.AssigneeError.toUiText(): UiText {
     return when (this) {
         ChoreValidationError.AssigneeError.MISSING -> UiText.StringResource(Res.string.chore_assignee_missing_error)
+    }
+}
+
+fun BehaviorValidationError.NameError.toUiText(): UiText {
+    return when (this) {
+        BehaviorValidationError.NameError.EMPTY -> UiText.StringResource(Res.string.behavior_name_empty_error)
+        BehaviorValidationError.NameError.TOO_SHORT -> UiText.StringResource(Res.string.behavior_name_too_short_error)
+        BehaviorValidationError.NameError.TOO_LONG -> UiText.StringResource(Res.string.behavior_name_too_long_error)
+        BehaviorValidationError.NameError.INVALID_CHARACTERS -> UiText.StringResource(Res.string.behavior_name_invalid_error)
+    }
+}
+
+fun BehaviorValidationError.PointsError.toUiText(): UiText {
+    return when (this) {
+        BehaviorValidationError.PointsError.NEGATIVE -> UiText.StringResource(Res.string.chore_points_negative_error)
+        BehaviorValidationError.PointsError.ZERO -> UiText.StringResource(Res.string.chore_points_zero_error)
+        BehaviorValidationError.PointsError.TOO_HIGH -> UiText.StringResource(Res.string.chore_points_too_high_error)
+        BehaviorValidationError.PointsError.INVALID_NUMBER -> UiText.StringResource(Res.string.error_invalid_number)
+    }
+}
+
+fun BehaviorValidationError.CommentError.toUiText(): UiText {
+    return when (this) {
+        BehaviorValidationError.CommentError.TOO_LONG -> UiText.StringResource(Res.string.behavior_note_too_long_error)
     }
 }
 

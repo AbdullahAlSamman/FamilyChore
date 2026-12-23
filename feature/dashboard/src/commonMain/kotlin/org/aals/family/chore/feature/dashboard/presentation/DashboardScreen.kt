@@ -37,6 +37,7 @@ import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.presentation.ObserveAsEvents
 import org.aals.family.chore.core.presentation.components.CameraCaptureView
 import org.aals.family.chore.core.presentation.permissions.rememberCameraPermissionManager
+import org.aals.family.chore.feature.dashboard.presentation.components.BehaviorDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.BehaviorTabContent
 import org.aals.family.chore.feature.dashboard.presentation.components.ChildTodayContent
 import org.aals.family.chore.feature.dashboard.presentation.components.ChildPinSetupDialog
@@ -155,6 +156,8 @@ fun ParentDashboardScreen(
                 )
             }
 
+            BehaviorDialog(success.role.behaviorDialog, canSave = success.shared.canModify, onAction = onAction)
+
             (success.role.pinDialog as? PinDialogState.Open)?.let { dialog ->
                 ChildPinSetupDialog(dialog = dialog, onAction = onAction, canSave = success.shared.canModify)
             }
@@ -196,7 +199,7 @@ fun ChildDashboardScreen(
             AnimatedContent(targetState = success.shared.currentTab) { tab ->
                 when (tab) {
                     ChildTodayRoute -> ChildTodayContent(success, onAction)
-                    HistoryRoute -> HistoryTabContent(success.shared.transactions)
+                    HistoryRoute -> HistoryTabContent(success.shared.transactions, success.shared.familyMembers)
                     // TODO: Store tab has no rewards/redemption feature yet; see feature/dashboard README "Placeholders".
                     ChildRewardsRoute -> Text(stringResource(Res.string.dashboard_tab_store), modifier = Modifier.fillMaxSize())
                     // Parent tabs never render on the child dashboard (ChangeTab rejects them).

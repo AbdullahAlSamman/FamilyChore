@@ -44,7 +44,6 @@ import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.validation.IdValidator
-import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.core.presentation.UiText
@@ -103,6 +102,7 @@ class ParentDashboardViewModelTest {
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
             appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = profilePictureRepository,
+            behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
@@ -237,17 +237,6 @@ class ParentDashboardViewModelTest {
     }
 
     @Test
-    fun `AwardPoints action adds transaction`() = runTest {
-        val behaviorItem = BehaviorDefaults.defaultItems.first()
-        viewModel.onAction(DashboardAction.AwardPoints("child1", behaviorItem))
-        
-        assertThat(transactionRepository.addedTransactions.size).isEqualTo(1)
-        assertThat(transactionRepository.addedTransactions[0].userId).isEqualTo("child1")
-        assertThat(transactionRepository.addedTransactions[0].amount).isEqualTo(behaviorItem.points)
-        assertIsServerSafeUuid(transactionRepository.addedTransactions[0].id)
-    }
-
-    @Test
     fun `ApproveChore adds transaction and updates member points`() = runTest {
         val now = 1000L
         timeProvider.staticTime = now
@@ -293,13 +282,6 @@ class ParentDashboardViewModelTest {
         viewModel.onAction(DashboardAction.DeclineChore(rejected.id))
 
         assertThat(transactionRepository.addedTransactions.map { it.amount }).isEqualTo(listOf(20, -5))
-    }
-
-    @Test
-    fun `AwardPoints does not wait for any chore`() = runTest {
-        viewModel.onAction(DashboardAction.AwardPoints("child1", BehaviorDefaults.defaultItems.first()))
-
-        assertThat(transactionRepository.awaitedStatuses.isEmpty()).isTrue()
     }
 
     private fun pendingApprovalChore() = Chore(
@@ -995,6 +977,7 @@ class ParentDashboardViewModelTest {
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
             appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = profilePictureRepository,
+            behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
@@ -1085,6 +1068,7 @@ class ParentDashboardViewModelTest {
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
             appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = profilePictureRepository,
+            behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
@@ -1435,6 +1419,7 @@ class ParentDashboardViewModelTest {
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
             appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = profilePictureRepository,
+            behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,

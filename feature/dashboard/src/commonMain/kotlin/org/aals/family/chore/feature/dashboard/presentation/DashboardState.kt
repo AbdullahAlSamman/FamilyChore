@@ -137,7 +137,11 @@ enum class PinDialogMode {
 @Immutable
 data class ParentRoleState(
     val selectedAssigneeId: String? = null,
+    /** Child of the Behavior tab, apart from [selectedAssigneeId]; null until chosen if there are several. */
+    val behaviorChildId: String? = null,
     val behaviorItems: List<BehaviorItem> = emptyList(),
+    val isManagingBehaviors: Boolean = false,
+    val behaviorDialog: BehaviorDialogState = BehaviorDialogState.Closed,
     val addChore: AddChoreState = AddChoreState.Closed,
     val addMemberForm: AddMemberFormState = AddMemberFormState(),
     val inviteQrContent: String? = null,

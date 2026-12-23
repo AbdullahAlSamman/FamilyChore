@@ -72,6 +72,7 @@ class DashboardDisconnectedTest {
         behaviorRepository = FakeBehaviorRepository()
         authRepository.familyMembers = mutableListOf(parent, child)
         tokenStorage.isOfflineMode.value = false
+        tokenStorage.token.value = "session"
     }
 
     @AfterTest
@@ -81,6 +82,7 @@ class DashboardDisconnectedTest {
 
     private fun parentViewModel(): ParentDashboardViewModel {
         authRepository.currentUser = parent
+        tokenStorage.userId.value = parent.id
         return ParentDashboardViewModel(
             authRepository = authRepository,
             transactionRepository = transactionRepository,
@@ -93,6 +95,7 @@ class DashboardDisconnectedTest {
             behaviorRepository = behaviorRepository,
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, behaviorRepository, authRepository, tokenStorage),
             hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
             logger = Logger.withTag("DashboardDisconnectedTest"),
             timeProvider = timeProvider,
@@ -101,6 +104,7 @@ class DashboardDisconnectedTest {
 
     private fun childViewModel(): ChildDashboardViewModel {
         authRepository.currentUser = child
+        tokenStorage.userId.value = child.id
         return ChildDashboardViewModel(
             authRepository = authRepository,
             transactionRepository = transactionRepository,
@@ -112,6 +116,7 @@ class DashboardDisconnectedTest {
             hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, behaviorRepository, authRepository, tokenStorage),
             logger = Logger.withTag("DashboardDisconnectedTest"),
             timeProvider = timeProvider,
         )

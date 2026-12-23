@@ -105,6 +105,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -980,6 +981,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -1071,6 +1073,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -1422,6 +1425,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider

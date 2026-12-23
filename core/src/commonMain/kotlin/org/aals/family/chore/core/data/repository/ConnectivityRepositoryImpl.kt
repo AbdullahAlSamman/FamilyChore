@@ -60,6 +60,8 @@ class ConnectivityRepositoryImpl(
             is Result.Error -> return this
             is Result.Success -> data
         }
+        // Not paired yet: the family may still be created on whatever server is there by then.
+        if (tokenStorage.getDeviceToken() == null) return Result.Success(Unit)
         val knownId = tokenStorage.getServerId()
         if (knownId != null && knownId != answeredId) {
             if (_isServerReachable.value) logger.w { "Not the paired server at $url: id $answeredId instead of $knownId" }

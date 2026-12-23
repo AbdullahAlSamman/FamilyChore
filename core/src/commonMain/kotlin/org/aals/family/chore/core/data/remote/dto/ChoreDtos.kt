@@ -70,6 +70,7 @@ data class UpdateChoreStatusRequest(
     val familyId: String,
     val newStatus: ChoreStatus,
     val adminId: String? = null,
+    // Not read any more: the server uses its own clock. Kept because it refuses unknown fields of older apps.
     val clientMinutesOfDay: Int? = null,
     val clientIsoDayOfWeek: Int? = null
 )

@@ -1,10 +1,12 @@
 package org.aals.family.chore.chore
 
+import kotlinx.datetime.TimeZone
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import org.aals.family.chore.core.domain.usecase.isWindowOver
 import org.aals.family.chore.core.domain.util.isWithinActiveWindow
-import java.time.LocalDate
-import java.time.LocalTime
+import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
+import org.aals.family.chore.core.domain.util.localMinutesOfDay
 
 private val CHILD_SUBMIT_FROM = setOf(ChoreStatus.PENDING, ChoreStatus.IN_PROGRESS)
 
@@ -39,14 +41,31 @@ internal fun isValidTransition(current: ChoreStatus, newStatus: ChoreStatus): Bo
     }
 }
 
-/**
- * Checks the chore's active days and time window. The client's local minutes/ISO day are
- * preferred because the window is entered in the family's local time; the server clock is
- * only a fallback.
- */
-internal fun isChoreActiveNow(chore: Chore, clientMinutesOfDay: Int?, clientIsoDayOfWeek: Int?): Boolean {
-    val minutes = clientMinutesOfDay ?: LocalTime.now().run { hour * 60 + minute }
-    val isoDay = clientIsoDayOfWeek ?: LocalDate.now().dayOfWeek.value
-    if (chore.activeDays.isNotEmpty() && isoDay !in chore.activeDays) return false
-    return isWithinActiveWindow(minutes, chore.activeWindowStart, chore.activeWindowEnd)
+/** Checks the chore's active days and time window by the server's clock; family and server share one time zone. */
+internal fun isChoreActiveNow(chore: Chore, now: Long, timeZone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
+    if (chore.activeDays.isNotEmpty() && localIsoDayOfWeek(now, timeZone) !in chore.activeDays) return false
+    return isWithinActiveWindow(localMinutesOfDay(now, timeZone), chore.activeWindowStart, chore.activeWindowEnd)
 }
+
+/**
+ * What a parent's [requested] status becomes by the server's clock, as the window decides about the penalty.
+ * Null while a chore nobody submitted can still be done.
+ */
+internal fun judgeByWindow(
+    chore: Chore,
+    requested: ChoreStatus,
+    now: Long,
+    timeZone: TimeZone = TimeZone.currentSystemDefault()
+): ChoreStatus? {
+    if (chore.activeWindowStart == null && chore.activeWindowEnd == null) return requested
+    val isOver = chore.isWindowOver(now, timeZone)
+    return when {
+        chore.status == ChoreStatus.PENDING_APPROVAL && requested in DECLINED ->
+            if (isOver) ChoreStatus.REJECTED else ChoreStatus.PENDING
+        chore.status in CHILD_SUBMIT_FROM && requested in MISSED_DECISIONS -> requested.takeIf { isOver }
+        else -> requested
+    }
+}
+
+private val DECLINED = setOf(ChoreStatus.PENDING, ChoreStatus.REJECTED)
+private val MISSED_DECISIONS = setOf(ChoreStatus.REJECTED, ChoreStatus.EXCUSED)

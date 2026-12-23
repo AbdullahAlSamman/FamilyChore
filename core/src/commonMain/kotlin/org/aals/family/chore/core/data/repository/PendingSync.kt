@@ -29,7 +29,8 @@ internal fun DataError.isServerRejection(): Boolean = this in setOf(
     DataError.Network.CONFLICT,
     DataError.Network.NOT_FOUND,
     DataError.Network.FORBIDDEN,
-    DataError.Network.VALIDATION_ERROR
+    DataError.Network.VALIDATION_ERROR,
+    DataError.Network.OUTSIDE_TIME_WINDOW
 )
 
 /**

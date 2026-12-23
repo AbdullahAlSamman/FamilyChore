@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.chore_submit_outside_window
 import familychore.core.generated.resources.chore_update_failed
 import familychore.core.generated.resources.chore_update_not_on_server
 import familychore.core.generated.resources.connectivity_action_blocked
@@ -367,10 +368,10 @@ abstract class BaseDashboardViewModel<R : Any>(
      */
     protected suspend fun reportChoreUpdateFailure(action: String, error: DataError) {
         logger.e { "Failed to $action chore: $error" }
-        val message = if (error == DataError.Network.NOT_FOUND) {
-            Res.string.chore_update_not_on_server
-        } else {
-            Res.string.chore_update_failed
+        val message = when (error) {
+            DataError.Network.NOT_FOUND -> Res.string.chore_update_not_on_server
+            DataError.Network.OUTSIDE_TIME_WINDOW -> Res.string.chore_submit_outside_window
+            else -> Res.string.chore_update_failed
         }
         _events.send(DashboardEvent.ShowMessage(UiText.StringResource(message)))
     }

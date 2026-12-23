@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.dashboard_tab_history
@@ -62,6 +61,7 @@ fun TransactionItem(
     isGivenBack: Boolean = false,
     action: @Composable () -> Unit = {}
 ) {
+    val pointsColor = if (transaction.amount >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -70,7 +70,7 @@ fun TransactionItem(
             Icon(
                 imageVector = if (transaction.amount >= 0) Icons.Default.AddCircle else Icons.Default.RemoveCircle,
                 contentDescription = null,
-                tint = if (transaction.amount >= 0) Color.Green else Color.Red,
+                tint = pointsColor,
                 modifier = Modifier.size(32.dp)
             )
             Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
@@ -98,7 +98,7 @@ fun TransactionItem(
             Text(
                 signedPoints(transaction.amount),
                 style = MaterialTheme.typography.titleLarge,
-                color = if (transaction.amount >= 0) Color.Green else Color.Red
+                color = pointsColor
             )
         }
     }

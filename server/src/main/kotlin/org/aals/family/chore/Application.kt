@@ -7,6 +7,7 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.response.header
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -26,11 +27,17 @@ import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.chore.sync.choreSyncRoutes
 import org.aals.family.chore.storage.local.LocalDiskFileStorage
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.aals.family.chore.core.domain.discovery.SERVER_ID_HEADER
 import org.aals.family.chore.data.local.DatabaseFactory
 import org.aals.family.chore.data.repository.SqlAuthTokenRepository
 import org.aals.family.chore.data.repository.SqlBehaviorRepository
 import org.aals.family.chore.data.repository.SqlChoreRepository
 import org.aals.family.chore.data.repository.SqlFamilyRepository
+import org.aals.family.chore.data.repository.SqlServerInfoRepository
 import org.aals.family.chore.data.repository.SqlTransactionRepository
 import org.aals.family.chore.transaction.transactionRoutes
 
@@ -41,14 +48,15 @@ fun main() {
     
     Logger.i { "Starting FamilyChore Server on port $port" }
     
-    val broadcaster = DiscoveryBroadcaster()
-    broadcaster.start(port)
+    val serverId = runBlocking { SqlServerInfoRepository().getOrCreateServerId() }
+    val broadcaster = DiscoveryBroadcaster { ipAddress -> announceByMdns(ipAddress, port, serverId) }
+    CoroutineScope(Dispatchers.IO).launch { broadcaster.run() }
 
-    embeddedServer(Netty, port = port, host = "0.0.0.0", module = Application::module)
+    embeddedServer(Netty, port = port, host = "0.0.0.0") { module(serverId) }
         .start(wait = true)
 }
 
-fun Application.module() {
+fun Application.module(serverId: String? = null) {
     install(ContentNegotiation) {
         json()
     }
@@ -74,6 +82,7 @@ fun Application.module() {
 
     routing {
         get("/") {
+            serverId?.let { call.response.header(SERVER_ID_HEADER, it) }
             call.respondText("FamilyChore Server Running")
         }
 

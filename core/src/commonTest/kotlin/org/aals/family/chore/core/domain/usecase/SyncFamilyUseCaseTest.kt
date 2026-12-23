@@ -187,6 +187,7 @@ private class StubBehaviors(private val onSync: () -> Result<Unit, DataError>) :
 
 private class StubMembers(private val onPull: (String) -> Result<List<User>, DataError.Network>) : AuthRepository {
     override suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network> = onPull(familyId)
+    override fun observeFamilyMembers(familyId: String): Flow<List<User>> = emptyFlow()
     override suspend fun getSavedFamilyMembers(familyId: String): List<User> = emptyList()
     override suspend fun createFamily(familyName: String, parentNickname: String, pin: String) = unused()
     override suspend fun getFamilies(): Result<List<Family>, DataError.Network> = unused()

@@ -17,9 +17,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map as flowMap
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -167,6 +169,9 @@ abstract class BaseDashboardViewModel<R : Any>(
     /** Another device changed the family's behavior list. */
     protected open suspend fun onRemoteBehaviorsChanged(familyId: String) = Unit
 
+    /** The members were loaded or changed, here or on another device. */
+    protected open fun onMembersChanged(familyMembers: List<User>) = Unit
+
     /** The chores or the tab changed: a role updates what depends on the chores and the time of day. */
     protected open fun onChoresShown() = Unit
 
@@ -271,18 +276,22 @@ abstract class BaseDashboardViewModel<R : Any>(
             transactionFlow
                 .onEach { transactions ->
                     updateShared { currentState ->
-                        val updatedMembers = currentState.familyMembers.map { member ->
-                            member.copy(points = transactions.filter { it.userId == member.id }.sumOf { it.amount })
-                        }
-                        val currentUserPoints = transactions
-                            .filter { it.userId == currentState.user.id }
-                            .sumOf { it.amount }
+                        fun User.withPoints() = copy(points = transactions.filter { it.userId == id }.sumOf { it.amount })
                         currentState.copy(
                             transactions = transactions,
-                            familyMembers = updatedMembers,
-                            user = currentState.user.copy(points = currentUserPoints)
+                            familyMembers = currentState.familyMembers.map { it.withPoints() },
+                            user = currentState.user.withPoints()
                         )
                     }
+                }
+                .launchIn(this)
+
+            // Empty only if members were never saved here: keep what the load found.
+            val memberFlow = authRepository.observeFamilyMembers(user.familyId).flowMap { it.ifEmpty { familyMembers } }
+            memberFlow
+                .onEach { members ->
+                    updateShared { it.withMembers(members) }
+                    onMembersChanged(members)
                 }
                 .launchIn(this)
 
@@ -293,9 +302,10 @@ abstract class BaseDashboardViewModel<R : Any>(
             }
 
             choreFlow
-                .onEach { rawChores ->
+                .combine(memberFlow) { rawChores, members -> rawChores to members }
+                .onEach { (rawChores, members) ->
                     val filteredChores = filterChoresForUser(rawChores, user, timeProvider.now())
-                    val counts = pendingCounts(rawChores, filteredChores, user, familyMembers)
+                    val counts = pendingCounts(rawChores, filteredChores, user, members)
                     val choreImages = filteredChores
                         .mapNotNull { chore -> chore.iconName?.let { chore.id to it } }
                         .toMap()
@@ -315,6 +325,10 @@ abstract class BaseDashboardViewModel<R : Any>(
                         when (change) {
                             RemoteChange.Subscribed -> launch { syncFamily(user.familyId) }
                             RemoteChange.Behaviors -> launch { onRemoteBehaviorsChanged(user.familyId) }
+                            RemoteChange.Members -> launch {
+                                authRepository.getFamilyMembers(user.familyId)
+                                    .onFailure { logger.w { "Members not refreshed after a change: $it" } }
+                            }
                             RemoteChange.Chore, RemoteChange.Ledger -> Unit
                         }
                     }
@@ -431,6 +445,18 @@ abstract class BaseDashboardViewModel<R : Any>(
                 else shared.copy(proofViewer = current.copy(image = image))
             }
         }
+    }
+
+    /** The saved members carry no points: they keep the ones shown, which come from the ledger. */
+    private fun SharedDashboardData.withMembers(members: List<User>): SharedDashboardData {
+        val points = familyMembers.associate { it.id to it.points }
+        val self = members.find { it.id == user.id }
+        return copy(
+            familyMembers = members.map { member ->
+                member.copy(points = points[member.id] ?: transactions.filter { it.userId == member.id }.sumOf { it.amount })
+            },
+            user = if (self == null) user else user.copy(nickname = self.nickname, requiresPin = self.requiresPin)
+        )
     }
 
     private fun observeConnectivity() {

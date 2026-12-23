@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.domain.repository
 
+import kotlinx.coroutines.flow.Flow
 import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -13,6 +14,8 @@ interface AuthRepository {
     suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network>
     suspend fun getPairingUsers(pairingToken: String): Result<List<User>, DataError.Network>
     suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network>
+    /** The members saved on this device, updated by every [getFamilyMembers]; empty if none. */
+    fun observeFamilyMembers(familyId: String): Flow<List<User>>
     /** The members saved on this device; empty if none. */
     suspend fun getSavedFamilyMembers(familyId: String): List<User>
     /** Joins the family of [pairingToken] as [userId]: stores the device credential, no user session yet. */

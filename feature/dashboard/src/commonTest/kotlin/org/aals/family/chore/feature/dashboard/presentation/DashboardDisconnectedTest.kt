@@ -31,6 +31,8 @@ import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.domain.model.RemoteChange
+import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
@@ -152,6 +154,44 @@ class DashboardDisconnectedTest {
         remote.emit(RemoteChange.Subscribed)
 
         assertThat(syncs()).isEqualTo(listOf(2, 2, 2))
+    }
+
+    @Test
+    fun `a member added on another device appears without a reload and points stay`() = runTest {
+        val remote = MutableSharedFlow<RemoteChange>(extraBufferCapacity = 8)
+        choreRepository.remoteChanges = remote
+        transactionRepository.transactions.value = listOf(
+            Transaction("t1", "family1", child.id, parent.id, 7, TransactionType.BONUS, 1L, "Kind")
+        )
+        val viewModel = parentViewModel()
+        val userLoads = authRepository.getCurrentUserCalls
+        val added = User("child2", "family1", "Omar", UserRole.CHILD)
+        authRepository.familyMembers = mutableListOf(parent, child.copy(requiresPin = false), added)
+
+        remote.emit(RemoteChange.Members)
+
+        val members = viewModel.success().shared.familyMembers
+        assertThat(members.map { it.id }).isEqualTo(listOf(parent.id, child.id, added.id))
+        assertThat(members.map { it.points }).isEqualTo(listOf(0, 7, 0))
+        assertThat(members[1].requiresPin).isFalse()
+        assertThat(authRepository.getCurrentUserCalls).isEqualTo(userLoads)
+    }
+
+    @Test
+    fun `the first child added on another device becomes the assignee and gets a badge`() = runTest {
+        val remote = MutableSharedFlow<RemoteChange>(extraBufferCapacity = 8)
+        choreRepository.remoteChanges = remote
+        authRepository.familyMembers = mutableListOf(parent)
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING_APPROVAL))
+        val viewModel = parentViewModel()
+        assertThat(viewModel.success().role.selectedAssigneeId).isNull()
+
+        authRepository.familyMembers = mutableListOf(parent, child)
+        remote.emit(RemoteChange.Members)
+
+        assertThat(viewModel.success().role.selectedAssigneeId).isEqualTo(child.id)
+        assertThat(viewModel.success().role.behaviorChildId).isEqualTo(child.id)
+        assertThat(viewModel.success().shared.pendingCounts[child.id]).isEqualTo(1)
     }
 
     @Test

@@ -53,6 +53,11 @@ class ChoreSessionManager {
         broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.BEHAVIORS_CHANGED)), "behavior list change")
     }
 
+    /** Tells the family's apps to pull the members. */
+    suspend fun broadcastMembersChange(familyId: String) {
+        broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.MEMBERS_CHANGED)), "member change")
+    }
+
     private suspend fun broadcast(familyId: String, message: String, what: String) {
         val familySessions = mutex.withLock { sessions[familyId]?.toList() ?: emptyList() }
         Logger.i { "Broadcasting $what to ${familySessions.size} sessions for family $familyId" }

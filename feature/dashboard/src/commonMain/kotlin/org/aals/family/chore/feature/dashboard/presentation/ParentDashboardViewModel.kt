@@ -158,6 +158,13 @@ class ParentDashboardViewModel(
             .launchIn(this)
     }
 
+    override fun onMembersChanged(familyMembers: List<User>) = updateRole {
+        it.copy(
+            selectedAssigneeId = selectAssignee(it.selectedAssigneeId, familyMembers),
+            behaviorChildId = behaviorHandler.selectChild(it.behaviorChildId, familyMembers),
+        )
+    }
+
     override suspend fun onRemoteBehaviorsChanged(familyId: String) = behaviorHandler.sync(familyId)
 
     override fun onChoresShown() {

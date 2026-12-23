@@ -74,6 +74,20 @@ class FamilyDatabaseTest {
     }
 
     @Test
+    fun `replacing the members is seen as one change`() = runTest {
+        fun member(id: String) = UserEntity(id, "f1", id, "CHILD", null, false)
+        val dao = database.userDao()
+        dao.replaceFamilyUsers("f1", listOf(member("a"), member("b")))
+
+        dao.getUsers("f1").test {
+            assertThat(awaitItem().map { it.id }).isEqualTo(listOf("a", "b"))
+            dao.replaceFamilyUsers("f1", listOf(member("b"), member("c")))
+            assertThat(awaitItem().map { it.id }).isEqualTo(listOf("b", "c"))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `test ChoreDao insert and query`() = runTest {
         val choreDao = database.choreDao()
         val chore = ChoreEntity(

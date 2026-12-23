@@ -95,7 +95,10 @@ enum class SyncEvent {
     LEDGER_CHANGED,
 
     /** The behavior list changed: parents pull it. */
-    BEHAVIORS_CHANGED
+    BEHAVIORS_CHANGED,
+
+    /** A member was added or changed: pull the members. */
+    MEMBERS_CHANGED
 }
 
 @Serializable

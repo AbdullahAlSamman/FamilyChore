@@ -112,6 +112,7 @@ class DataRoutesAccessTest {
                 transactionRoutes(transactions, fixture.families, SqlBehaviorRepository(), sessions)
                 behaviorRoutes(SqlBehaviorRepository(), sessions)
                 choreSyncRoutes(sessions)
+                pairingRoutes(fixture.families, PairingManager(), fixture.tokens, PinAttemptLimiter(), sessions)
             }
         }
         block()
@@ -379,6 +380,31 @@ class DataRoutesAccessTest {
         assertTrue(approved.contains("\"APPROVED\""))
         assertEquals("""{"event":"LEDGER_CHANGED"}""", ledger)
         assertEquals(ledger, points)
+    }
+
+    @Test
+    fun `an added member and a changed PIN setting are announced`() = dataApp {
+        val parent = fixture.session("p1")
+        val wsClient = createClient { install(WebSockets) }
+
+        wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.session("u1")) }) {
+            suspend fun next() = withTimeout(5_000) { (incoming.receive() as Frame.Text).readText() }
+            assertEquals(SUBSCRIBED, next())
+
+            val expected = """{"event":"MEMBERS_CHANGED"}"""
+            client.post("/auth/family/f1/user") {
+                bearerAuth(parent)
+                contentType(ContentType.Application.Json)
+                setBody("""{"nickname":"Omar","role":"CHILD","requiresPin":false}""")
+            }
+            assertEquals(expected, next())
+            client.patch("/auth/user/u2/settings") {
+                bearerAuth(parent)
+                contentType(ContentType.Application.Json)
+                setBody("""{"requiresPin":false}""")
+            }
+            assertEquals(expected, next())
+        }
     }
 
     @Test

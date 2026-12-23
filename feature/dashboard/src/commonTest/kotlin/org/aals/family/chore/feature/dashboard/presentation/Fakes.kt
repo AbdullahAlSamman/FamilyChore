@@ -62,8 +62,14 @@ class FakeAuthRepository : AuthRepository {
     var membersError: DataError.Network? = null
     var savedMembers = emptyList<User>()
     override suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network> {
-        return membersError?.let { Result.Error(it) } ?: Result.Success(familyMembers)
+        membersError?.let { return Result.Error(it) }
+        memberPulls++
+        observedMembers.value = familyMembers.toList() // the real one saves them in Room
+        return Result.Success(familyMembers)
     }
+    var memberPulls = 0
+    private val observedMembers = MutableStateFlow<List<User>>(emptyList())
+    override fun observeFamilyMembers(familyId: String): Flow<List<User>> = observedMembers
     override suspend fun getSavedFamilyMembers(familyId: String): List<User> = savedMembers
     override suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun setupPin(userId: String, pin: String): Result<Unit, DataError.Network> {

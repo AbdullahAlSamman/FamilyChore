@@ -158,10 +158,13 @@ class ChoreRepositoryImplTest {
     @Test
     fun `no socket is opened while the paired server does not answer - it would send the session token`() = runTest {
         connectivity.healthy = false
+        dataSource.sessions += flow { throw IllegalStateException("server stopped") }
 
         repository.observeRemoteChanges("family1").test {
             delay(600.seconds)
             assertThat(dataSource.connectAttempts).isEqualTo(1)
+            // After 0, 1, 3, 7, 15 and 31 seconds, then every 30.
+            assertThat(connectivity.healthChecks).isEqualTo(24)
             cancelAndIgnoreRemainingEvents()
         }
     }

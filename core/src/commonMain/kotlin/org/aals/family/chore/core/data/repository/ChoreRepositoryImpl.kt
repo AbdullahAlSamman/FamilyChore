@@ -470,8 +470,9 @@ class ChoreRepositoryImpl(
             } else {
                 // The socket sends the session token, so it waits until the paired server answers there.
                 while (true) {
-                    if (withTimeoutOrNull(wait) { connectivityRepository.isServerReachable.first { it } } != null) break
+                    if (withTimeoutOrNull(reconnectDelay(failures)) { connectivityRepository.isServerReachable.first { it } } != null) break
                     if (connectivityRepository.checkHealth() is Result.Success) break
+                    failures++
                 }
             }
         }

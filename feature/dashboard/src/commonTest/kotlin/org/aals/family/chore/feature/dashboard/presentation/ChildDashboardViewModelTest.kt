@@ -83,6 +83,7 @@ class ChildDashboardViewModelTest {
         hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
         filterChoresForUser = FilterChoresForUserUseCase(),
         pendingCounts = PendingCountsUseCase(),
+        syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
         logger = Logger.withTag("ChildDashboardViewModelTest"),
         timeProvider = timeProvider
     )

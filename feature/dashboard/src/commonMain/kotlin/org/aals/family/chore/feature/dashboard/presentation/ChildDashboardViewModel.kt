@@ -16,6 +16,7 @@ import org.aals.family.chore.core.domain.repository.HardwareAvailabilityReposito
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
@@ -42,6 +43,7 @@ class ChildDashboardViewModel(
     hardwareAvailabilityRepository: HardwareAvailabilityRepository,
     filterChoresForUser: FilterChoresForUserUseCase,
     pendingCounts: PendingCountsUseCase,
+    syncFamily: SyncFamilyUseCase,
     logger: Logger,
     timeProvider: TimeProvider,
 ) : BaseDashboardViewModel<ChildRoleState>(
@@ -56,6 +58,7 @@ class ChildDashboardViewModel(
     hardwareAvailabilityRepository = hardwareAvailabilityRepository,
     filterChoresForUser = filterChoresForUser,
     pendingCounts = pendingCounts,
+    syncFamily = syncFamily,
     logger = logger,
     timeProvider = timeProvider,
 ) {
@@ -116,7 +119,7 @@ class ChildDashboardViewModel(
                 newStatus = ChoreStatus.PENDING_APPROVAL,
                 adminId = user.id
             ).onSuccess {
-                triggerSyncFallback(user.familyId)
+                syncAfterChange(user.familyId)
             }.onFailure { error ->
                 reportChoreUpdateFailure("submit", error)
             }

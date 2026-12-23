@@ -88,6 +88,7 @@ class ParentBehaviorTest {
             hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
+            syncFamily = syncFamilyUseCase(chores, ledger, behaviors, auth, storage),
             logger = Logger.withTag("ParentBehaviorTest"),
             timeProvider = time,
         )

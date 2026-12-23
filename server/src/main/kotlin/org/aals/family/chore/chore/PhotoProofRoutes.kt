@@ -21,6 +21,7 @@ import org.aals.family.chore.storage.FileStorage
 import java.io.File
 import co.touchlab.kermit.Logger
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
+import org.aals.family.chore.core.data.remote.dto.OUTSIDE_TIME_WINDOW
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import java.io.FilterInputStream
 import java.io.IOException
@@ -41,7 +42,8 @@ internal class SizeLimitedInputStream(source: InputStream, private val limit: Lo
 fun Route.photoProofRoutes(
     choreRepository: ChoreRepository,
     sessionManager: ChoreSessionManager,
-    fileStorage: FileStorage
+    fileStorage: FileStorage,
+    clock: () -> Long = System::currentTimeMillis,
 ) = authenticate(AUTH_BEARER) {
     route("/family/{familyId}/chores/{choreId}/proof") {
 
@@ -73,12 +75,10 @@ fun Route.photoProofRoutes(
             if (!chore.requiresPhotoProof) {
                 return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Chore does not accept photo proof"))
             }
-            val minutes = call.request.queryParameters["minutesOfDay"]?.toIntOrNull()
-            val isoDay = call.request.queryParameters["isoDay"]?.toIntOrNull()
-            if (!isChoreActiveNow(chore, minutes, isoDay)) {
+            if (!isChoreActiveNow(chore, clock())) {
                 return@post call.respond(
                     HttpStatusCode.BadRequest,
-                    ErrorResponse("Chore is outside of its active time window")
+                    ErrorResponse("Chore is outside of its active time window", code = OUTSIDE_TIME_WINDOW)
                 )
             }
 

@@ -38,8 +38,6 @@ import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.TimeProvider
-import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
-import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
@@ -132,7 +130,7 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
-    fun `a queued status change is sent with the time it was made - not the time of the sync`() = runTest {
+    fun `a queued status change is sent without a time - the server uses its own clock`() = runTest {
         server.chores["c1"] = chore.toDto()
         dao.upsertChore(chore.toEntity())
         server.down = true
@@ -147,8 +145,8 @@ class ChoreRepositoryPendingSyncTest {
         val sent = server.statusRequests.last()
         assertThat(sent.newStatus).isEqualTo(ChoreStatus.PENDING_APPROVAL)
         assertThat(sent.adminId).isEqualTo("child1")
-        assertThat(sent.clientMinutesOfDay).isEqualTo(localMinutesOfDay(ACTION_TIME))
-        assertThat(sent.clientIsoDayOfWeek).isEqualTo(localIsoDayOfWeek(ACTION_TIME))
+        assertThat(sent.clientMinutesOfDay).isNull()
+        assertThat(sent.clientIsoDayOfWeek).isNull()
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
         assertThat(dao.chores.getValue("c1").pendingActionAt).isNull()
     }
@@ -596,6 +594,29 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
+    fun `a submission delivered after its window is undone - reported once and not sent again`() = runTest {
+        server.chores["c1"] = chore.toDto()
+        dao.upsertChore(chore.toEntity())
+        tokenStorage.signIn("child1")
+        server.down = true
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        server.down = false
+        server.refuseStatus = ChoreStatus.PENDING_APPROVAL to HttpStatusCode.BadRequest
+        server.refuseBody = """{"message":"Late","code":"OUTSIDE_TIME_WINDOW"}"""
+
+        repository.refusedChanges.test {
+            repository.syncChores("family1")
+            awaitItem()
+            repository.syncChores("family1")
+            expectNoEvents()
+        }
+
+        assertThat(server.calls.count { it == "PATCH c1 PENDING_APPROVAL" }).isEqualTo(1)
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
     fun `approving a child's queued submission sends the submission first`() = runTest {
         childSubmissionQueuedThenParentSignsIn()
         server.down = false
@@ -605,8 +626,6 @@ class ChoreRepositoryPendingSyncTest {
         assertThat(result).isEqualTo(Result.Success(Unit))
         assertThat(server.calls).containsExactly("PATCH c1 PENDING_APPROVAL", "PATCH c1 APPROVED")
         assertThat(server.recordsPoints).containsExactly(true, true)
-        // The active window is checked at the time the child submitted.
-        assertThat(server.statusRequests.first().clientMinutesOfDay).isEqualTo(localMinutesOfDay(ACTION_TIME))
         assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED.name)
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
     }
@@ -623,7 +642,6 @@ class ChoreRepositoryPendingSyncTest {
         }
 
         assertThat(server.calls).containsExactly("PATCH c1 PENDING_APPROVAL", "PATCH c1 APPROVED", "GET")
-        assertThat(server.statusRequests.first().clientMinutesOfDay).isEqualTo(localMinutesOfDay(ACTION_TIME))
         assertThat(server.chores.getValue("c1").status).isEqualTo(ChoreStatus.APPROVED)
         assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
     }
@@ -721,6 +739,7 @@ private class ScriptedChoreServer {
     var statusAnswer: HttpStatusCode? = null
     var listAnswer: HttpStatusCode? = null
     var refuseStatus: Pair<ChoreStatus, HttpStatusCode>? = null
+    var refuseBody = ""
     val chores = linkedMapOf<String, ChoreDto>()
     val calls = mutableListOf<String>()
     val statusRequests = mutableListOf<UpdateChoreStatusRequest>()
@@ -773,7 +792,7 @@ private class ScriptedChoreServer {
                     statusRequests += change
                     recordsPoints += request.headers[SERVER_RECORDS_POINTS_HEADER] != null
                     statusAnswer?.let { return@MockEngine respond("", it) }
-                    refuseStatus?.takeIf { it.first == change.newStatus }?.let { return@MockEngine respond("", it.second) }
+                    refuseStatus?.takeIf { it.first == change.newStatus }?.let { return@MockEngine respond(refuseBody, it.second, jsonHeaders) }
                     val current = chores[change.choreId] ?: return@MockEngine respond("", HttpStatusCode.NotFound)
                     if (!allows(current.status, change.newStatus)) return@MockEngine respond("", HttpStatusCode.Conflict)
                     chores[change.choreId] = current.copy(status = change.newStatus)

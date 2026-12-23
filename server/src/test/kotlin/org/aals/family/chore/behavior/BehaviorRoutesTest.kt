@@ -66,13 +66,16 @@ class BehaviorRoutesTest {
         testDir.deleteRecursively()
     }
 
+    /** The server's clock, whose time every entry gets. */
+    private var now = 100L
+
     private fun app(block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
         application {
             install(ContentNegotiation) { json() }
             configureAuthentication(fixture.tokens, fixture.families)
             routing {
                 behaviorRoutes(behaviors, sessions)
-                transactionRoutes(transactions, fixture.families, behaviors, sessions)
+                transactionRoutes(transactions, fixture.families, behaviors, sessions) { now }
             }
         }
         block()
@@ -147,11 +150,13 @@ class BehaviorRoutesTest {
     fun `behavior points keep the note - and are given back once`() = app {
         val deduction = behaviorTransaction(LYING, "u1", "p1", "About homework", 10L)
         assertEquals(HttpStatusCode.Created, record(deduction).status)
+        now = 200L
         val giveBack = giveBackTransaction(deduction, "p1", "Told the truth", 20L)!!
         assertEquals(HttpStatusCode.Created, record(giveBack).status)
         assertEquals(HttpStatusCode.OK, record(giveBack).status)
 
-        assertEquals(listOf(giveBack, deduction), transactions.getTransactionsForUser("u1", "f1"))
+        val recorded = listOf(giveBack.copy(timestamp = 200L), deduction.copy(timestamp = 100L))
+        assertEquals(recorded, transactions.getTransactionsForUser("u1", "f1"))
         assertEquals(0, fixture.families.getUser("u1")?.points)
     }
 

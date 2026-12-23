@@ -40,7 +40,7 @@ interface ChoreRepository {
     /** Queued changes the server refused for good; see [RefusedChange]. Kept until collected, each delivered once. */
     val refusedChanges: Flow<RefusedChange>
     
-    /** Changes made on other devices while collected; also reports a ledger change after a reconnect, as one may have been missed. */
+    /** Changes made on other devices while collected; [RemoteChange.Subscribed] on every connect. */
     fun observeRemoteChanges(familyId: String): Flow<RemoteChange>
 
     suspend fun saveChoreImage(familyId: String, choreId: String, imageBytes: ByteArray): EmptyResult<DataError>

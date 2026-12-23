@@ -3,6 +3,7 @@ package org.aals.family.chore.feature.dashboard.presentation
 import assertk.Assert
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.RemoteChange
+import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.core.presentation.UiText
 import org.jetbrains.compose.resources.StringResource
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -60,8 +62,14 @@ class FakeAuthRepository : AuthRepository {
     var membersError: DataError.Network? = null
     var savedMembers = emptyList<User>()
     override suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network> {
-        return membersError?.let { Result.Error(it) } ?: Result.Success(familyMembers)
+        membersError?.let { return Result.Error(it) }
+        memberPulls++
+        observedMembers.value = familyMembers.toList() // the real one saves them in Room
+        return Result.Success(familyMembers)
     }
+    var memberPulls = 0
+    private val observedMembers = MutableStateFlow<List<User>>(emptyList())
+    override fun observeFamilyMembers(familyId: String): Flow<List<User>> = observedMembers
     override suspend fun getSavedFamilyMembers(familyId: String): List<User> = savedMembers
     override suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun setupPin(userId: String, pin: String): Result<Unit, DataError.Network> {
@@ -333,3 +341,11 @@ fun Assert<DashboardEvent>.isMessage(expected: StringResource) = given { event -
     val message = (event as? DashboardEvent.ShowMessage)?.message as? UiText.StringResource
     assertThat(message?.id).isEqualTo(expected)
 }
+
+fun syncFamilyUseCase(
+    chores: ChoreRepository,
+    transactions: TransactionRepository,
+    behaviors: BehaviorRepository,
+    auth: AuthRepository,
+    tokens: org.aals.family.chore.core.domain.repository.TokenStorage,
+) = SyncFamilyUseCase(chores, transactions, behaviors, auth, tokens, Logger.withTag("SyncFamilyUseCase"))

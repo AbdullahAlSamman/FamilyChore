@@ -44,6 +44,7 @@ import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.getOrElse
 import org.aals.family.chore.core.domain.util.onFailure
@@ -83,6 +84,7 @@ class ParentDashboardViewModel(
     hardwareAvailabilityRepository: HardwareAvailabilityRepository,
     filterChoresForUser: FilterChoresForUserUseCase,
     pendingCounts: PendingCountsUseCase,
+    syncFamily: SyncFamilyUseCase,
     logger: Logger,
     timeProvider: TimeProvider,
 ) : BaseDashboardViewModel<ParentRoleState>(
@@ -97,6 +99,7 @@ class ParentDashboardViewModel(
     hardwareAvailabilityRepository = hardwareAvailabilityRepository,
     filterChoresForUser = filterChoresForUser,
     pendingCounts = pendingCounts,
+    syncFamily = syncFamily,
     logger = logger,
     timeProvider = timeProvider,
 ) {
@@ -149,11 +152,17 @@ class ParentDashboardViewModel(
         loadMemberPictures()
     }
 
-    override fun CoroutineScope.observeRoleData(user: User, isOffline: Boolean) {
+    override fun CoroutineScope.observeRoleData(user: User) {
         behaviorRepository.getBehaviors(user.familyId)
             .onEach { items -> updateRole { it.copy(behaviorItems = items) } }
             .launchIn(this)
-        if (!isOffline) launch { behaviorHandler.sync(user.familyId) }
+    }
+
+    override fun onMembersChanged(familyMembers: List<User>) = updateRole {
+        it.copy(
+            selectedAssigneeId = selectAssignee(it.selectedAssigneeId, familyMembers),
+            behaviorChildId = behaviorHandler.selectChild(it.behaviorChildId, familyMembers),
+        )
     }
 
     override suspend fun onRemoteBehaviorsChanged(familyId: String) = behaviorHandler.sync(familyId)
@@ -713,7 +722,7 @@ class ParentDashboardViewModel(
                 // Before the sync, which also waits for picture downloads.
                 currentState.shared.chores.find { it.id == choreId }
                     ?.let { showChorePoints(it, ChoreStatus.APPROVED, currentState.shared.user.id) }
-                triggerSyncFallback(currentState.shared.user.familyId)
+                syncAfterChange(currentState.shared.user.familyId)
             }.onFailure { error ->
                 reportChoreUpdateFailure("approve", error)
             }
@@ -741,7 +750,7 @@ class ParentDashboardViewModel(
                 adminId = shared.user.id
             ).onSuccess {
                 showChorePoints(chore, newStatus, shared.user.id)
-                triggerSyncFallback(shared.user.familyId)
+                syncAfterChange(shared.user.familyId)
             }.onFailure { error ->
                 reportChoreUpdateFailure(action, error)
             }

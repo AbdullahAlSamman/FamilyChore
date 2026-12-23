@@ -16,8 +16,10 @@ import io.ktor.client.engine.mock.respondOk
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -37,6 +39,9 @@ import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.ChoreSyncMessage
+import org.aals.family.chore.core.data.remote.HttpClientFactory
+import org.aals.family.chore.core.data.remote.PulledChores
+import org.aals.family.chore.core.data.remote.UnknownStatusChore
 import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -91,7 +96,7 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `a dropped socket is recovered - re-checks health - catches up and reconnects`() = runTest {
+    fun `a dropped socket is recovered - re-checks health and reconnects`() = runTest {
         dataSource.sessions += flow { throw IllegalStateException("EOFException") }
         dataSource.sessions += liveSession
 
@@ -102,7 +107,7 @@ class ChoreRepositoryImplTest {
 
         assertThat(dataSource.connectAttempts).isEqualTo(2)
         assertThat(connectivity.healthChecks).isEqualTo(1)
-        assertThat(dataSource.getChoresCalls).isEqualTo(1) // catch-up sync before reconnecting
+        assertThat(dataSource.getChoresCalls).isEqualTo(0) // the collector pulls on Subscribed
         assertThat(dao.chores["c1"]?.name).isEqualTo("Dishes")
         assertThat(tokenStorage.lastSyncedAt.first()).isEqualTo(42L)
     }
@@ -170,7 +175,6 @@ class ChoreRepositoryImplTest {
         }
 
         assertThat(dataSource.connectAttempts).isEqualTo(2)
-        assertThat(dataSource.getChoresCalls).isEqualTo(1) // catch-up sync before reconnecting
     }
 
     @Test
@@ -301,6 +305,79 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
+    fun `a chore with a status only a newer app knows is hidden - not deleted - and comes back`() = runTest {
+        val other = dto.copy(id = "c2", name = "Laundry")
+        dataSource.pulled = PulledChores(listOf(dto, other))
+        repository.syncChores("family1")
+
+        dataSource.pulled = PulledChores(listOf(other), listOf(UnknownStatusChore("c1", "family1", "ON_HOLD")))
+        repository.syncChores("family1")
+
+        assertThat(repository.getChoresForFamily("family1").first().map { it.id }).isEqualTo(listOf("c2"))
+        assertThat(dao.chores.getValue("c1").status).isEqualTo("ON_HOLD")
+
+        dataSource.pulled = PulledChores(listOf(dto, other))
+        repository.syncChores("family1")
+        assertThat(repository.getChoresForFamily("family1").first().map { it.id }).isEqualTo(listOf("c1", "c2"))
+    }
+
+    @Test
+    fun `an unknown status does not replace a change that is still queued`() = runTest {
+        dao.chores["c1"] = dto.toEntity().copy(status = "PENDING_APPROVAL", syncState = "PENDING_UPDATE", pendingAdminId = "child1")
+        dataSource.pulled = PulledChores(emptyList(), listOf(UnknownStatusChore("c1", "family1", "ON_HOLD")))
+
+        repository.syncChores("family1")
+
+        assertThat(dao.chores.getValue("c1").status).isEqualTo("PENDING_APPROVAL")
+    }
+
+    @Test
+    fun `an unknown status from the socket hides the chore and keeps the socket`() = runTest {
+        dao.chores["c1"] = dto.toEntity()
+        dataSource.sessions += flow {
+            emit(ChoreSyncMessage.ChoreWithUnknownStatus(UnknownStatusChore("c1", "family1", "ON_HOLD")))
+            awaitCancellation()
+        }
+
+        repository.observeRemoteChanges("family1").test {
+            awaitChoreChange()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(repository.getChoresForFamily("family1").first()).isEqualTo(emptyList())
+        assertThat(dataSource.connectAttempts).isEqualTo(1)
+    }
+
+    @Test
+    fun `one unreadable chore in the list leaves the others`() = runTest {
+        fun chore(id: String, status: String, extra: String = "") =
+            """{"id":"$id","familyId":"family1","name":"Dishes","description":null,"points":10,"status":"$status",""" +
+                """"assignedTo":"child1","createdBy":"parent1","createdAt":1,"updatedAt":1$extra}"""
+        val list = listOf(
+            chore("c1", "PENDING", extra = ""","fromANewerServer":1"""),
+            chore("c2", "ON_HOLD"),
+            chore("c3", "PENDING", extra = ""","recurrence":"YEARLY""""),
+        )
+        val source = ChoreDataSource(
+            HttpClientFactory.create(
+                MockEngine { respond("""{"chores":$list}""", headers = headersOf(HttpHeaders.ContentType, "application/json")) },
+                object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
+                tokenStorage,
+                Logger.withTag("test"),
+            ),
+            object : BaseUrlProvider { override suspend fun getBaseUrl() = "http://localhost:8080" },
+            Logger.withTag("test"),
+        )
+
+        val pulled = (source.getChores("family1") as Result.Success).data
+
+        assertThat(pulled.chores).isEqualTo(listOf(dto))
+        assertThat(pulled.unknownStatus).isEqualTo(listOf(UnknownStatusChore("c2", "family1", "ON_HOLD")))
+        assertThat(source.decodeSyncFrame(chore("c2", "ON_HOLD")))
+            .isEqualTo(ChoreSyncMessage.ChoreWithUnknownStatus(UnknownStatusChore("c2", "family1", "ON_HOLD")))
+    }
+
+    @Test
     fun `backoff doubles from 1s and is capped at 30s`() {
         val delays = (1..8).map { ChoreRepositoryImpl.reconnectDelay(it).inWholeSeconds }
         assertThat(delays).isEqualTo(listOf(1L, 2L, 4L, 8L, 16L, 30L, 30L, 30L))
@@ -315,21 +392,25 @@ class ChoreRepositoryImplTest {
         val valid = """{"id":"c1","familyId":"family1","name":"Dishes","description":null,"points":10,""" +
             """"status":"PENDING","assignedTo":"child1","createdBy":"parent1","createdAt":1,"updatedAt":1}"""
         assertThat(dataSource.decodeSyncFrame(valid)).isEqualTo(ChoreSyncMessage.ChoreChanged(dto))
+        assertThat(dataSource.decodeSyncFrame("""{"event":"SUBSCRIBED"}""")).isEqualTo(ChoreSyncMessage.Subscribed)
         assertThat(dataSource.decodeSyncFrame("""{"event":"LEDGER_CHANGED"}""")).isEqualTo(ChoreSyncMessage.LedgerChanged)
         assertThat(dataSource.decodeSyncFrame("""{"event":"BEHAVIORS_CHANGED"}""")).isEqualTo(ChoreSyncMessage.BehaviorsChanged)
+        assertThat(dataSource.decodeSyncFrame("""{"event":"MEMBERS_CHANGED"}""")).isEqualTo(ChoreSyncMessage.MembersChanged)
     }
 
     @Test
-    fun `ledger and behavior notices are passed on without touching the chores`() = runTest {
+    fun `ledger - behavior and member notices are passed on without touching the chores`() = runTest {
         dataSource.sessions += flow {
             emit(ChoreSyncMessage.LedgerChanged)
             emit(ChoreSyncMessage.BehaviorsChanged)
+            emit(ChoreSyncMessage.MembersChanged)
             awaitCancellation()
         }
 
         repository.observeRemoteChanges("family1").test {
             assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
             assertThat(awaitItem()).isEqualTo(RemoteChange.Behaviors)
+            assertThat(awaitItem()).isEqualTo(RemoteChange.Members)
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
@@ -337,20 +418,22 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `a reconnect reports ledger and behavior changes as one may have been missed`() = runTest {
-        dataSource.sessions += flow { throw IllegalStateException("drop") }
+    fun `every connect is reported and ends the backoff`() = runTest {
+        val dropsAfterConnect = flow {
+            emit(ChoreSyncMessage.Subscribed)
+            throw IllegalStateException("drop")
+        }
+        dataSource.sessions += List(3) { dropsAfterConnect }
 
         repository.observeRemoteChanges("family1").test {
-            assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
-            assertThat(awaitItem()).isEqualTo(RemoteChange.Behaviors)
-            expectNoEvents()
+            repeat(3) { assertThat(awaitItem()).isEqualTo(RemoteChange.Subscribed) }
+            assertThat(currentTime).isEqualTo(2_000L) // 1s each, not 1s + 2s
             cancelAndIgnoreRemainingEvents()
         }
     }
 
-    /** Skips the ledger change each reconnect reports. */
     private suspend fun TurbineTestContext<RemoteChange>.awaitChoreChange() {
-        while (awaitItem() != RemoteChange.Chore) Unit
+        assertThat(awaitItem()).isEqualTo(RemoteChange.Chore)
     }
 }
 
@@ -370,9 +453,10 @@ private class ScriptedChoreDataSource : ChoreDataSource(
         return sessions.removeFirstOrNull() ?: fallback
     }
 
-    override suspend fun getChores(familyId: String, userId: String?): Result<List<ChoreDto>, DataError.Network> {
+    var pulled = PulledChores(emptyList())
+    override suspend fun getChores(familyId: String, userId: String?): Result<PulledChores, DataError.Network> {
         getChoresCalls++
-        return Result.Success(emptyList())
+        return Result.Success(pulled)
     }
 }
 

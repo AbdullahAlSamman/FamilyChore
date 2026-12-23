@@ -35,6 +35,7 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(users)
     }
 
+    override fun observeFamilyMembers(familyId: String) = kotlinx.coroutines.flow.flowOf(users.toList())
     override suspend fun getSavedFamilyMembers(familyId: String): List<User> = users
 
     var getFamilyMembersCalls = 0

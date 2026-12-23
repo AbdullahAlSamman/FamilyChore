@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.chore_submit_outside_window
 import familychore.core.generated.resources.chore_update_failed
 import familychore.core.generated.resources.chore_update_not_on_server
 import familychore.core.generated.resources.connectivity_action_blocked
@@ -17,9 +18,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map as flowMap
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -49,6 +52,7 @@ import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 
@@ -71,6 +75,7 @@ abstract class BaseDashboardViewModel<R : Any>(
     private val hardwareAvailabilityRepository: HardwareAvailabilityRepository,
     private val filterChoresForUser: FilterChoresForUserUseCase,
     private val pendingCounts: PendingCountsUseCase,
+    private val syncFamily: SyncFamilyUseCase,
     protected val logger: Logger,
     protected val timeProvider: TimeProvider,
 ) : ViewModel() {
@@ -160,10 +165,13 @@ abstract class BaseDashboardViewModel<R : Any>(
     protected open fun onDashboardLoaded() = Unit
 
     /** Collects what only this role shows; runs until the next load. */
-    protected open fun CoroutineScope.observeRoleData(user: User, isOffline: Boolean) = Unit
+    protected open fun CoroutineScope.observeRoleData(user: User) = Unit
 
     /** Another device changed the family's behavior list. */
     protected open suspend fun onRemoteBehaviorsChanged(familyId: String) = Unit
+
+    /** The members were loaded or changed, here or on another device. */
+    protected open fun onMembersChanged(familyMembers: List<User>) = Unit
 
     /** The chores or the tab changed: a role updates what depends on the chores and the time of day. */
     protected open fun onChoresShown() = Unit
@@ -255,10 +263,10 @@ abstract class BaseDashboardViewModel<R : Any>(
 
             if (!isOffline) {
                 // Send changes queued earlier, e.g. just before the app was closed.
-                launch { sendQueuedChanges(user.familyId) }
+                launch { syncFamily(user.familyId) }
             }
 
-            observeRoleData(user, isOffline)
+            observeRoleData(user)
 
             val transactionFlow = if (user.role == UserRole.PARENT) {
                 transactionRepository.getTransactionsForFamily(user.familyId)
@@ -269,18 +277,22 @@ abstract class BaseDashboardViewModel<R : Any>(
             transactionFlow
                 .onEach { transactions ->
                     updateShared { currentState ->
-                        val updatedMembers = currentState.familyMembers.map { member ->
-                            member.copy(points = transactions.filter { it.userId == member.id }.sumOf { it.amount })
-                        }
-                        val currentUserPoints = transactions
-                            .filter { it.userId == currentState.user.id }
-                            .sumOf { it.amount }
+                        fun User.withPoints() = copy(points = transactions.filter { it.userId == id }.sumOf { it.amount })
                         currentState.copy(
                             transactions = transactions,
-                            familyMembers = updatedMembers,
-                            user = currentState.user.copy(points = currentUserPoints)
+                            familyMembers = currentState.familyMembers.map { it.withPoints() },
+                            user = currentState.user.withPoints()
                         )
                     }
+                }
+                .launchIn(this)
+
+            // Empty only if members were never saved here: keep what the load found.
+            val memberFlow = authRepository.observeFamilyMembers(user.familyId).flowMap { it.ifEmpty { familyMembers } }
+            memberFlow
+                .onEach { members ->
+                    updateShared { it.withMembers(members) }
+                    onMembersChanged(members)
                 }
                 .launchIn(this)
 
@@ -291,9 +303,10 @@ abstract class BaseDashboardViewModel<R : Any>(
             }
 
             choreFlow
-                .onEach { rawChores ->
+                .combine(memberFlow) { rawChores, members -> rawChores to members }
+                .onEach { (rawChores, members) ->
                     val filteredChores = filterChoresForUser(rawChores, user, timeProvider.now())
-                    val counts = pendingCounts(rawChores, filteredChores, user, familyMembers)
+                    val counts = pendingCounts(rawChores, filteredChores, user, members)
                     val choreImages = filteredChores
                         .mapNotNull { chore -> chore.iconName?.let { chore.id to it } }
                         .toMap()
@@ -309,7 +322,17 @@ abstract class BaseDashboardViewModel<R : Any>(
                 choreRepository.observeRemoteChanges(user.familyId)
                     .onEach { change -> logger.d { "Received remote change: $change" } }
                     // Not in the pull below: conflate would drop one kind of notice for the other.
-                    .onEach { change -> if (change == RemoteChange.Behaviors) launch { onRemoteBehaviorsChanged(user.familyId) } }
+                    .onEach { change ->
+                        when (change) {
+                            RemoteChange.Subscribed -> launch { syncFamily(user.familyId) }
+                            RemoteChange.Behaviors -> launch { onRemoteBehaviorsChanged(user.familyId) }
+                            RemoteChange.Members -> launch {
+                                authRepository.getFamilyMembers(user.familyId)
+                                    .onFailure { logger.w { "Members not refreshed after a change: $it" } }
+                            }
+                            RemoteChange.Chore, RemoteChange.Ledger -> Unit
+                        }
+                    }
                     .filter { it == RemoteChange.Ledger }
                     .conflate() // a slow pull must not hold up the socket
                     .onEach {
@@ -320,12 +343,6 @@ abstract class BaseDashboardViewModel<R : Any>(
                     .launchIn(this)
             }
         }
-    }
-
-    /** Sends queued chore and transaction changes, then pulls both; failures stay queued. */
-    private suspend fun sendQueuedChanges(familyId: String) {
-        choreRepository.syncChores(familyId).onFailure { logger.w { "Chore sync on load failed: $it" } }
-        transactionRepository.syncTransactions(familyId).onFailure { logger.w { "Transaction sync on load failed: $it" } }
     }
 
     /** Tells the user when the server refused a queued change of this family for good. */
@@ -340,13 +357,9 @@ abstract class BaseDashboardViewModel<R : Any>(
             .launchIn(viewModelScope)
     }
 
-    protected suspend fun triggerSyncFallback(familyId: String) {
-        val currentState = _state.value as? DashboardState.Success ?: return
-        if (currentState.shared.isServerReachable && !currentState.shared.isOfflineMode) {
-            choreRepository.syncChores(familyId).onFailure { error ->
-                logger.e { "Manual sync fallback failed: $error" }
-            }
-        }
+    /** After a change of this device: brings what the server made of it, also when the socket is down. */
+    protected suspend fun syncAfterChange(familyId: String) {
+        if (currentSuccess()?.shared?.isServerReachable == true) syncFamily(familyId)
     }
 
     /**
@@ -355,10 +368,10 @@ abstract class BaseDashboardViewModel<R : Any>(
      */
     protected suspend fun reportChoreUpdateFailure(action: String, error: DataError) {
         logger.e { "Failed to $action chore: $error" }
-        val message = if (error == DataError.Network.NOT_FOUND) {
-            Res.string.chore_update_not_on_server
-        } else {
-            Res.string.chore_update_failed
+        val message = when (error) {
+            DataError.Network.NOT_FOUND -> Res.string.chore_update_not_on_server
+            DataError.Network.OUTSIDE_TIME_WINDOW -> Res.string.chore_submit_outside_window
+            else -> Res.string.chore_update_failed
         }
         _events.send(DashboardEvent.ShowMessage(UiText.StringResource(message)))
     }
@@ -433,6 +446,18 @@ abstract class BaseDashboardViewModel<R : Any>(
                 else shared.copy(proofViewer = current.copy(image = image))
             }
         }
+    }
+
+    /** The saved members carry no points: they keep the ones shown, which come from the ledger. */
+    private fun SharedDashboardData.withMembers(members: List<User>): SharedDashboardData {
+        val points = familyMembers.associate { it.id to it.points }
+        val self = members.find { it.id == user.id }
+        return copy(
+            familyMembers = members.map { member ->
+                member.copy(points = points[member.id] ?: transactions.filter { it.userId == member.id }.sumOf { it.amount })
+            },
+            user = if (self == null) user else user.copy(nickname = self.nickname, requiresPin = self.requiresPin)
+        )
     }
 
     private fun observeConnectivity() {

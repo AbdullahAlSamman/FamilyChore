@@ -26,9 +26,6 @@ import io.ktor.server.testing.testApplication
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -115,6 +112,7 @@ class DataRoutesAccessTest {
                 transactionRoutes(transactions, fixture.families, SqlBehaviorRepository(), sessions)
                 behaviorRoutes(SqlBehaviorRepository(), sessions)
                 choreSyncRoutes(sessions)
+                pairingRoutes(fixture.families, PairingManager(), fixture.tokens, PinAttemptLimiter(), sessions)
             }
         }
         block()
@@ -341,9 +339,10 @@ class DataRoutesAccessTest {
         var received: String? = null
         wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.session("u1")) }) {
             received = withTimeout(5_000) {
-                // The server registers the session just after the upgrade; resend until it arrives.
-                val sender = launch { while (true) { sessions.broadcastChoreUpdate("f1", update); delay(50) } }
-                (incoming.receive() as Frame.Text).readText().also { sender.cancel() }
+                assertEquals(SUBSCRIBED, (incoming.receive() as Frame.Text).readText())
+                // Registered by then: a change made right after it arrives.
+                sessions.broadcastChoreUpdate("f1", update)
+                (incoming.receive() as Frame.Text).readText()
             }
         }
         assertTrue(received.orEmpty().contains("\"c1\""))
@@ -352,17 +351,13 @@ class DataRoutesAccessTest {
     @Test
     fun `an approval and behavior points announce a ledger change after the chore`() = dataApp {
         runBlocking { chores.updateChoreStatus("c1", "f1", ChoreStatus.PENDING_APPROVAL, "u1") }
-        val chore = runBlocking { chores.getChoreById("c1") }!!.toDto()
         val parent = fixture.session("p1")
         val wsClient = createClient { install(WebSockets) }
 
         val frames = mutableListOf<String>()
         wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.session("u1")) }) {
             suspend fun next() = withTimeout(5_000) { (incoming.receive() as Frame.Text).readText() }
-            // The server registers the session just after the upgrade; resend until it arrives.
-            val sender = launch { while (true) { sessions.broadcastChoreUpdate("f1", chore); delay(50) } }
-            next()
-            sender.cancelAndJoin()
+            assertEquals(SUBSCRIBED, next())
 
             client.patch("/family/f1/chores/c1/status") {
                 bearerAuth(parent)
@@ -388,20 +383,38 @@ class DataRoutesAccessTest {
     }
 
     @Test
+    fun `an added member and a changed PIN setting are announced`() = dataApp {
+        val parent = fixture.session("p1")
+        val wsClient = createClient { install(WebSockets) }
+
+        wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.session("u1")) }) {
+            suspend fun next() = withTimeout(5_000) { (incoming.receive() as Frame.Text).readText() }
+            assertEquals(SUBSCRIBED, next())
+
+            val expected = """{"event":"MEMBERS_CHANGED"}"""
+            client.post("/auth/family/f1/user") {
+                bearerAuth(parent)
+                contentType(ContentType.Application.Json)
+                setBody("""{"nickname":"Omar","role":"CHILD","requiresPin":false}""")
+            }
+            assertEquals(expected, next())
+            client.patch("/auth/user/u2/settings") {
+                bearerAuth(parent)
+                contentType(ContentType.Application.Json)
+                setBody("""{"requiresPin":false}""")
+            }
+            assertEquals(expected, next())
+        }
+    }
+
+    @Test
     fun `each change of the behavior list is announced`() = dataApp {
-        val chore = runBlocking { chores.getChoreById("c1") }!!.toDto()
         val parent = fixture.session("p1")
         val wsClient = createClient { install(WebSockets) }
 
         wsClient.webSocket("/family/f1/chores/ws", request = { bearerAuth(fixture.session("p1")) }) {
             suspend fun next() = withTimeout(5_000) { (incoming.receive() as Frame.Text).readText() }
-            // The server registers the session just after the upgrade; resend until it arrives.
-            val sender = launch { while (true) { sessions.broadcastChoreUpdate("f1", chore); delay(50) } }
-            next()
-            sender.cancelAndJoin()
-            suspend fun nextEvent(): String {
-                while (true) next().let { if ("event" in it) return it }
-            }
+            assertEquals(SUBSCRIBED, next())
 
             val expected = """{"event":"BEHAVIORS_CHANGED"}"""
             client.post("/family/f1/behaviors") {
@@ -409,15 +422,17 @@ class DataRoutesAccessTest {
                 contentType(ContentType.Application.Json)
                 setBody("""{"id":"b1","name":"Sharing","points":5}""")
             }
-            assertEquals(expected, nextEvent())
+            assertEquals(expected, next())
             client.patch("/family/f1/behaviors/b1") {
                 bearerAuth(parent)
                 contentType(ContentType.Application.Json)
                 setBody("""{"name":"Sharing","points":8}""")
             }
-            assertEquals(expected, nextEvent())
+            assertEquals(expected, next())
             client.delete("/family/f1/behaviors/b1") { bearerAuth(parent) }
-            assertEquals(expected, nextEvent())
+            assertEquals(expected, next())
         }
     }
 }
+
+private const val SUBSCRIBED = """{"event":"SUBSCRIBED"}"""

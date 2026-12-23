@@ -35,6 +35,7 @@ import org.aals.family.chore.core.data.remote.dto.VerifyPinRequest
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.validation.AuthValidationError
+import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.domain.validation.AuthValidator
 import org.aals.family.chore.domain.repository.AuthTokenRepository
 import org.aals.family.chore.domain.repository.FamilyRepository
@@ -46,6 +47,7 @@ fun Route.pairingRoutes(
     pairingManager: PairingManager,
     tokens: AuthTokenRepository,
     pinLimiter: PinAttemptLimiter,
+    sessionManager: ChoreSessionManager,
 ) {
     route("/auth") {
         // Bootstrap: anyone on the LAN may start a new family; it gets its own device and parent session.
@@ -188,6 +190,7 @@ fun Route.pairingRoutes(
                 val user = familyRepository.addUserToFamily(familyId, request.nickname, request.role, request.requiresPin)
                 request.pin?.let { familyRepository.setPin(user.id, it) }
                 Logger.i { "Parent ${caller.userId} added ${request.role} ${user.id} to family $familyId (pin: ${request.pin != null})" }
+                sessionManager.broadcastMembersChange(familyId)
                 call.respond(user)
             }
 
@@ -198,6 +201,7 @@ fun Route.pairingRoutes(
 
                 familyRepository.updateUserPinRequirement(target.id, request.requiresPin)
                 Logger.i { "Parent ${caller.userId} set requiresPin=${request.requiresPin} for user ${target.id}" }
+                sessionManager.broadcastMembersChange(target.familyId)
                 call.respond(HttpStatusCode.OK)
             }
 

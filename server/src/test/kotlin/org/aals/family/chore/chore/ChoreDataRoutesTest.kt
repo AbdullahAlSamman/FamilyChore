@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import org.aals.family.chore.auth.TestFamilies
 import org.aals.family.chore.auth.configureAuthentication
 import org.aals.family.chore.chore.sync.ChoreSessionManager
+import org.aals.family.chore.core.data.remote.dto.OUTSIDE_TIME_WINDOW
 import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreIconRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
@@ -49,6 +50,8 @@ import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -67,6 +70,7 @@ class ChoreDataRoutesTest {
     private val chores = SqlChoreRepository()
     private val transactions = SqlTransactionRepository()
     private lateinit var storage: LocalDiskFileStorage
+    private var now = System.currentTimeMillis()
 
     @BeforeTest
     fun setUp() {
@@ -109,9 +113,9 @@ class ChoreDataRoutesTest {
             install(ContentNegotiation) { json() }
             configureAuthentication(fixture.tokens, fixture.families)
             routing {
-                choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions))
-                photoProofRoutes(chores, sessions, storage)
-                transactionRoutes(transactions, fixture.families, SqlBehaviorRepository(), sessions)
+                choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions)) { now }
+                photoProofRoutes(chores, sessions, storage) { now }
+                transactionRoutes(transactions, fixture.families, SqlBehaviorRepository(), sessions) { now }
             }
         }
         block()
@@ -213,6 +217,80 @@ class ChoreDataRoutesTest {
 
         assertEquals(ChoreStatus.EXCUSED, chore("excused").status)
         assertEquals(listOf("c1" to -5), ledger())
+    }
+
+    private fun today(hour: Int) =
+        LocalDate.of(2026, 12, 14).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** A chore for 8 to 10 o'clock, created at 7. */
+    private fun insertMorningChore(id: String = "c1", change: Chore.() -> Chore = { this }) = insertChore(id) {
+        copy(activeWindowStart = 8 * 60, activeWindowEnd = 10 * 60, createdAt = today(7)).change()
+    }
+
+    @Test
+    fun `the server's clock decides about a submission whatever time the app sends`() = dataApp {
+        insertMorningChore()
+        insertMorningChore("photo") { copy(requiresPhotoProof = true) }
+        now = today(11)
+
+        val late = client.patch("/family/f1/chores/c1/status") {
+            bearerAuth(fixture.session("u1"))
+            contentType(ContentType.Application.Json)
+            setBody(
+                """{"choreId":"c1","familyId":"f1","newStatus":"PENDING_APPROVAL","clientMinutesOfDay":540,"clientIsoDayOfWeek":1}"""
+            )
+        }
+        assertEquals(HttpStatusCode.BadRequest, late.status)
+        assertTrue(late.bodyAsText().contains(OUTSIDE_TIME_WINDOW))
+        val latePhoto = upload("proof", "u1", choreId = "photo")
+        assertEquals(HttpStatusCode.BadRequest, latePhoto.status)
+        assertTrue(latePhoto.bodyAsText().contains(OUTSIDE_TIME_WINDOW))
+        assertEquals(ChoreStatus.PENDING, chore().status)
+        assertEquals(ChoreStatus.PENDING, chore("photo").status)
+
+        now = today(9)
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.PENDING_APPROVAL, "u1"))
+        assertEquals(HttpStatusCode.Created, upload("proof", "u1", choreId = "photo").status)
+    }
+
+    @Test
+    fun `a decline takes the penalty only when the window is over by the server's clock`() = dataApp {
+        insertMorningChore { copy(status = ChoreStatus.PENDING_APPROVAL) }
+        insertMorningChore("late") { copy(status = ChoreStatus.PENDING_APPROVAL) }
+
+        now = today(9) // the parent's phone is ahead
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.REJECTED, "p1"))
+        assertEquals(ChoreStatus.PENDING, chore().status)
+        assertEquals(emptyList(), ledger())
+
+        now = today(11) // the parent's phone is behind
+        assertEquals(HttpStatusCode.OK, setStatus(ChoreStatus.PENDING, "p1", choreId = "late"))
+        assertEquals(ChoreStatus.REJECTED, chore("late").status)
+        assertEquals(listOf("late" to -3), ledger())
+    }
+
+    @Test
+    fun `a chore still open by the server's clock is not missed`() = dataApp {
+        insertMorningChore()
+        now = today(9)
+
+        assertEquals(HttpStatusCode.Conflict, setStatus(ChoreStatus.REJECTED, "p1"))
+        assertEquals(HttpStatusCode.Conflict, setStatus(ChoreStatus.EXCUSED, "p1"))
+
+        assertEquals(ChoreStatus.PENDING, chore().status)
+        assertEquals(emptyList(), ledger())
+    }
+
+    @Test
+    fun `points carry the server's time`() = dataApp {
+        now = today(9)
+        client.post("/f1/transactions") {
+            bearerAuth(fixture.session("p1"))
+            contentType(ContentType.Application.Json)
+            setBody(Json.encodeToString(Transaction("t1", "f1", "u1", "p1", 5, TransactionType.BONUS, 1L)))
+        }
+
+        assertEquals(today(9), runBlocking { transactions.getTransactionsForFamily("f1") }.single().timestamp)
     }
 
     @Test

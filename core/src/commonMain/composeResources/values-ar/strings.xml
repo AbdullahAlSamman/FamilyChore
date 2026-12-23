@@ -288,6 +288,7 @@
     <string name="proof_btn_older">الأقدم</string>
     <string name="proof_load_failed">تعذر تحميل هذه الصورة.</string>
     <string name="proof_upload_failed">تعذر حفظ الصورة. اضغط على إضافة إثبات للمحاولة مرة أخرى.</string>
+    <string name="chore_submit_outside_window">لم تُقدَّم: لا يمكن تقديم هذه المهمة إلا خلال فترتها الزمنية.</string>
     <string name="chore_update_failed">تعذر تحديث المهمة. حاول مرة أخرى.</string>
     <string name="chore_update_not_on_server">لم تُحفظ هذه المهمة على الخادم، لذلك تم التراجع عن التغيير.</string>
     <string name="sync_refused_chore_create">رفض الخادم المهمة "%1$s"، لذلك حُذفت من هذا الجهاز.</string>

@@ -1,6 +1,8 @@
 package org.aals.family.chore.core.data.repository
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.aals.family.chore.core.data.local.dao.BehaviorDao
@@ -104,8 +106,10 @@ class AuthRepositoryImpl(
             }
     }
 
-    override suspend fun getSavedFamilyMembers(familyId: String): List<User> =
-        userDao.getUsers(familyId).first().map { it.toUser() }
+    override fun observeFamilyMembers(familyId: String): Flow<List<User>> =
+        userDao.getUsers(familyId).flowMap { entities -> entities.map { it.toUser() } }.distinctUntilChanged()
+
+    override suspend fun getSavedFamilyMembers(familyId: String): List<User> = observeFamilyMembers(familyId).first()
 
     override suspend fun addFamilyMember(
         familyId: String,

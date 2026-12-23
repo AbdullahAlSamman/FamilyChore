@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.ChoreSyncMessage
+import org.aals.family.chore.core.data.remote.PulledChores
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
@@ -419,7 +420,7 @@ private class ServedChores : ChoreDataSource(
 ) {
     var chores = emptyList<ChoreDto>()
     var live: Flow<ChoreSyncMessage> = flow { awaitCancellation() }
-    override suspend fun getChores(familyId: String, userId: String?): Result<List<ChoreDto>, DataError.Network> = Result.Success(chores)
+    override suspend fun getChores(familyId: String, userId: String?): Result<PulledChores, DataError.Network> = Result.Success(PulledChores(chores))
     override fun observeChoreSync(familyId: String): Flow<ChoreSyncMessage> = live
 }
 

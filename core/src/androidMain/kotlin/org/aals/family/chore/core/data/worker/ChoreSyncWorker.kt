@@ -3,8 +3,7 @@ package org.aals.family.chore.core.data.worker
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import org.aals.family.chore.core.domain.repository.ChoreRepository
-import org.aals.family.chore.core.domain.repository.TransactionRepository
+import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 import org.koin.core.component.KoinComponent
@@ -16,8 +15,7 @@ class ChoreSyncWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(context, workerParams), KoinComponent {
 
-    private val choreRepository: ChoreRepository by inject()
-    private val transactionRepository: TransactionRepository by inject()
+    private val syncFamily: SyncFamilyUseCase by inject()
 
     override suspend fun doWork(): Result {
         val familyId = inputData.getString(KEY_FAMILY_ID)
@@ -29,14 +27,7 @@ class ChoreSyncWorker(
 
         Logger.d { "ChoreSyncWorker running for family: $familyId" }
 
-        // Chores first: held bonuses and penalties wait for their chore status.
-        val choreResult = choreRepository.syncChores(familyId)
-        val result = if (choreResult is org.aals.family.chore.core.domain.util.Result.Error) {
-            choreResult
-        } else {
-            transactionRepository.syncTransactions(familyId)
-        }
-        return when (result) {
+        return when (val result = syncFamily(familyId)) {
             is org.aals.family.chore.core.domain.util.Result.Success -> {
                 Logger.d { "ChoreSyncWorker succeeded" }
                 Result.success()

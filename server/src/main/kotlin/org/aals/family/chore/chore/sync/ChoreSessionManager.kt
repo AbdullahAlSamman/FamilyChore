@@ -22,6 +22,8 @@ class ChoreSessionManager {
             sessions.getOrPut(familyId) { mutableSetOf() }.add(session)
         }
         Logger.i { "Added WebSocket session for family $familyId" }
+        // After registering, so no change falls between the app's pull and the first broadcast.
+        session.send(Frame.Text(Json.encodeToString(SyncEventDto(SyncEvent.SUBSCRIBED))))
     }
 
     suspend fun removeSession(familyId: String, session: DefaultWebSocketSession) {
@@ -49,6 +51,11 @@ class ChoreSessionManager {
     /** Tells the family's apps to pull the behavior list. */
     suspend fun broadcastBehaviorsChange(familyId: String) {
         broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.BEHAVIORS_CHANGED)), "behavior list change")
+    }
+
+    /** Tells the family's apps to pull the members. */
+    suspend fun broadcastMembersChange(familyId: String) {
+        broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.MEMBERS_CHANGED)), "member change")
     }
 
     private suspend fun broadcast(familyId: String, message: String, what: String) {

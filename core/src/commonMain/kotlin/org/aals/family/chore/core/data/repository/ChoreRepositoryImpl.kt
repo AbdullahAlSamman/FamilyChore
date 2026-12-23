@@ -8,6 +8,7 @@ import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.ChoreSyncMessage
+import org.aals.family.chore.core.data.remote.UnknownStatusChore
 import org.aals.family.chore.core.data.mapper.decodeProofs
 import org.aals.family.chore.core.data.mapper.encodeProofs
 import org.aals.family.chore.core.data.mapper.toDomain
@@ -32,10 +33,7 @@ import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.TimeProvider
-import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
-import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.map
-import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
@@ -67,15 +65,11 @@ class ChoreRepositoryImpl(
     private val logger: Logger
 ) : ChoreRepository {
     override fun getChoresForFamily(familyId: String): Flow<List<Chore>> {
-        return choreDao.getChores(familyId).flowMap { entities ->
-            entities.map { it.toChore() }
-        }
+        return choreDao.getChores(familyId).flowMap { entities -> entities.mapNotNull { it.toKnownChore() } }
     }
 
     override fun getChoresForUser(userId: String): Flow<List<Chore>> {
-        return choreDao.getChoresForUser(userId).flowMap { entities ->
-            entities.map { it.toChore() }
-        }
+        return choreDao.getChoresForUser(userId).flowMap { entities -> entities.mapNotNull { it.toKnownChore() } }
     }
 
     private val syncMutex = Mutex()
@@ -125,7 +119,7 @@ class ChoreRepositoryImpl(
                 ?: return@withLock if (session == null) {
                     Result.Error(DataError.Network.UNAUTHORIZED)
                 } else {
-                    sendStatus(session, familyId, choreId, newStatus, adminId, now)
+                    sendStatus(session, familyId, choreId, newStatus, adminId)
                 }
 
             // Send this chore's queued changes first to keep server order.
@@ -192,8 +186,9 @@ class ChoreRepositoryImpl(
             }
             if (pushPendingChores(familyId, session)) pushUnsentPictures(familyId, session)
             choreDataSource.getChores(familyId)
-                .onSuccess { dtos ->
-                    dtos.forEach { dto -> upsertRemote(familyId, dto)?.let { missingPictures += it } }
+                .onSuccess { pulled ->
+                    pulled.chores.forEach { dto -> upsertRemote(familyId, dto)?.let { missingPictures += it } }
+                    pulled.unknownStatus.forEach { hideUnknownStatus(it) }
                     tokenStorage.saveLastSyncedAt(timeProvider.now())
                 }
                 .map { Unit }
@@ -352,7 +347,7 @@ class ChoreRepositoryImpl(
         return PushOutcome.Pushed
     }
 
-    /** Sends a queued status change with its time; a refused one is reported and undone. Caller holds [syncMutex]. */
+    /** Sends a queued status change; a refused one is reported and undone. Caller holds [syncMutex]. */
     private suspend fun pushStatus(entity: ChoreEntity, session: UserSession): PushOutcome {
         val status = entity.status
         val result = deliverStatus(entity, session)
@@ -376,14 +371,13 @@ class ChoreRepositoryImpl(
     }
 
     /**
-     * Sends a queued status. An approval that replaced an unsent submission sends that submission first, at its
-     * own time: the server approves only submitted work. Caller holds [syncMutex].
+     * Sends a queued status. An approval that replaced an unsent submission sends that submission first:
+     * the server approves only submitted work. Caller holds [syncMutex].
      */
     private suspend fun deliverStatus(entity: ChoreEntity, session: UserSession): Result<Unit, DataError.Network> {
-        val actionAt = entity.pendingActionAt ?: entity.updatedAt
         if (entity.status == ChoreStatus.APPROVED.name && entity.holdsSubmission() && entity.confirmedStatus in OPEN_STATUSES) {
             logger.i { "Sending the queued submission of chore ${entity.id} before its approval by ${entity.pendingAdminId}" }
-            val submitted = sendStatus(session, entity.familyId, entity.id, ChoreStatus.PENDING_APPROVAL, entity.pendingAdminId, actionAt)
+            val submitted = sendStatus(session, entity.familyId, entity.id, ChoreStatus.PENDING_APPROVAL, entity.pendingAdminId)
             when {
                 // Saved before the approval, so a lost answer does not submit an approved chore again.
                 submitted is Result.Success ->
@@ -392,7 +386,7 @@ class ChoreRepositoryImpl(
                 submitted is Result.Error && submitted.error != DataError.Network.CONFLICT -> return submitted
             }
         }
-        return sendStatus(session, entity.familyId, entity.id, ChoreStatus.valueOf(entity.status), entity.pendingAdminId, actionAt)
+        return sendStatus(session, entity.familyId, entity.id, ChoreStatus.valueOf(entity.status), entity.pendingAdminId)
     }
 
     /** Undoes a refused status: back to what the server last confirmed, which it returns. Caller holds [syncMutex]. */
@@ -408,16 +402,13 @@ class ChoreRepositoryImpl(
         familyId: String,
         choreId: String,
         newStatus: ChoreStatus,
-        adminId: String?,
-        actionAt: Long
+        adminId: String?
     ): Result<Unit, DataError.Network> = choreDataSource.updateChoreStatus(
         UpdateChoreStatusRequest(
             choreId = choreId,
             familyId = familyId,
             newStatus = newStatus,
-            adminId = adminId,
-            clientMinutesOfDay = localMinutesOfDay(actionAt),
-            clientIsoDayOfWeek = localIsoDayOfWeek(actionAt)
+            adminId = adminId
         ),
         session.token
     )
@@ -426,8 +417,8 @@ class ChoreRepositoryImpl(
      * Keeps the chore WebSocket open for as long as it is collected. Never throws: a failed or closed
      * socket is logged, the server health is re-checked (so the UI learns about the outage at once),
      * and the socket is reopened after an exponential backoff ([RECONNECT_INITIAL_DELAY] doubling up to
-     * [RECONNECT_MAX_DELAY]). The wait ends early when the server becomes reachable again. Each reconnect
-     * first re-syncs chores so changes made during the outage reach Room. Does nothing in offline mode.
+     * [RECONNECT_MAX_DELAY]). The wait ends early when the server becomes reachable again. Emits
+     * [RemoteChange.Subscribed] on every connect, as changes made before it still have to be pulled. Does nothing in offline mode.
      *
      * A socket whose server vanished without closing TCP (sleep, power loss, Wi-Fi switch) can wait
      * forever without an error, so the session is also closed when the health poll sees the server
@@ -438,14 +429,6 @@ class ChoreRepositoryImpl(
         if (tokenStorage.getOfflineMode() == true) return@flow
         var failures = 0
         while (true) {
-            if (failures > 0) {
-                syncChores(familyId).onFailure { error ->
-                    logger.w { "Catch-up chore sync before reconnecting failed: $error" }
-                }
-                // Recorded during the outage.
-                emit(RemoteChange.Ledger)
-                emit(RemoteChange.Behaviors)
-            }
             var failure: Throwable? = null
             var serverLost = false
             emitAll(
@@ -460,8 +443,14 @@ class ChoreRepositoryImpl(
                                 downloadPictures(listOfNotNull(missingPicture))
                                 RemoteChange.Chore
                             }
+                            is ChoreSyncMessage.ChoreWithUnknownStatus -> {
+                                syncMutex.withLock { hideUnknownStatus(message.chore) }
+                                RemoteChange.Chore
+                            }
+                            ChoreSyncMessage.Subscribed -> RemoteChange.Subscribed
                             ChoreSyncMessage.LedgerChanged -> RemoteChange.Ledger
                             ChoreSyncMessage.BehaviorsChanged -> RemoteChange.Behaviors
+                            ChoreSyncMessage.MembersChanged -> RemoteChange.Members
                         }
                     }
                     // Only upstream errors: downstream errors and cancellation still propagate.
@@ -502,6 +491,19 @@ class ChoreRepositoryImpl(
         }
         return writeRemote(familyId, dto, local)
     }
+
+    /**
+     * Saves a status this app does not know as it is: the chore is hidden, not deleted, and shown again by a newer
+     * app or once its status is known. Caller holds [syncMutex].
+     */
+    private suspend fun hideUnknownStatus(chore: UnknownStatusChore) {
+        val local = choreDao.getChoreById(chore.id, chore.familyId)?.takeIf { it.syncState == SyncState.SYNCED.name } ?: return
+        logger.w { "Hiding chore ${chore.id}: this app does not know its status ${chore.status}" }
+        choreDao.upsertChore(local.copy(status = chore.status))
+    }
+
+    private fun ChoreEntity.toKnownChore(): Chore? =
+        if (ChoreStatus.entries.any { it.name == status }) toChore() else null
 
     /** Writes a server DTO; a replaced picture stays visible until the returned one is downloaded. Caller holds [syncMutex]. */
     private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?): MissingPicture? {
@@ -575,11 +577,7 @@ class ChoreRepositoryImpl(
         photoBytes: ByteArray
     ): Result<String, DataError> {
         if (tokenStorage.getOfflineMode() == true) return saveLocalProof(familyId, choreId, fileName, photoBytes)
-        return choreDataSource.uploadPhotoProof(
-            familyId, choreId, fileName, photoBytes,
-            clientMinutesOfDay = localMinutesOfDay(timeProvider.now()),
-            clientIsoDayOfWeek = localIsoDayOfWeek(timeProvider.now())
-        )
+        return choreDataSource.uploadPhotoProof(familyId, choreId, fileName, photoBytes)
     }
 
     /** Single-device mode: submits the proof in Room, as the server does for an upload. */
@@ -615,7 +613,7 @@ class ChoreRepositoryImpl(
         proofFileId: String
     ): Result<ByteArray, DataError> {
         if (tokenStorage.getOfflineMode() == true) {
-            val chore = choreDao.getChoreById(choreId, familyId)?.toChore()
+            val chore = choreDao.getChoreById(choreId, familyId)?.toKnownChore()
             // Only files recorded as this chore's proofs, as on the server.
             if (chore == null || chore.proofSubmissions().none { it.fileId == proofFileId }) {
                 return Result.Error(DataError.Local.NOT_FOUND)

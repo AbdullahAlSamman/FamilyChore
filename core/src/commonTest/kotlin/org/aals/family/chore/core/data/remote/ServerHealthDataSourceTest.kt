@@ -8,6 +8,8 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import org.aals.family.chore.core.domain.discovery.SERVER_ID_HEADER
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.repository.FakeTokenStorage
 import org.aals.family.chore.core.domain.util.Result
@@ -30,6 +32,17 @@ class ServerHealthDataSourceTest {
         val result = dataSource.checkHealth("http://localhost:8080")
 
         assertThat(result).isInstanceOf(Result.Success::class)
+    }
+
+    @Test
+    fun `a health check returns the server id - and null from an older server`() = runTest {
+        var headers = headersOf(SERVER_ID_HEADER, "server-1")
+        val engine = MockEngine { respond("OK", HttpStatusCode.OK, headers) }
+        val dataSource = KtorServerHealthDataSource(HttpClientFactory.create(engine, baseUrlProvider, FakeTokenStorage(), Logger.withTag("Test")))
+
+        assertThat(dataSource.checkHealth()).isEqualTo(Result.Success("server-1"))
+        headers = headersOf()
+        assertThat(dataSource.checkHealth()).isEqualTo(Result.Success(null))
     }
 
     @Test

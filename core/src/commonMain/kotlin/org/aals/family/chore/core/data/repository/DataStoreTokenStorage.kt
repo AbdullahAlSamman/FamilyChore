@@ -22,6 +22,7 @@ class DataStoreTokenStorage(
         val KEY_FAMILY_ID = stringPreferencesKey("family_id")
         val KEY_USER_ID = stringPreferencesKey("user_id")
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
+        val KEY_SERVER_ID = stringPreferencesKey("server_id")
         val KEY_SERVER_NAME = stringPreferencesKey("server_name")
         val KEY_LANGUAGE = stringPreferencesKey("language")
         val KEY_LAST_SYNCED_AT = longPreferencesKey("last_synced_at")
@@ -95,7 +96,25 @@ class DataStoreTokenStorage(
     }
 
     override suspend fun saveServerUrl(url: String) {
-        dataStore.edit { it[KEY_SERVER_URL] = url }
+        dataStore.edit {
+            it[KEY_SERVER_URL] = url
+            it.remove(KEY_SERVER_ID)
+        }
+    }
+
+    override suspend fun getServerId(): String? = dataStore.data.first()[KEY_SERVER_ID]
+
+    override suspend fun learnServerId(url: String, serverId: String) {
+        dataStore.edit {
+            if (it[KEY_SERVER_URL] == url && it[KEY_SERVER_ID] == null) it[KEY_SERVER_ID] = serverId
+        }
+    }
+
+    override suspend fun moveServer(serverId: String, url: String): Boolean {
+        val preferences = dataStore.edit {
+            if (it[KEY_SERVER_ID] == serverId) it[KEY_SERVER_URL] = url
+        }
+        return preferences[KEY_SERVER_ID] == serverId
     }
 
     override suspend fun getServerUrl(): String? {
@@ -139,6 +158,7 @@ class DataStoreTokenStorage(
             preferences.remove(KEY_DEVICE_TOKEN)
             preferences.remove(KEY_USER_ID)
             preferences.remove(KEY_FAMILY_ID)
+            preferences.remove(KEY_SERVER_ID)
             preferences.remove(KEY_LAST_SYNCED_AT)
         }
     }

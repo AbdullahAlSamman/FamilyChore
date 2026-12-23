@@ -1,9 +1,11 @@
 package org.aals.family.chore.core.data.repository
 
 import app.cash.turbine.test
+import co.touchlab.kermit.Logger
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -27,7 +29,7 @@ class ConnectivityRepositoryImplTest {
     fun setUp() {
         healthDataSource = FakeServerHealthDataSource()
         tokenStorage = FakeTokenStorage()
-        repository = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, testScope)
+        repository = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, testScope, Logger.withTag("Test"))
     }
 
     @Test
@@ -41,7 +43,7 @@ class ConnectivityRepositoryImplTest {
             repository.checkHealth()
             assertThat(awaitItem()).isEqualTo(false)
 
-            healthDataSource.result = Result.Success(Unit)
+            healthDataSource.result = Result.Success(null)
             repository.checkHealth()
             assertThat(awaitItem()).isEqualTo(true)
         }
@@ -50,7 +52,7 @@ class ConnectivityRepositoryImplTest {
     @Test
     fun `polls every 30s while reachable and every 5s while unreachable`() = runTest {
         tokenStorage.saveServerUrl("http://localhost:8080")
-        ConnectivityRepositoryImpl(healthDataSource, tokenStorage, backgroundScope)
+        ConnectivityRepositoryImpl(healthDataSource, tokenStorage, backgroundScope, Logger.withTag("Test"))
         runCurrent()
         assertThat(healthDataSource.calls).isEqualTo(1) // immediate check at start
 
@@ -67,7 +69,7 @@ class ConnectivityRepositoryImplTest {
         runCurrent()
         assertThat(healthDataSource.calls).isEqualTo(3) // t=35s: fast poll
 
-        healthDataSource.result = Result.Success(Unit)
+        healthDataSource.result = Result.Success(null)
         advanceTimeBy(5.seconds)
         runCurrent()
         assertThat(healthDataSource.calls).isEqualTo(4) // t=40s: back up
@@ -80,7 +82,7 @@ class ConnectivityRepositoryImplTest {
     @Test
     fun `an outside health failure wakes the poller into fast polling`() = runTest {
         tokenStorage.saveServerUrl("http://localhost:8080")
-        val repo = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, backgroundScope)
+        val repo = ConnectivityRepositoryImpl(healthDataSource, tokenStorage, backgroundScope, Logger.withTag("Test"))
         runCurrent()
 
         advanceTimeBy(2.seconds)
@@ -95,17 +97,58 @@ class ConnectivityRepositoryImplTest {
     }
 
     @Test
+    fun `the server id is learned from the first answer`() = runTest {
+        tokenStorage.saveServerUrl(OLD)
+        healthDataSource.result = Result.Success("server-1")
+
+        assertThat(repository.checkHealth()).isEqualTo(Result.Success(Unit))
+
+        assertThat(tokenStorage.getServerId()).isEqualTo("server-1")
+    }
+
+    @Test
+    fun `another server or anything else at the old address counts as unreachable`() = runTest {
+        tokenStorage.saveServerUrl(OLD)
+        tokenStorage.learnServerId(OLD, "server-1")
+
+        for (answered in listOf("server-2", null)) {
+            healthDataSource.result = Result.Success(answered)
+            assertThat(repository.checkHealth()).isEqualTo(Result.Error(DataError.Network.SERVICE_UNAVAILABLE))
+            assertThat(repository.isServerReachable.first()).isEqualTo(false)
+        }
+        assertThat(tokenStorage.getServerId()).isEqualTo("server-1")
+    }
+
+    @Test
+    fun `a late failure of the old address does not count for the new one`() = runTest {
+        tokenStorage.saveServerUrl(OLD)
+        healthDataSource.answers[OLD] = Result.Error(DataError.Network.REQUEST_TIMEOUT)
+        healthDataSource.answers[NEW] = Result.Success("server-1")
+        healthDataSource.onCheck = { if (it == OLD) tokenStorage.saveServerUrl(NEW) }
+
+        assertThat(repository.checkHealth()).isEqualTo(Result.Success(Unit))
+        assertThat(repository.isServerReachable.first()).isEqualTo(true)
+    }
+
+    @Test
     fun `poll interval depends on reachability`() {
         assertThat(ConnectivityRepositoryImpl.pollInterval(isReachable = true)).isEqualTo(30.seconds)
         assertThat(ConnectivityRepositoryImpl.pollInterval(isReachable = false)).isEqualTo(5.seconds)
     }
 }
 
+private const val OLD = "http://192.168.1.2:8080"
+private const val NEW = "http://192.168.1.7:8080"
+
 class FakeServerHealthDataSource : ServerHealthDataSource {
-    var result: Result<Unit, DataError.Network> = Result.Success(Unit)
+    var result: Result<String?, DataError.Network> = Result.Success(null)
     var calls = 0
-    override suspend fun checkHealth(serverUrl: String?): Result<Unit, DataError.Network> {
+    /** By address; [result] for any other. */
+    val answers = mutableMapOf<String?, Result<String?, DataError.Network>>()
+    var onCheck: suspend (String?) -> Unit = {}
+    override suspend fun checkHealth(serverUrl: String?): Result<String?, DataError.Network> {
         calls++
-        return result
+        onCheck(serverUrl)
+        return answers[serverUrl] ?: result
     }
 }

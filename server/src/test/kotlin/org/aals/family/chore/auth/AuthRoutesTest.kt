@@ -40,6 +40,7 @@ import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.util.toSha256
+import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.data.local.AuthTokensTable
 import org.aals.family.chore.data.local.BehaviorAuditTable
 import org.aals.family.chore.data.local.BehaviorsTable
@@ -104,7 +105,7 @@ class AuthRoutesTest {
         application {
             install(ContentNegotiation) { json() }
             configureAuthentication(tokens, families)
-            routing { pairingRoutes(families, pairing, tokens, limiter) }
+            routing { pairingRoutes(families, pairing, tokens, limiter, ChoreSessionManager()) }
         }
         block()
     }

@@ -317,19 +317,22 @@ class ChoreRepositoryImplTest {
         assertThat(dataSource.decodeSyncFrame("""{"event":"SUBSCRIBED"}""")).isEqualTo(ChoreSyncMessage.Subscribed)
         assertThat(dataSource.decodeSyncFrame("""{"event":"LEDGER_CHANGED"}""")).isEqualTo(ChoreSyncMessage.LedgerChanged)
         assertThat(dataSource.decodeSyncFrame("""{"event":"BEHAVIORS_CHANGED"}""")).isEqualTo(ChoreSyncMessage.BehaviorsChanged)
+        assertThat(dataSource.decodeSyncFrame("""{"event":"MEMBERS_CHANGED"}""")).isEqualTo(ChoreSyncMessage.MembersChanged)
     }
 
     @Test
-    fun `ledger and behavior notices are passed on without touching the chores`() = runTest {
+    fun `ledger - behavior and member notices are passed on without touching the chores`() = runTest {
         dataSource.sessions += flow {
             emit(ChoreSyncMessage.LedgerChanged)
             emit(ChoreSyncMessage.BehaviorsChanged)
+            emit(ChoreSyncMessage.MembersChanged)
             awaitCancellation()
         }
 
         repository.observeRemoteChanges("family1").test {
             assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
             assertThat(awaitItem()).isEqualTo(RemoteChange.Behaviors)
+            assertThat(awaitItem()).isEqualTo(RemoteChange.Members)
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }

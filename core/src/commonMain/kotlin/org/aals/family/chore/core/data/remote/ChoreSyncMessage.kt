@@ -8,4 +8,5 @@ sealed interface ChoreSyncMessage {
     data object Subscribed : ChoreSyncMessage
     data object LedgerChanged : ChoreSyncMessage
     data object BehaviorsChanged : ChoreSyncMessage
+    data object MembersChanged : ChoreSyncMessage
 }

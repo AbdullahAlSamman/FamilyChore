@@ -99,6 +99,7 @@ open class ChoreDataSource(
                 SyncEvent.SUBSCRIBED -> ChoreSyncMessage.Subscribed
                 SyncEvent.LEDGER_CHANGED -> ChoreSyncMessage.LedgerChanged
                 SyncEvent.BEHAVIORS_CHANGED -> ChoreSyncMessage.BehaviorsChanged
+                SyncEvent.MEMBERS_CHANGED -> ChoreSyncMessage.MembersChanged
             }
         } else {
             ChoreSyncMessage.ChoreChanged(Json.decodeFromJsonElement<ChoreDto>(json))

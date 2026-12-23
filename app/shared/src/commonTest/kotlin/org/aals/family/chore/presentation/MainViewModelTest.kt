@@ -193,7 +193,20 @@ class MainViewModelTest {
         override suspend fun getFamilyId(): String? = _familyId.value
         override suspend fun saveUserId(userId: String) { _userId.value = userId }
         override suspend fun getUserId(): String? = _userId.value
-        override suspend fun saveServerUrl(url: String) { _serverUrl.value = url }
+        override suspend fun saveServerUrl(url: String) {
+            _serverUrl.value = url
+            storedServerId = null
+        }
+        var storedServerId: String? = null
+        override suspend fun getServerId(): String? = storedServerId
+        override suspend fun learnServerId(url: String, serverId: String) {
+            if (getServerUrl() == url && storedServerId == null) storedServerId = serverId
+        }
+        override suspend fun moveServer(serverId: String, url: String): Boolean {
+            if (storedServerId != serverId) return false
+            _serverUrl.value = url
+            return true
+        }
         override suspend fun getServerUrl(): String? = _serverUrl.value
         override suspend fun saveServerName(name: String) { _serverName.value = name }
         override suspend fun getServerName(): String? = _serverName.value

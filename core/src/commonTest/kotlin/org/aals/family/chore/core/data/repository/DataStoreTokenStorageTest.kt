@@ -61,6 +61,32 @@ class DataStoreTokenStorageTest {
     }
 
     @Test
+    fun `the server id is learned once and only for the chosen server`() = runTest {
+        tokenStorage.saveServerUrl("http://10.0.0.1:8080")
+        tokenStorage.learnServerId("http://10.0.0.9:8080", "other")
+        assertThat(tokenStorage.getServerId()).isNull()
+
+        tokenStorage.learnServerId("http://10.0.0.1:8080", "server-1")
+        tokenStorage.learnServerId("http://10.0.0.1:8080", "server-2")
+        assertThat(tokenStorage.getServerId()).isEqualTo("server-1")
+    }
+
+    @Test
+    fun `a moved server keeps its id and a newly chosen one has none`() = runTest {
+        tokenStorage.saveServerUrl("http://10.0.0.1:8080")
+        tokenStorage.learnServerId("http://10.0.0.1:8080", "server-1")
+
+        assertThat(tokenStorage.moveServer("server-1", "http://10.0.0.2:8080")).isEqualTo(true)
+        assertThat(tokenStorage.getServerUrl()).isEqualTo("http://10.0.0.2:8080")
+        assertThat(tokenStorage.getServerId()).isEqualTo("server-1")
+
+        tokenStorage.saveServerUrl("http://10.0.0.3:8080")
+        assertThat(tokenStorage.getServerId()).isNull()
+        assertThat(tokenStorage.moveServer("server-1", "http://10.0.0.2:8080")).isEqualTo(false)
+        assertThat(tokenStorage.getServerUrl()).isEqualTo("http://10.0.0.3:8080")
+    }
+
+    @Test
     fun `save and get server name`() = runTest {
         tokenStorage.saveServerName("Main Server")
         assertThat(tokenStorage.getServerName()).isEqualTo("Main Server")
@@ -95,6 +121,7 @@ class DataStoreTokenStorageTest {
     fun `clearPairing removes tokens and family but keeps mode and server`() = runTest {
         tokenStorage.setOfflineMode(false)
         tokenStorage.saveServerUrl("http://10.0.2.2:8080")
+        tokenStorage.learnServerId("http://10.0.2.2:8080", "server-1")
         tokenStorage.saveDeviceToken("device")
         tokenStorage.saveSession(UserSession("session", "u1"))
         assertThat(tokenStorage.getSession()).isEqualTo(UserSession("session", "u1"))
@@ -109,5 +136,6 @@ class DataStoreTokenStorageTest {
         assertThat(tokenStorage.getFamilyId()).isNull()
         assertThat(tokenStorage.getOfflineMode()).isEqualTo(false)
         assertThat(tokenStorage.getServerUrl()).isEqualTo("http://10.0.2.2:8080")
+        assertThat(tokenStorage.getServerId()).isNull()
     }
 }

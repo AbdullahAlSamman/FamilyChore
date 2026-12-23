@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.data.repository
 
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,8 @@ import kotlin.time.Duration.Companion.seconds
 class ConnectivityRepositoryImpl(
     private val healthDataSource: ServerHealthDataSource,
     private val tokenStorage: TokenStorage,
-    private val applicationScope: CoroutineScope
+    private val applicationScope: CoroutineScope,
+    private val logger: Logger
 ) : ConnectivityRepository {
 
     private val _isServerReachable = MutableStateFlow(true)
@@ -39,9 +41,28 @@ class ConnectivityRepositoryImpl(
     }
 
     override suspend fun checkHealth(): Result<Unit, DataError.Network> {
-        return healthDataSource.checkHealth()
+        val url = tokenStorage.getServerUrl()
+        val result = healthDataSource.checkHealth(url).ofPairedServer(url)
+        // The address changed meanwhile: this answer says nothing about the new one.
+        if (tokenStorage.getServerUrl() != url) return checkHealth()
+        return result
             .onSuccess { _isServerReachable.value = true }
             .onFailure { _isServerReachable.value = false }
+    }
+
+    /** An answer without the known id comes from something else that has the server's old address now. */
+    private suspend fun Result<String?, DataError.Network>.ofPairedServer(url: String?): Result<Unit, DataError.Network> {
+        val answeredId = when (this) {
+            is Result.Error -> return this
+            is Result.Success -> data
+        }
+        val knownId = tokenStorage.getServerId()
+        if (knownId != null && knownId != answeredId) {
+            if (_isServerReachable.value) logger.w { "Not the paired server at $url: id $answeredId instead of $knownId" }
+            return Result.Error(DataError.Network.SERVICE_UNAVAILABLE)
+        }
+        if (knownId == null && answeredId != null && url != null) tokenStorage.learnServerId(url, answeredId)
+        return Result.Success(Unit)
     }
 
     private fun startPolling() {

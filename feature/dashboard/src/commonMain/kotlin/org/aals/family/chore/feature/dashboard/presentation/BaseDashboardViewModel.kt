@@ -311,7 +311,13 @@ abstract class BaseDashboardViewModel<R : Any>(
                 choreRepository.observeRemoteChanges(user.familyId)
                     .onEach { change -> logger.d { "Received remote change: $change" } }
                     // Not in the pull below: conflate would drop one kind of notice for the other.
-                    .onEach { change -> if (change == RemoteChange.Behaviors) launch { onRemoteBehaviorsChanged(user.familyId) } }
+                    .onEach { change ->
+                        when (change) {
+                            RemoteChange.Subscribed -> launch { syncFamily(user.familyId) }
+                            RemoteChange.Behaviors -> launch { onRemoteBehaviorsChanged(user.familyId) }
+                            RemoteChange.Chore, RemoteChange.Ledger -> Unit
+                        }
+                    }
                     .filter { it == RemoteChange.Ledger }
                     .conflate() // a slow pull must not hold up the socket
                     .onEach {

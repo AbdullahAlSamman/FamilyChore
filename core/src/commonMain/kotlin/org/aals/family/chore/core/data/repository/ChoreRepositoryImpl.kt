@@ -35,7 +35,6 @@ import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
 import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.map
-import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
@@ -426,8 +425,8 @@ class ChoreRepositoryImpl(
      * Keeps the chore WebSocket open for as long as it is collected. Never throws: a failed or closed
      * socket is logged, the server health is re-checked (so the UI learns about the outage at once),
      * and the socket is reopened after an exponential backoff ([RECONNECT_INITIAL_DELAY] doubling up to
-     * [RECONNECT_MAX_DELAY]). The wait ends early when the server becomes reachable again. Each reconnect
-     * first re-syncs chores so changes made during the outage reach Room. Does nothing in offline mode.
+     * [RECONNECT_MAX_DELAY]). The wait ends early when the server becomes reachable again. Emits
+     * [RemoteChange.Subscribed] on every connect, as changes made before it still have to be pulled. Does nothing in offline mode.
      *
      * A socket whose server vanished without closing TCP (sleep, power loss, Wi-Fi switch) can wait
      * forever without an error, so the session is also closed when the health poll sees the server
@@ -438,14 +437,6 @@ class ChoreRepositoryImpl(
         if (tokenStorage.getOfflineMode() == true) return@flow
         var failures = 0
         while (true) {
-            if (failures > 0) {
-                syncChores(familyId).onFailure { error ->
-                    logger.w { "Catch-up chore sync before reconnecting failed: $error" }
-                }
-                // Recorded during the outage.
-                emit(RemoteChange.Ledger)
-                emit(RemoteChange.Behaviors)
-            }
             var failure: Throwable? = null
             var serverLost = false
             emitAll(
@@ -460,6 +451,7 @@ class ChoreRepositoryImpl(
                                 downloadPictures(listOfNotNull(missingPicture))
                                 RemoteChange.Chore
                             }
+                            ChoreSyncMessage.Subscribed -> RemoteChange.Subscribed
                             ChoreSyncMessage.LedgerChanged -> RemoteChange.Ledger
                             ChoreSyncMessage.BehaviorsChanged -> RemoteChange.Behaviors
                         }

@@ -142,6 +142,19 @@ class DashboardDisconnectedTest {
     }
 
     @Test
+    fun `a new connection pulls everything it may have missed`() = runTest {
+        val remote = MutableSharedFlow<RemoteChange>(extraBufferCapacity = 8)
+        choreRepository.remoteChanges = remote
+        parentViewModel()
+        fun syncs() = listOf(choreRepository.syncCount, transactionRepository.syncCount, behaviorRepository.syncCount)
+        assertThat(syncs()).isEqualTo(listOf(1, 1, 1))
+
+        remote.emit(RemoteChange.Subscribed)
+
+        assertThat(syncs()).isEqualTo(listOf(2, 2, 2))
+    }
+
+    @Test
     fun `a ledger change on another device pulls the points`() = runTest {
         val remote = MutableSharedFlow<RemoteChange>(extraBufferCapacity = 8)
         choreRepository.remoteChanges = remote

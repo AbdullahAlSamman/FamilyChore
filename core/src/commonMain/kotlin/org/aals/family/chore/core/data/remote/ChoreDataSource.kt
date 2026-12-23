@@ -96,6 +96,7 @@ open class ChoreDataSource(
         val json = Json.parseToJsonElement(text)
         if ("event" in json.jsonObject) {
             when (Json.decodeFromJsonElement<SyncEventDto>(json).event) {
+                SyncEvent.SUBSCRIBED -> ChoreSyncMessage.Subscribed
                 SyncEvent.LEDGER_CHANGED -> ChoreSyncMessage.LedgerChanged
                 SyncEvent.BEHAVIORS_CHANGED -> ChoreSyncMessage.BehaviorsChanged
             }

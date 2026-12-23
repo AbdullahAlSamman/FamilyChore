@@ -88,6 +88,9 @@ data class SyncEventDto(
 
 @Serializable
 enum class SyncEvent {
+    /** This device is registered from now on: pull what it missed before. */
+    SUBSCRIBED,
+
     /** The points ledger changed: pull the transactions. */
     LEDGER_CHANGED,
 

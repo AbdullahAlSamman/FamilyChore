@@ -77,7 +77,7 @@ fun Application.module() {
             call.respondText("FamilyChore Server Running")
         }
 
-        pairingRoutes(familyRepository, pairingManager, authTokenRepository, PinAttemptLimiter())
+        pairingRoutes(familyRepository, pairingManager, authTokenRepository, PinAttemptLimiter(), sessionManager)
         transactionRoutes(transactionRepository, familyRepository, behaviorRepository, sessionManager)
         behaviorRoutes(behaviorRepository, sessionManager)
         choreRoutes(choreRepository, familyRepository, sessionManager, fileStorage, choreScheduler)

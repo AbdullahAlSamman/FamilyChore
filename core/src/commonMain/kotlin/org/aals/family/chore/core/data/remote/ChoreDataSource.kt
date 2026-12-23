@@ -42,14 +42,10 @@ open class ChoreDataSource(
         familyId: String,
         choreId: String,
         fileName: String,
-        photoBytes: ByteArray,
-        clientMinutesOfDay: Int? = null,
-        clientIsoDayOfWeek: Int? = null
+        photoBytes: ByteArray
     ): Result<String, DataError.Network> {
         return safeCall<org.aals.family.chore.core.data.remote.dto.FileUploadResponseDto> {
             httpClient.post("family/$familyId/chores/$choreId/proof") {
-                clientMinutesOfDay?.let { url.parameters.append("minutesOfDay", it.toString()) }
-                clientIsoDayOfWeek?.let { url.parameters.append("isoDay", it.toString()) }
                 setBody(
                     MultiPartFormDataContent(
                         formData {

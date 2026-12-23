@@ -13,6 +13,7 @@ import org.aals.family.chore.core.data.remote.dto.ChoreDto
 import org.aals.family.chore.core.data.remote.dto.ChoresResponse
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
+import org.aals.family.chore.core.data.remote.dto.OUTSIDE_TIME_WINDOW
 import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreIconRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateChoreStatusRequest
@@ -52,6 +53,7 @@ fun Route.choreRoutes(
     sessionManager: ChoreSessionManager,
     fileStorage: FileStorage,
     scheduler: ChoreScheduler,
+    clock: () -> Long = System::currentTimeMillis,
 ) = authenticate(AUTH_BEARER) {
     route("/family/{familyId}/chores") {
         get {
@@ -204,18 +206,24 @@ fun Route.choreRoutes(
                         ErrorResponse("Photo proof is required for this chore")
                     )
                 }
-                if (!isChoreActiveNow(existingChore, request.clientMinutesOfDay, request.clientIsoDayOfWeek)) {
+                if (!isChoreActiveNow(existingChore, clock())) {
                     return@patch call.respond(
                         HttpStatusCode.BadRequest,
-                        ErrorResponse("Chore is outside of its active time window")
+                        ErrorResponse("Chore is outside of its active time window", code = OUTSIDE_TIME_WINDOW)
                     )
                 }
+            }
+
+            val newStatus = judgeByWindow(existingChore, request.newStatus, clock())
+                ?: return@patch call.respond(HttpStatusCode.Conflict, ErrorResponse("The chore's time window is not over yet"))
+            if (newStatus != request.newStatus) {
+                Logger.i { "Chore $choreId: ${request.newStatus} asked by ${caller.userId} becomes $newStatus by the server's time" }
             }
 
             val success = choreRepository.updateChoreStatus(
                 choreId = choreId,
                 familyId = familyId,
-                newStatus = request.newStatus,
+                newStatus = newStatus,
                 actorId = caller.userId,
                 expectedStatus = existingChore.status,
                 recordPoints = call.request.headers[SERVER_RECORDS_POINTS_HEADER] != null
@@ -234,7 +242,7 @@ fun Route.choreRoutes(
                 sessionManager.broadcastChoreUpdate(familyId, it.toDto())
             }
             // After the chore, so its decision is known before the points arrive.
-            if (existingChore.status != request.newStatus && request.newStatus in DECISIONS) {
+            if (existingChore.status != newStatus && newStatus in DECISIONS) {
                 sessionManager.broadcastLedgerChange(familyId)
             }
             call.respond(HttpStatusCode.OK)

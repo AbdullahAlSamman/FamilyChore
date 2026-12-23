@@ -31,6 +31,7 @@ fun Route.transactionRoutes(
     familyRepository: FamilyRepository,
     behaviorRepository: BehaviorRepository,
     sessionManager: ChoreSessionManager,
+    clock: () -> Long = System::currentTimeMillis,
 ) = authenticate(AUTH_BEARER) {
     route("/{familyId}/transactions") {
         get {
@@ -107,8 +108,8 @@ fun Route.transactionRoutes(
                 )
             }
             // Idempotent: a retry with the same id gets 200 without a second points change.
-            // The approving parent is the caller, never an id taken from the body.
-            when (transactionRepository.addTransaction(transaction.copy(adminId = caller.userId))) {
+            // The approving parent is the caller and the time is the server's, never what the body says.
+            when (transactionRepository.addTransaction(transaction.copy(adminId = caller.userId, timestamp = clock()))) {
                 AddTransactionResult.Created -> {
                     sessionManager.broadcastLedgerChange(familyId)
                     call.respond(HttpStatusCode.Created)

@@ -5,8 +5,12 @@ import assertk.assertions.isEqualTo
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -45,6 +49,21 @@ class SafeCallTest {
         val result = responseToResult<Unit>(response)
         
         assertThat(result).isEqualTo(Result.Error(DataError.Network.REQUEST_TIMEOUT))
+    }
+
+    @Test
+    fun `a 400 is a validation error unless its code says the time window is closed`() = runTest {
+        suspend fun errorFor(body: String): Result<Unit, DataError.Network> {
+            val client = HttpClient(MockEngine {
+                respond(body, HttpStatusCode.BadRequest, headersOf(HttpHeaders.ContentType, "application/json"))
+            }) { install(ContentNegotiation) { json() } }
+            return responseToResult(client.get("/test"))
+        }
+
+        assertThat(errorFor("""{"message":"Late","code":"OUTSIDE_TIME_WINDOW"}"""))
+            .isEqualTo(Result.Error(DataError.Network.OUTSIDE_TIME_WINDOW))
+        assertThat(errorFor("""{"message":"Bad name"}""")).isEqualTo(Result.Error(DataError.Network.VALIDATION_ERROR))
+        assertThat(errorFor("")).isEqualTo(Result.Error(DataError.Network.VALIDATION_ERROR))
     }
 
     @Test

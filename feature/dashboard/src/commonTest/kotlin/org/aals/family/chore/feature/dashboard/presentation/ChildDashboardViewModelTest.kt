@@ -6,6 +6,7 @@ import familychore.core.generated.resources.chore_update_not_on_server
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import co.touchlab.kermit.Logger
+import familychore.core.generated.resources.chore_submit_outside_window
 import familychore.core.generated.resources.proof_upload_failed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -216,6 +217,25 @@ class ChildDashboardViewModelTest {
             assertThat(awaitItem()).isMessage(Res.string.chore_update_not_on_server)
         }
         assertThat(choreRepository.chores.value.first { it.id == "c1" }.status).isEqualTo(ChoreStatus.PENDING)
+    }
+
+    @Test
+    fun `a submission or photo after the window by the server's clock says so and keeps the chore pending`() = runTest {
+        timeProvider.staticTime = 1000L
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING))
+        choreRepository.updateStatusError = DataError.Network.OUTSIDE_TIME_WINDOW
+        choreRepository.uploadProofResult = Result.Error(DataError.Network.OUTSIDE_TIME_WINDOW)
+        val viewModel = createViewModel()
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.RequestApproval("c1"))
+            assertThat(awaitItem()).isMessage(Res.string.chore_submit_outside_window)
+
+            viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+            viewModel.onAction(DashboardAction.OnPhotoProofCaptured("c1", byteArrayOf(1)))
+            assertThat(awaitItem()).isMessage(Res.string.chore_submit_outside_window)
+        }
+        assertThat(choreRepository.chores.value.single().status).isEqualTo(ChoreStatus.PENDING)
     }
 
     @Test

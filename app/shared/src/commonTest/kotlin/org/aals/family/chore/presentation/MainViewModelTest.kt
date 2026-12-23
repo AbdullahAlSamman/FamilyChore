@@ -238,6 +238,7 @@ class MainViewModelTest {
         override suspend fun generatePairingToken(familyId: String) = unused
         override suspend fun getPairingUsers(pairingToken: String) = unused
         override suspend fun getFamilyMembers(familyId: String) = unused
+        override fun observeFamilyMembers(familyId: String) = MutableStateFlow(emptyList<org.aals.family.chore.core.domain.model.User>())
         override suspend fun getSavedFamilyMembers(familyId: String) = emptyList<org.aals.family.chore.core.domain.model.User>()
         override suspend fun confirmPairing(pairingToken: String, userId: String) = unused
         override suspend fun setupPin(userId: String, pin: String) = unused

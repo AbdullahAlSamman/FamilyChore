@@ -25,6 +25,9 @@ sealed interface AddBehaviorResult {
     /** The same id is already in this family (a retry): nothing changed. */
     data class AlreadyAdded(val item: BehaviorItem) : AddBehaviorResult
 
+    /** The family removed this behavior, e.g. before a retry arrived: nothing changed. */
+    data object Removed : AddBehaviorResult
+
     /** The id belongs to another family's behavior: nothing changed. */
     data object IdInUse : AddBehaviorResult
 }

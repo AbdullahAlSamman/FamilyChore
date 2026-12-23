@@ -45,7 +45,7 @@ fun Transaction.givesBack(deduction: Transaction): Boolean =
         note == deduction.note && amount == -deduction.amount
 
 val Transaction.isBehaviorDeduction: Boolean
-    get() = behaviorId != null && revertsId == null && amount < 0
+    get() = revertsId == null && amount < 0 && isBehaviorEntry
 
 /** Behavior points, including entries from before [Transaction.behaviorId] existed. */
 val Transaction.isBehaviorEntry: Boolean

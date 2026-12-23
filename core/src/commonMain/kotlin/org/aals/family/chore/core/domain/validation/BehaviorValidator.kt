@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.domain.validation
 
+import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.util.Error
@@ -58,11 +59,15 @@ object BehaviorValidator {
     fun validateComment(comment: String?): BehaviorValidationError.CommentError? =
         if (comment != null && comment.length > COMMENT_MAX_LENGTH) BehaviorValidationError.CommentError.TOO_LONG else null
 
+    /** Gives back points from before [Transaction.behaviorId] existed; those are known by a default's name. */
+    private val Transaction.isOldGiveBack: Boolean
+        get() = note in BehaviorDefaults.names && amount > 0 && type == TransactionType.BONUS
+
     /** Errors by field. Chore entries of older apps come here too: their notes may hold digits, so only behavior notes are names. */
     fun validateEntry(entry: Transaction): Map<String, BehaviorValidationError> = buildMap {
         validateComment(entry.comment)?.let { put("comment", it) }
         if (entry.behaviorId == null) {
-            if (entry.revertsId != null) put("behaviorId", BehaviorValidationError.EntryError.MISSING_BEHAVIOR)
+            if (entry.revertsId != null && !entry.isOldGiveBack) put("behaviorId", BehaviorValidationError.EntryError.MISSING_BEHAVIOR)
             if (entry.amount !in -POINTS_MAX..POINTS_MAX) put("amount", BehaviorValidationError.EntryError.AMOUNT_OUT_OF_RANGE)
             if ((entry.note?.length ?: 0) > NOTE_MAX_LENGTH) put("note", BehaviorValidationError.EntryError.NOTE_TOO_LONG)
         } else {

@@ -3,7 +3,6 @@ package org.aals.family.chore.core.data.remote
 import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import org.aals.family.chore.core.data.remote.dto.ChoreDto
-import org.aals.family.chore.core.data.remote.dto.ChoresResponse
 import org.aals.family.chore.core.data.remote.dto.CreateChoreRequest
 import org.aals.family.chore.core.data.remote.dto.SERVER_RECORDS_POINTS_HEADER
 import org.aals.family.chore.core.data.remote.dto.SyncEvent
@@ -19,7 +18,8 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 
@@ -93,16 +93,17 @@ open class ChoreDataSource(
     }
 
     internal fun decodeSyncFrame(text: String): ChoreSyncMessage? = try {
-        val json = Json.parseToJsonElement(text)
+        val json = choreJson.parseToJsonElement(text)
         if ("event" in json.jsonObject) {
-            when (Json.decodeFromJsonElement<SyncEventDto>(json).event) {
+            when (choreJson.decodeFromJsonElement<SyncEventDto>(json).event) {
                 SyncEvent.SUBSCRIBED -> ChoreSyncMessage.Subscribed
                 SyncEvent.LEDGER_CHANGED -> ChoreSyncMessage.LedgerChanged
                 SyncEvent.BEHAVIORS_CHANGED -> ChoreSyncMessage.BehaviorsChanged
                 SyncEvent.MEMBERS_CHANGED -> ChoreSyncMessage.MembersChanged
             }
         } else {
-            ChoreSyncMessage.ChoreChanged(Json.decodeFromJsonElement<ChoreDto>(json))
+            unknownStatusChore(json)?.let { ChoreSyncMessage.ChoreWithUnknownStatus(it) }
+                ?: ChoreSyncMessage.ChoreChanged(decodeChore(json))
         }
     } catch (e: IllegalArgumentException) {
         // SerializationException is an IllegalArgumentException.
@@ -113,13 +114,26 @@ open class ChoreDataSource(
     open suspend fun getChores(
         familyId: String,
         userId: String? = null
-    ): Result<List<ChoreDto>, DataError.Network> {
-        return httpClient.get<ChoresResponse>(
+    ): Result<PulledChores, DataError.Network> {
+        return httpClient.get<ChoreListJson>(
             route = "family/$familyId/chores",
             queryParameters = buildMap {
                 userId?.let { put("userId", it) }
             }
-        ).map { it.chores }
+        ).map { response ->
+            val unknown = mutableListOf<UnknownStatusChore>()
+            val chores = response.chores.mapNotNull { json ->
+                try {
+                    decodeChore(json)
+                } catch (e: IllegalArgumentException) {
+                    // One chore of a newer server must not hide the others.
+                    logger.w(e) { "Leaving out a chore of family $familyId this app cannot read" }
+                    unknownStatusChore(json)?.let { unknown += it }
+                    null
+                }
+            }
+            PulledChores(chores, unknown)
+        }
     }
 
     open suspend fun createChore(
@@ -189,3 +203,7 @@ open class ChoreDataSource(
         return httpClient.get<ByteArray>("family/$familyId/chores/$choreId/image")
     }
 }
+
+/** `ChoresResponse` with the chores still undecoded. */
+@Serializable
+private class ChoreListJson(val chores: List<JsonElement>)

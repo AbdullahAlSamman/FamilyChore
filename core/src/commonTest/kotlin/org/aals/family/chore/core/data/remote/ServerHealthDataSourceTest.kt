@@ -1,10 +1,12 @@
 package org.aals.family.chore.core.data.remote
 
 import assertk.assertThat
+import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import co.touchlab.kermit.Logger
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.repository.FakeTokenStorage
@@ -28,6 +30,25 @@ class ServerHealthDataSourceTest {
         val result = dataSource.checkHealth("http://localhost:8080")
 
         assertThat(result).isInstanceOf(Result.Success::class)
+    }
+
+    @Test
+    fun `a health check sends no token - neither to the stored nor to another address`() = runTest {
+        val seen = mutableListOf<Pair<String, String?>>()
+        val engine = MockEngine { request ->
+            seen += request.url.host to request.headers[HttpHeaders.Authorization]
+            respond("OK")
+        }
+        val tokens = FakeTokenStorage().apply {
+            saveDeviceToken("device")
+            saveToken("session")
+        }
+        val dataSource = KtorServerHealthDataSource(HttpClientFactory.create(engine, baseUrlProvider, tokens, Logger.withTag("Test")))
+
+        dataSource.checkHealth()
+        dataSource.checkHealth("http://192.168.1.9:8080")
+
+        assertThat(seen).isEqualTo(listOf("localhost" to null, "192.168.1.9" to null))
     }
 
     @Test

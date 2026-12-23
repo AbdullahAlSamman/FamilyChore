@@ -108,6 +108,9 @@ private class BaseUrlProviderConfig {
     lateinit var provider: BaseUrlProvider
 }
 
+/** Request attribute: send no token, as the address may belong to another server. */
+internal val WithoutToken = AttributeKey<Unit>("WithoutToken")
+
 /**
  * Adds `Authorization: Bearer <token>` from [TokenStorage] on every request: the user's session token,
  * else the device credential (member list, PIN sign-in). Replaces Ktor's `Auth` bearer provider, which
@@ -116,7 +119,7 @@ private class BaseUrlProviderConfig {
  */
 internal fun sessionBearerAuth(tokenStorage: TokenStorage) = createClientPlugin("SessionBearerAuth") {
     onRequest { request, _ ->
-        if (request.headers[HttpHeaders.Authorization] == null) {
+        if (WithoutToken !in request.attributes && request.headers[HttpHeaders.Authorization] == null) {
             (tokenStorage.getToken() ?: tokenStorage.getDeviceToken())
                 ?.let { request.headers.append(HttpHeaders.Authorization, "Bearer $it") }
         }

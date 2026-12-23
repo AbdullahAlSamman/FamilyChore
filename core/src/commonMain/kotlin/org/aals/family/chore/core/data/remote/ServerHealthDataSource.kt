@@ -17,6 +17,7 @@ class KtorServerHealthDataSource(
     override suspend fun checkHealth(serverUrl: String?): Result<Unit, DataError.Network> {
         return safeCall<String> {
             httpClient.get {
+                attributes.put(WithoutToken, Unit)
                 if (serverUrl != null) {
                     url(serverUrl)
                 } else {

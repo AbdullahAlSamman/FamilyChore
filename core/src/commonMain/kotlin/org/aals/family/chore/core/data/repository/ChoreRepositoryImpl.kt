@@ -465,11 +465,15 @@ class ChoreRepositoryImpl(
                 else -> logger.w { "Chore sync socket for family $familyId closed; reconnecting in $wait" }
             }
 
-            val reachable = connectivityRepository.checkHealth() is Result.Success
-            if (reachable) {
+            if (connectivityRepository.checkHealth() is Result.Success) {
                 delay(wait)
             } else {
-                withTimeoutOrNull(wait) { connectivityRepository.isServerReachable.first { it } }
+                // The socket sends the session token, so it waits until the paired server answers there.
+                while (true) {
+                    if (withTimeoutOrNull(reconnectDelay(failures)) { connectivityRepository.isServerReachable.first { it } } != null) break
+                    if (connectivityRepository.checkHealth() is Result.Success) break
+                    failures++
+                }
             }
         }
     }

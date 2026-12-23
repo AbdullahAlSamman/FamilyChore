@@ -33,8 +33,15 @@ interface TokenStorage {
     suspend fun getFamilyId(): String?
     suspend fun saveUserId(userId: String)
     suspend fun getUserId(): String?
+    /** The user chose this server; forgets the id of the one before. */
     suspend fun saveServerUrl(url: String)
     suspend fun getServerUrl(): String?
+    /** Id of the chosen server; null until it is learned. */
+    suspend fun getServerId(): String?
+    /** Keeps [serverId] if none is known yet and [url] is still the chosen server. */
+    suspend fun learnServerId(url: String, serverId: String)
+    /** The server [serverId] is at [url] now; false if it is no longer the chosen server. */
+    suspend fun moveServer(serverId: String, url: String): Boolean
     suspend fun saveServerName(name: String)
     suspend fun getServerName(): String?
     suspend fun saveLanguage(languageCode: String)
@@ -43,6 +50,6 @@ interface TokenStorage {
     suspend fun clear()
     /** Signs the user out: removes the session token and user, keeps the device credential and family. */
     suspend fun clearAuth()
-    /** Unpairs the device: removes both tokens, user, family and last sync time; keeps mode, server and language. */
+    /** Unpairs the device: removes both tokens, user, family, server id and last sync time; keeps mode, server address and language. */
     suspend fun clearPairing()
 }

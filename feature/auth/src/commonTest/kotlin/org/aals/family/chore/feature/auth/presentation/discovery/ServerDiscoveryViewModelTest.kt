@@ -83,5 +83,6 @@ class ServerDiscoveryViewModelTest {
 
         assertThat((viewModel.state.value as ServerDiscoveryState.Content).discoveredServers).isEqualTo(emptyList())
         assertThat((viewModel.state.value as ServerDiscoveryState.Content).isScanning).isEqualTo(true)
+        assertThat(serverDiscovery.runningSearches).isEqualTo(1)
     }
 }

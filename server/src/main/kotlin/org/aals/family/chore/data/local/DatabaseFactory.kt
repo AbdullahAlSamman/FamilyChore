@@ -32,13 +32,20 @@ object DatabaseFactory {
         Database.connect(dataSource)
 
         transaction {
-            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, ChoreAuditTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable)
+            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, ChoreAuditTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable, ServerInfoTable)
             insertMissingDefaultBehaviors()
         }
     }
 
     suspend fun <T> dbQuery(block: suspend () -> T): T =
         newSuspendedTransaction(Dispatchers.IO) { block() }
+}
+
+/** One row. */
+object ServerInfoTable : Table("server_info") {
+    val id = varchar("id", 50)
+
+    override val primaryKey = PrimaryKey(id)
 }
 
 object FamiliesTable : Table("families") {

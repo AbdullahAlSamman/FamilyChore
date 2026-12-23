@@ -308,7 +308,20 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override suspend fun getFamilyId(): String? = familyId.value
     override suspend fun saveUserId(userId: String) { this.userId.value = userId }
     override suspend fun getUserId(): String? = userId.value
-    override suspend fun saveServerUrl(url: String) { this.serverUrl.value = url }
+    override suspend fun saveServerUrl(url: String) {
+        serverUrl.value = url
+        storedServerId = null
+    }
+    var storedServerId: String? = null
+    override suspend fun getServerId(): String? = storedServerId
+    override suspend fun learnServerId(url: String, serverId: String) {
+        if (getServerUrl() == url && storedServerId == null) storedServerId = serverId
+    }
+    override suspend fun moveServer(serverId: String, url: String): Boolean {
+        if (storedServerId != serverId) return false
+        serverUrl.value = url
+        return true
+    }
     override suspend fun getServerUrl(): String? = serverUrl.value
     override suspend fun saveServerName(name: String) { this.serverName.value = name }
     override suspend fun getServerName(): String? = serverName.value

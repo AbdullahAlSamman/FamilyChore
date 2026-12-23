@@ -21,47 +21,51 @@ import platform.darwin.NSObject
  * held strongly because Foundation keeps only weak references to them.
  */
 class IosServerDiscovery : ServerDiscovery {
-    private var browser: NSNetServiceBrowser? = null
-    private var browserDelegate: BrowserDelegate? = null
-    private val resolving = mutableListOf<NSNetService>()
-    private var resolveDelegate: ResolveDelegate? = null
 
     override fun startDiscovery(): Flow<DiscoveredServer> = callbackFlow {
-        stopDiscovery()
-        val onResolved = ResolveDelegate { service ->
+        val search = Search(onFound = { trySend(it) })
+        search.start()
+        awaitClose { search.stop() }
+    }.flowOn(Dispatchers.Main)
+
+    private class Search(private val onFound: (DiscoveredServer) -> Unit) {
+        private val browser = NSNetServiceBrowser()
+        private val resolving = mutableListOf<NSNetService>()
+        private val resolveDelegate = ResolveDelegate(::onResolved)
+        private val browserDelegate = BrowserDelegate { service ->
+            resolving += service
+            service.delegate = resolveDelegate
+            service.resolveWithTimeout(RESOLVE_TIMEOUT_SECONDS)
+        }
+
+        fun start() {
+            browser.delegate = browserDelegate
+            browser.searchForServicesOfType(SERVICE_TYPE, inDomain = DOMAIN)
+        }
+
+        fun stop() {
+            browser.stop()
+            resolving.forEach { it.stop() }
+            resolving.clear()
+        }
+
+        private fun onResolved(service: NSNetService) {
             resolving.remove(service)
             val host = service.addresses.orEmpty()
                 .filterIsInstance<NSData>()
                 .firstNotNullOfOrNull { ipv4FromSockaddr(it.toByteArray()) }
             val port = service.port.toInt()
             if (host != null && port > 0) {
-                trySend(DiscoveredServer(name = service.name, url = "http://$host:$port"))
+                onFound(DiscoveredServer(name = service.name, url = "http://$host:$port", id = service.serverId()))
             } else {
                 Logger.w { "mDNS: ${service.name} resolved without an IPv4 address" }
             }
         }
-        val onFound = BrowserDelegate { service ->
-            resolving += service
-            service.delegate = onResolved
-            service.resolveWithTimeout(RESOLVE_TIMEOUT_SECONDS)
-        }
-        resolveDelegate = onResolved
-        browserDelegate = onFound
-        browser = NSNetServiceBrowser().apply {
-            delegate = onFound
-            searchForServicesOfType(SERVICE_TYPE, inDomain = DOMAIN)
-        }
 
-        awaitClose { stopDiscovery() }
-    }.flowOn(Dispatchers.Main)
-
-    override fun stopDiscovery() {
-        browser?.stop()
-        browser = null
-        browserDelegate = null
-        resolving.forEach { it.stop() }
-        resolving.clear()
-        resolveDelegate = null
+        private fun NSNetService.serverId(): String? {
+            val record = TXTRecordData() ?: return null
+            return (NSNetService.dictionaryFromTXTRecordData(record)[SERVER_ID_TXT_KEY] as? NSData)?.toByteArray()?.decodeToString()
+        }
     }
 
     private class BrowserDelegate(

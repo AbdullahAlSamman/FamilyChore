@@ -26,6 +26,7 @@ class SqlFamilyRepository : FamilyRepository {
             it[id] = familyId
             it[FamiliesTable.name] = name
         }
+        insertDefaultBehaviors(familyId)
         Family(familyId, name)
     }
 

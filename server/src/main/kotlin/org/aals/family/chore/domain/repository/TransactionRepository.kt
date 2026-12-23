@@ -17,6 +17,9 @@ sealed interface AddTransactionResult {
     /** The same id is already recorded for this family (a retry): nothing changed. */
     data object AlreadyRecorded : AddTransactionResult
 
+    /** It gives points back without a matching deduction: nothing changed. */
+    data object NoSuchDeduction : AddTransactionResult
+
     /** The id belongs to another family's transaction: nothing changed. */
     data object IdInUse : AddTransactionResult
 }

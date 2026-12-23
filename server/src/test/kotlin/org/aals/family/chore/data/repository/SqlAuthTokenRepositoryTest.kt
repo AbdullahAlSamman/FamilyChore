@@ -4,6 +4,8 @@ import kotlinx.coroutines.runBlocking
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.util.toSha256
 import org.aals.family.chore.data.local.AuthTokensTable
+import org.aals.family.chore.data.local.BehaviorAuditTable
+import org.aals.family.chore.data.local.BehaviorsTable
 import org.aals.family.chore.data.local.FamiliesTable
 import org.aals.family.chore.data.local.UsersTable
 import org.aals.family.chore.domain.repository.StoredToken
@@ -32,7 +34,7 @@ class SqlAuthTokenRepositoryTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(FamiliesTable, UsersTable, AuthTokensTable) }
+        transaction { SchemaUtils.create(FamiliesTable, UsersTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable) }
     }
 
     @AfterTest

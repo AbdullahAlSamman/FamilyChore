@@ -3,6 +3,8 @@ package org.aals.family.chore.data.local
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.Dispatchers
+import org.aals.family.chore.core.domain.validation.BehaviorValidator
+import org.aals.family.chore.data.repository.insertMissingDefaultBehaviors
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
@@ -30,7 +32,8 @@ object DatabaseFactory {
         Database.connect(dataSource)
 
         transaction {
-            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, ChoreAuditTable, AuthTokensTable)
+            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, ChoreAuditTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable)
+            insertMissingDefaultBehaviors()
         }
     }
 
@@ -82,7 +85,11 @@ object TransactionsTable : Table("transactions") {
     val amount = integer("amount")
     val type = varchar("type", 20)
     val timestamp = long("timestamp")
-    val note = varchar("note", 255).nullable()
+    val note = varchar("note", BehaviorValidator.NOTE_MAX_LENGTH).nullable()
+    // No references: an entry stays as recorded, whatever happens to its behavior.
+    val behaviorId = varchar("behavior_id", 50).nullable()
+    val comment = varchar("comment", BehaviorValidator.COMMENT_MAX_LENGTH).nullable()
+    val revertsId = varchar("reverts_id", 50).nullable()
 
     override val primaryKey = PrimaryKey(id)
 }
@@ -123,6 +130,40 @@ object ChoresTable : Table("chores") {
     val proofFileId = varchar("proof_file_id", 255).nullable()
 
     override val primaryKey = PrimaryKey(id)
+}
+
+/** A family's behavior list. Rows are only hidden ([isRemoved]), never deleted. */
+object BehaviorsTable : Table("behaviors") {
+    val id = varchar("id", 50)
+    val familyId = varchar("family_id", 50) references FamiliesTable.id
+    val name = varchar("name", BehaviorValidator.NAME_MAX_LENGTH)
+    val points = integer("points")
+    val createdAt = long("created_at")
+    val isRemoved = bool("is_removed").default(false)
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        index(isUnique = false, familyId)
+    }
+}
+
+/** Who changed the behavior list, written in the DB transaction of the change. Rows are never changed or deleted. */
+object BehaviorAuditTable : Table("behavior_audit") {
+    val id = varchar("id", 50)
+    val familyId = varchar("family_id", 50) references FamiliesTable.id
+    val behaviorId = varchar("behavior_id", 50)
+    // No reference to users: the defaults are added by SYSTEM_ACTOR_ID.
+    val actorId = varchar("actor_id", 50)
+    val action = varchar("action", 20)
+    val detail = text("detail")
+    val createdAt = long("created_at")
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        index(isUnique = false, familyId, behaviorId)
+    }
 }
 
 /** Every photo-proof submission. Rows are never deleted: parents compare attempts and the table is the proof audit trail. */

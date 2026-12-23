@@ -18,6 +18,7 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
 import io.ktor.server.websocket.timeout
 import kotlin.time.Duration.Companion.seconds
+import org.aals.family.chore.behavior.behaviorRoutes
 import org.aals.family.chore.chore.ChoreScheduler
 import org.aals.family.chore.chore.choreRoutes
 import org.aals.family.chore.chore.photoProofRoutes
@@ -27,6 +28,7 @@ import org.aals.family.chore.storage.local.LocalDiskFileStorage
 import java.io.File
 import org.aals.family.chore.data.local.DatabaseFactory
 import org.aals.family.chore.data.repository.SqlAuthTokenRepository
+import org.aals.family.chore.data.repository.SqlBehaviorRepository
 import org.aals.family.chore.data.repository.SqlChoreRepository
 import org.aals.family.chore.data.repository.SqlFamilyRepository
 import org.aals.family.chore.data.repository.SqlTransactionRepository
@@ -61,6 +63,7 @@ fun Application.module() {
     val authTokenRepository = SqlAuthTokenRepository()
     val transactionRepository = SqlTransactionRepository()
     val choreRepository = SqlChoreRepository()
+    val behaviorRepository = SqlBehaviorRepository()
     val pairingManager = PairingManager()
     val sessionManager = ChoreSessionManager()
     val fileStorage = LocalDiskFileStorage(File("data/storage"))
@@ -75,7 +78,8 @@ fun Application.module() {
         }
 
         pairingRoutes(familyRepository, pairingManager, authTokenRepository, PinAttemptLimiter())
-        transactionRoutes(transactionRepository, familyRepository, sessionManager)
+        transactionRoutes(transactionRepository, familyRepository, behaviorRepository, sessionManager)
+        behaviorRoutes(behaviorRepository, sessionManager)
         choreRoutes(choreRepository, familyRepository, sessionManager, fileStorage, choreScheduler)
         choreSyncRoutes(sessionManager)
         photoProofRoutes(choreRepository, sessionManager, fileStorage)

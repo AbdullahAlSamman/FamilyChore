@@ -1,0 +1,30 @@
+package org.aals.family.chore.domain.repository
+
+import org.aals.family.chore.core.domain.model.BehaviorItem
+
+/** Behavior lists of the families. Every change is audited with its actor. */
+interface BehaviorRepository {
+    /** Behaviors that are not removed, oldest first. */
+    suspend fun getBehaviors(familyId: String): List<BehaviorItem>
+
+    /** Also true for a removed one: entries made before the removal may arrive later. */
+    suspend fun belongsToFamily(behaviorId: String, familyId: String): Boolean
+
+    suspend fun addBehavior(item: BehaviorItem, actorId: String): AddBehaviorResult
+
+    /** The changed behavior, or null if the family has no such behavior. */
+    suspend fun updateBehavior(familyId: String, behaviorId: String, name: String, points: Int, actorId: String): BehaviorItem?
+
+    /** False if the family has no such behavior. */
+    suspend fun removeBehavior(familyId: String, behaviorId: String, actorId: String): Boolean
+}
+
+sealed interface AddBehaviorResult {
+    data class Created(val item: BehaviorItem) : AddBehaviorResult
+
+    /** The same id is already in this family (a retry): nothing changed. */
+    data class AlreadyAdded(val item: BehaviorItem) : AddBehaviorResult
+
+    /** The id belongs to another family's behavior: nothing changed. */
+    data object IdInUse : AddBehaviorResult
+}

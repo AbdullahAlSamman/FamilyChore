@@ -41,6 +41,8 @@ import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.util.toSha256
 import org.aals.family.chore.data.local.AuthTokensTable
+import org.aals.family.chore.data.local.BehaviorAuditTable
+import org.aals.family.chore.data.local.BehaviorsTable
 import org.aals.family.chore.data.local.FamiliesTable
 import org.aals.family.chore.data.local.PinsTable
 import org.aals.family.chore.data.local.UsersTable
@@ -82,7 +84,7 @@ class AuthRoutesTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(FamiliesTable, UsersTable, PinsTable, AuthTokensTable) }
+        transaction { SchemaUtils.create(FamiliesTable, UsersTable, PinsTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable) }
         runBlocking {
             familyId = families.createFamily("Smiths").id
             parent = families.addUserToFamily(familyId, "Mom", UserRole.PARENT)

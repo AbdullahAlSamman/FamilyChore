@@ -3,6 +3,7 @@ package org.aals.family.chore.data.repository
 import co.touchlab.kermit.Logger
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
+import org.aals.family.chore.core.domain.usecase.givesBack
 import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
 import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.local.UsersTable
@@ -34,18 +35,27 @@ class SqlTransactionRepository : TransactionRepository {
     override suspend fun addTransaction(transaction: Transaction): AddTransactionResult = dbQuery {
         recordTransaction(transaction)
     }
-
-    private fun ResultRow.toTransaction() = Transaction(
-        id = this[TransactionsTable.id],
-        familyId = this[TransactionsTable.familyId],
-        userId = this[TransactionsTable.userId],
-        adminId = this[TransactionsTable.adminId],
-        amount = this[TransactionsTable.amount],
-        type = TransactionType.valueOf(this[TransactionsTable.type]),
-        timestamp = this[TransactionsTable.timestamp],
-        note = this[TransactionsTable.note]
-    )
 }
+
+private fun ResultRow.toTransaction() = Transaction(
+    id = this[TransactionsTable.id],
+    familyId = this[TransactionsTable.familyId],
+    userId = this[TransactionsTable.userId],
+    adminId = this[TransactionsTable.adminId],
+    amount = this[TransactionsTable.amount],
+    type = TransactionType.valueOf(this[TransactionsTable.type]),
+    timestamp = this[TransactionsTable.timestamp],
+    note = this[TransactionsTable.note],
+    behaviorId = this[TransactionsTable.behaviorId],
+    comment = this[TransactionsTable.comment],
+    revertsId = this[TransactionsTable.revertsId]
+)
+
+private fun hasDeductionFor(giveBack: Transaction): Boolean =
+    TransactionsTable.selectAll().where { TransactionsTable.id eq giveBack.revertsId.orEmpty() }
+        .singleOrNull()
+        ?.toTransaction()
+        ?.let { giveBack.givesBack(it) } == true
 
 /** Call inside a DB transaction, so the row, the points and the caller's own change succeed or fail together. */
 internal fun recordTransaction(transaction: Transaction): AddTransactionResult {
@@ -61,6 +71,10 @@ internal fun recordTransaction(transaction: Transaction): AddTransactionResult {
             Logger.w { "Transaction id ${transaction.id} belongs to another family; refused for family ${transaction.familyId}" }
             AddTransactionResult.IdInUse
         }
+        transaction.revertsId != null && !hasDeductionFor(transaction) -> {
+            Logger.w { "Transaction ${transaction.id} gives back ${transaction.revertsId}, which is no matching deduction of family ${transaction.familyId}; refused" }
+            AddTransactionResult.NoSuchDeduction
+        }
         else -> {
             TransactionsTable.insert {
                 it[id] = transaction.id
@@ -71,6 +85,9 @@ internal fun recordTransaction(transaction: Transaction): AddTransactionResult {
                 it[type] = transaction.type.name
                 it[timestamp] = transaction.timestamp
                 it[note] = transaction.note
+                it[behaviorId] = transaction.behaviorId
+                it[comment] = transaction.comment
+                it[revertsId] = transaction.revertsId
             }
             UsersTable.update({ (UsersTable.id eq transaction.userId) and (UsersTable.familyId eq transaction.familyId) }) {
                 it[points] = points + transaction.amount

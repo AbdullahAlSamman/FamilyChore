@@ -5,10 +5,10 @@ title: "[Feat] Behavior management: child picker, notes, editable list, points g
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/99
 branch: feature/T99_behavior-management
 last_pass: 2026-12-23
-passes: 1
+passes: 2
 verdict: PASS
 modes: [single, multi]
-scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, REVIEW-01, REVIEW-03, BEHAV-01, BEHAV-02, BEHAV-03, BEHAV-04, BEHAV-05, BEHAV-06, BEHAV-07, NAV-01, NAV-02, NAV-03, CONN-01, L10N-01, T99-a, T99-b, T99-c, T99-d]
+scenarios: [ONB-02, AUTH-01, BEHAV-03, T99-e, T99-f, T99-g]
 findings: []
 ---
 
@@ -39,3 +39,20 @@ findings: []
 ### Not tested
 - iOS and desktop runs: Android only for this ticket, both compile.
 - Refused points, and editing a behavior another parent removed, on the device: unit tests only.
+
+## Pass 2 (2026-12-23): PASS
+
+- Commit `f186e29` (uncommitted changes: yes, the four fixes from the review); device `Medium_Phone` API 37, debug build; modes multi
+- Gate: ticket ok, modes partial (multi only; the fixes are in shared rules and the server), permissions n/a (none touched), re-entry n/a (no change), smoke partial (ONB-02, AUTH-01), l10n partial (Arabic name shown, no string changed), logcat ok
+- Pre-flight: tests 1327, failures 0, errors 0, skipped 0 (core, feature/auth, feature/dashboard, app/shared, server); assembleDebug, desktop and iOS compile ok
+- Test changes: BehaviorPointsTest (1), BehaviorValidatorTest, AuthValidatorTest (1), ChoreValidatorTest (1), BehaviorRoutesTest (2), ParentBehaviorTest (1). Not unit testable: History colors (screenshot)
+
+### Scenarios
+- ONB-02, AUTH-01 PASS
+- T99-e, BEHAV-03 PASS: a "Rudeness" deduction without a behavior id has Made up for it; given back once, total right; a chore penalty is not listed (30-old-given-back.png)
+- T99-f PASS: "كذّب" is accepted by the server and shown on its card
+- T99-g PASS: creating a behavior again after it was removed gets 404 and it stays away
+- History colors come from the theme and are readable (30-old-given-back.png)
+
+### Not tested
+- Typing a name with vowel marks on the device: `adb` cannot type Arabic; unit tests only.

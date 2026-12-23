@@ -37,8 +37,8 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
 - **Behaviors (T99)**: each family has its own list of `BehaviorItem` (`BehaviorEntity`, `BehaviorRepository`), which parents can add to, edit and remove from. A new family starts with the four `BehaviorDefaults`; their stored names are English keys that the UI translates.
   - List changes go to the server first and are saved in Room after its answer, so they are never queued. A create sent again with other values becomes an update, and removing an item that is already gone counts as done. In single-device mode only Room is used, and `AuthRepositoryImpl` saves the defaults with the family. `RemoteChange.Behaviors` (socket event `BEHAVIORS_CHANGED`, also once per reconnect) tells a parent's dashboard to pull the list; children never read it.
   - Points are ledger entries built in `domain/usecase/BehaviorPoints.kt`: `note` keeps the behavior's name as it was, `behaviorId` links to the item, `comment` is the parent's note. Editing or removing a behavior therefore changes no history.
-  - Give-back ("Made up for it"): a second entry with the full points and `revertsId` = the deduction. Its id comes from the deduction's id, so two parents cannot give the same points back twice. Only behavior deductions qualify, not chore penalties. It waits in the queue until its deduction has been sent.
-  - `BehaviorValidator` is shared with the server.
+  - Give-back ("Made up for it"): a second entry with the full points and `revertsId` = the deduction. Its id comes from the deduction's id, so two parents cannot give the same points back twice. Only behavior deductions qualify, not chore penalties. Deductions from before `behaviorId` existed are known by a default's name and qualify too. It waits in the queue until its deduction has been sent.
+  - `BehaviorValidator` is shared with the server. All name rules use `isLetterOrMark` (`validation/Letters.kt`), so names may carry vowel marks.
 - **Domain Models**: Core models like `User`, `Family`, `Transaction`, `Reward`, and `PairingToken` used across the project.
 
 ## Dependencies

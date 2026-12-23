@@ -29,7 +29,7 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 ## Validation (SSOT in `core:domain/validation`, shared by clients + server)
 - Validators return errors inheriting `core.domain.util.Error`; map to `UiText` in `ValidationMappers.kt`. Validate on field change + on submit.
 - Server mirrors validation: failure = 400 + structured `ErrorResponse`; client `SafeCall` maps to `DataError.Network.VALIDATION_ERROR`.
-- Letter fields accept Unicode letters of any language.
+- Letter fields accept Unicode letters of any language and the marks written on them, such as Arabic vowel marks (`isLetterOrMark`).
 
 | Field | Allowed | Max | Notes |
 | --- | --- | --- | --- |

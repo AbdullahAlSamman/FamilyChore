@@ -8,6 +8,7 @@ import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.local.entity.SyncState
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.ChoreSyncMessage
+import org.aals.family.chore.core.data.remote.UnknownStatusChore
 import org.aals.family.chore.core.data.mapper.decodeProofs
 import org.aals.family.chore.core.data.mapper.encodeProofs
 import org.aals.family.chore.core.data.mapper.toDomain
@@ -66,15 +67,11 @@ class ChoreRepositoryImpl(
     private val logger: Logger
 ) : ChoreRepository {
     override fun getChoresForFamily(familyId: String): Flow<List<Chore>> {
-        return choreDao.getChores(familyId).flowMap { entities ->
-            entities.map { it.toChore() }
-        }
+        return choreDao.getChores(familyId).flowMap { entities -> entities.mapNotNull { it.toKnownChore() } }
     }
 
     override fun getChoresForUser(userId: String): Flow<List<Chore>> {
-        return choreDao.getChoresForUser(userId).flowMap { entities ->
-            entities.map { it.toChore() }
-        }
+        return choreDao.getChoresForUser(userId).flowMap { entities -> entities.mapNotNull { it.toKnownChore() } }
     }
 
     private val syncMutex = Mutex()
@@ -191,8 +188,9 @@ class ChoreRepositoryImpl(
             }
             if (pushPendingChores(familyId, session)) pushUnsentPictures(familyId, session)
             choreDataSource.getChores(familyId)
-                .onSuccess { dtos ->
-                    dtos.forEach { dto -> upsertRemote(familyId, dto)?.let { missingPictures += it } }
+                .onSuccess { pulled ->
+                    pulled.chores.forEach { dto -> upsertRemote(familyId, dto)?.let { missingPictures += it } }
+                    pulled.unknownStatus.forEach { hideUnknownStatus(it) }
                     tokenStorage.saveLastSyncedAt(timeProvider.now())
                 }
                 .map { Unit }
@@ -451,6 +449,10 @@ class ChoreRepositoryImpl(
                                 downloadPictures(listOfNotNull(missingPicture))
                                 RemoteChange.Chore
                             }
+                            is ChoreSyncMessage.ChoreWithUnknownStatus -> {
+                                syncMutex.withLock { hideUnknownStatus(message.chore) }
+                                RemoteChange.Chore
+                            }
                             ChoreSyncMessage.Subscribed -> RemoteChange.Subscribed
                             ChoreSyncMessage.LedgerChanged -> RemoteChange.Ledger
                             ChoreSyncMessage.BehaviorsChanged -> RemoteChange.Behaviors
@@ -495,6 +497,19 @@ class ChoreRepositoryImpl(
         }
         return writeRemote(familyId, dto, local)
     }
+
+    /**
+     * Saves a status this app does not know as it is: the chore is hidden, not deleted, and shown again by a newer
+     * app or once its status is known. Caller holds [syncMutex].
+     */
+    private suspend fun hideUnknownStatus(chore: UnknownStatusChore) {
+        val local = choreDao.getChoreById(chore.id, chore.familyId)?.takeIf { it.syncState == SyncState.SYNCED.name } ?: return
+        logger.w { "Hiding chore ${chore.id}: this app does not know its status ${chore.status}" }
+        choreDao.upsertChore(local.copy(status = chore.status))
+    }
+
+    private fun ChoreEntity.toKnownChore(): Chore? =
+        if (ChoreStatus.entries.any { it.name == status }) toChore() else null
 
     /** Writes a server DTO; a replaced picture stays visible until the returned one is downloaded. Caller holds [syncMutex]. */
     private suspend fun writeRemote(familyId: String, dto: ChoreDto, local: ChoreEntity?): MissingPicture? {
@@ -608,7 +623,7 @@ class ChoreRepositoryImpl(
         proofFileId: String
     ): Result<ByteArray, DataError> {
         if (tokenStorage.getOfflineMode() == true) {
-            val chore = choreDao.getChoreById(choreId, familyId)?.toChore()
+            val chore = choreDao.getChoreById(choreId, familyId)?.toKnownChore()
             // Only files recorded as this chore's proofs, as on the server.
             if (chore == null || chore.proofSubmissions().none { it.fileId == proofFileId }) {
                 return Result.Error(DataError.Local.NOT_FOUND)

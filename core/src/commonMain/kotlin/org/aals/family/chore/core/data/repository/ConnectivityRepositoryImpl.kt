@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -25,10 +26,12 @@ import kotlin.time.Duration.Companion.seconds
  * while it is down, so a lost server is noticed and a returning one clears the warning quickly.
  * Any caller of [checkHealth] (for example the chore WebSocket after a drop) updates the state at once
  * and wakes the poller so it switches interval without waiting for the current sleep to end.
+ * While the server is down, [ServerFinder] looks for it at a new address.
  */
 class ConnectivityRepositoryImpl(
     private val healthDataSource: ServerHealthDataSource,
     private val tokenStorage: TokenStorage,
+    private val serverFinder: ServerFinder,
     private val applicationScope: CoroutineScope,
     private val logger: Logger
 ) : ConnectivityRepository {
@@ -38,6 +41,7 @@ class ConnectivityRepositoryImpl(
 
     init {
         startPolling()
+        searchWhileUnreachable()
     }
 
     override suspend fun checkHealth(): Result<Unit, DataError.Network> {
@@ -75,6 +79,16 @@ class ConnectivityRepositoryImpl(
                 val interval = pollInterval(reachable)
                 // Sleep for the interval, but wake early if someone else changes the state.
                 withTimeoutOrNull(interval) { _isServerReachable.first { it != reachable } }
+            }
+        }
+    }
+
+    /** Runs beside the poller, so the server is also noticed when it returns to its old address. */
+    private fun searchWhileUnreachable() {
+        applicationScope.launch {
+            _isServerReachable.collectLatest { reachable ->
+                if (reachable) return@collectLatest
+                do serverFinder.findServer() while (checkHealth() !is Result.Success)
             }
         }
     }

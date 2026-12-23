@@ -20,6 +20,7 @@ import org.aals.family.chore.core.data.repository.ChoreRepositoryImpl
 import org.aals.family.chore.core.data.repository.ConnectivityRepositoryImpl
 import org.aals.family.chore.core.data.repository.DataStoreTokenStorage
 import org.aals.family.chore.core.data.repository.ProfilePictureRepositoryImpl
+import org.aals.family.chore.core.data.repository.ServerFinder
 import org.aals.family.chore.core.data.repository.ChoreImageRepositoryImpl
 import org.aals.family.chore.core.data.repository.TransactionRepositoryImpl
 import org.aals.family.chore.core.data.util.DefaultTimeProvider
@@ -66,6 +67,7 @@ val coreModule = module {
     singleOf(::BehaviorRepositoryImpl) { bind<BehaviorRepository>() }
     singleOf(::ChoreProofFiles)
     singleOf(::ChoreRepositoryImpl) { bind<ChoreRepository>() }
+    singleOf(::ServerFinder)
     singleOf(::ConnectivityRepositoryImpl) { bind<ConnectivityRepository>() }
     singleOf(::ProfilePictureRepositoryImpl) { bind<ProfilePictureRepository>() }
     singleOf(::ChoreImageRepositoryImpl) { bind<ChoreImageRepository>() }

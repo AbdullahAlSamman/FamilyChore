@@ -20,6 +20,8 @@ import io.ktor.util.network.UnresolvedAddressException
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
+import org.aals.family.chore.core.data.remote.dto.ErrorResponse
+import org.aals.family.chore.core.data.remote.dto.OUTSIDE_TIME_WINDOW
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 
@@ -118,12 +120,24 @@ suspend inline fun <reified T> safeCall(
     }
 }
 
+/** A 400 with a code of its own; any other, also with an unreadable body, is a validation error. */
+suspend fun badRequestError(response: HttpResponse): DataError.Network {
+    val code = try {
+        response.body<ErrorResponse>().code
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+    return if (code == OUTSIDE_TIME_WINDOW) DataError.Network.OUTSIDE_TIME_WINDOW else DataError.Network.VALIDATION_ERROR
+}
+
 suspend inline fun <reified T> responseToResult(
     response: HttpResponse
 ): Result<T, DataError.Network> {
     return when (response.status.value) {
         in 200..299 -> Result.Success(response.body<T>())
-        400 -> Result.Error(DataError.Network.VALIDATION_ERROR)
+        400 -> Result.Error(badRequestError(response))
         401 -> Result.Error(DataError.Network.UNAUTHORIZED)
         403 -> Result.Error(DataError.Network.FORBIDDEN)
         // Lets repositories tell "server does not know this entity" from an unknown failure (e.g. undo an optimistic write).

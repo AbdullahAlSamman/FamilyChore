@@ -1,10 +1,14 @@
 package org.aals.family.chore.chore
 
+import kotlinx.datetime.TimeZone
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ChoreRulesTest {
@@ -49,12 +53,41 @@ class ChoreRulesTest {
         assertFalse(isChildSubmission(ChoreStatus.PENDING_APPROVAL, ChoreStatus.APPROVED))
     }
 
+    /** Monday, 14 December 2026, or a later day of that week. */
+    private fun at(hour: Int, day: Int = 14) =
+        LocalDateTime.of(2026, 12, day, hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+
     @Test
-    fun clientTimeDecidesWindowAndDays() {
+    fun serverTimeDecidesWindowAndDays() {
         val c = chore(days = listOf(1), start = 8 * 60, end = 10 * 60)
-        assertTrue(isChoreActiveNow(c, 9 * 60, 1))
-        assertFalse(isChoreActiveNow(c, 11 * 60, 1))
-        assertFalse(isChoreActiveNow(c, 9 * 60, 2))
+        assertTrue(isChoreActiveNow(c, at(9), TimeZone.UTC))
+        assertFalse(isChoreActiveNow(c, at(11), TimeZone.UTC))
+        assertFalse(isChoreActiveNow(c, at(9, day = 15), TimeZone.UTC))
+        assertTrue(isChoreActiveNow(chore(), at(11), TimeZone.UTC))
+    }
+
+    @Test
+    fun serverTimeDecidesWhetherADeclineIsFinal() {
+        val submitted = chore(start = 8 * 60, end = 10 * 60).copy(status = ChoreStatus.PENDING_APPROVAL, createdAt = at(7))
+        fun judged(requested: ChoreStatus, hour: Int) = judgeByWindow(submitted, requested, at(hour), TimeZone.UTC)
+
+        for (requested in listOf(ChoreStatus.PENDING, ChoreStatus.REJECTED)) {
+            assertEquals(ChoreStatus.PENDING, judged(requested, hour = 9))
+            assertEquals(ChoreStatus.REJECTED, judged(requested, hour = 11))
+        }
+        assertEquals(ChoreStatus.APPROVED, judged(ChoreStatus.APPROVED, hour = 11))
+        val noWindow = chore().copy(status = ChoreStatus.PENDING_APPROVAL)
+        assertEquals(ChoreStatus.PENDING, judgeByWindow(noWindow, ChoreStatus.PENDING, at(11), TimeZone.UTC))
+    }
+
+    @Test
+    fun anOpenChoreIsMissedOnlyOnceItsWindowIsOver() {
+        val open = chore(start = 8 * 60, end = 10 * 60).copy(createdAt = at(7))
+        for (decision in listOf(ChoreStatus.REJECTED, ChoreStatus.EXCUSED)) {
+            assertNull(judgeByWindow(open, decision, at(9), TimeZone.UTC))
+            assertEquals(decision, judgeByWindow(open, decision, at(11), TimeZone.UTC))
+        }
+        assertEquals(ChoreStatus.IN_PROGRESS, judgeByWindow(open, ChoreStatus.IN_PROGRESS, at(9), TimeZone.UTC))
     }
 }
 

@@ -22,6 +22,8 @@ sealed interface DataError : Error {
         SERVICE_UNAVAILABLE,
         SERIALIZATION,
         VALIDATION_ERROR,
+        /** The server's clock says the chore cannot be submitted now. */
+        OUTSIDE_TIME_WINDOW,
         UNKNOWN
     }
 

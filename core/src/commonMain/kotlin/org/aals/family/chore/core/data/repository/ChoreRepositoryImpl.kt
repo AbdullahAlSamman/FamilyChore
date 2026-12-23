@@ -33,8 +33,6 @@ import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.TimeProvider
-import org.aals.family.chore.core.domain.util.localIsoDayOfWeek
-import org.aals.family.chore.core.domain.util.localMinutesOfDay
 import org.aals.family.chore.core.domain.util.map
 import org.aals.family.chore.core.domain.util.onSuccess
 import kotlinx.coroutines.delay
@@ -121,7 +119,7 @@ class ChoreRepositoryImpl(
                 ?: return@withLock if (session == null) {
                     Result.Error(DataError.Network.UNAUTHORIZED)
                 } else {
-                    sendStatus(session, familyId, choreId, newStatus, adminId, now)
+                    sendStatus(session, familyId, choreId, newStatus, adminId)
                 }
 
             // Send this chore's queued changes first to keep server order.
@@ -349,7 +347,7 @@ class ChoreRepositoryImpl(
         return PushOutcome.Pushed
     }
 
-    /** Sends a queued status change with its time; a refused one is reported and undone. Caller holds [syncMutex]. */
+    /** Sends a queued status change; a refused one is reported and undone. Caller holds [syncMutex]. */
     private suspend fun pushStatus(entity: ChoreEntity, session: UserSession): PushOutcome {
         val status = entity.status
         val result = deliverStatus(entity, session)
@@ -373,14 +371,13 @@ class ChoreRepositoryImpl(
     }
 
     /**
-     * Sends a queued status. An approval that replaced an unsent submission sends that submission first, at its
-     * own time: the server approves only submitted work. Caller holds [syncMutex].
+     * Sends a queued status. An approval that replaced an unsent submission sends that submission first:
+     * the server approves only submitted work. Caller holds [syncMutex].
      */
     private suspend fun deliverStatus(entity: ChoreEntity, session: UserSession): Result<Unit, DataError.Network> {
-        val actionAt = entity.pendingActionAt ?: entity.updatedAt
         if (entity.status == ChoreStatus.APPROVED.name && entity.holdsSubmission() && entity.confirmedStatus in OPEN_STATUSES) {
             logger.i { "Sending the queued submission of chore ${entity.id} before its approval by ${entity.pendingAdminId}" }
-            val submitted = sendStatus(session, entity.familyId, entity.id, ChoreStatus.PENDING_APPROVAL, entity.pendingAdminId, actionAt)
+            val submitted = sendStatus(session, entity.familyId, entity.id, ChoreStatus.PENDING_APPROVAL, entity.pendingAdminId)
             when {
                 // Saved before the approval, so a lost answer does not submit an approved chore again.
                 submitted is Result.Success ->
@@ -389,7 +386,7 @@ class ChoreRepositoryImpl(
                 submitted is Result.Error && submitted.error != DataError.Network.CONFLICT -> return submitted
             }
         }
-        return sendStatus(session, entity.familyId, entity.id, ChoreStatus.valueOf(entity.status), entity.pendingAdminId, actionAt)
+        return sendStatus(session, entity.familyId, entity.id, ChoreStatus.valueOf(entity.status), entity.pendingAdminId)
     }
 
     /** Undoes a refused status: back to what the server last confirmed, which it returns. Caller holds [syncMutex]. */
@@ -405,16 +402,13 @@ class ChoreRepositoryImpl(
         familyId: String,
         choreId: String,
         newStatus: ChoreStatus,
-        adminId: String?,
-        actionAt: Long
+        adminId: String?
     ): Result<Unit, DataError.Network> = choreDataSource.updateChoreStatus(
         UpdateChoreStatusRequest(
             choreId = choreId,
             familyId = familyId,
             newStatus = newStatus,
-            adminId = adminId,
-            clientMinutesOfDay = localMinutesOfDay(actionAt),
-            clientIsoDayOfWeek = localIsoDayOfWeek(actionAt)
+            adminId = adminId
         ),
         session.token
     )
@@ -583,11 +577,7 @@ class ChoreRepositoryImpl(
         photoBytes: ByteArray
     ): Result<String, DataError> {
         if (tokenStorage.getOfflineMode() == true) return saveLocalProof(familyId, choreId, fileName, photoBytes)
-        return choreDataSource.uploadPhotoProof(
-            familyId, choreId, fileName, photoBytes,
-            clientMinutesOfDay = localMinutesOfDay(timeProvider.now()),
-            clientIsoDayOfWeek = localIsoDayOfWeek(timeProvider.now())
-        )
+        return choreDataSource.uploadPhotoProof(familyId, choreId, fileName, photoBytes)
     }
 
     /** Single-device mode: submits the proof in Room, as the server does for an upload. */

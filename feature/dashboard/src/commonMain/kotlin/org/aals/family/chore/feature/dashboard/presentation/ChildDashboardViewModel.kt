@@ -3,7 +3,7 @@ package org.aals.family.chore.feature.dashboard.presentation
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
-import familychore.core.generated.resources.proof_upload_failed
+import familychore.core.generated.resources.chore_submit_outside_window import familychore.core.generated.resources.proof_upload_failed
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.User
@@ -17,7 +17,7 @@ import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
-import org.aals.family.chore.core.domain.util.TimeProvider
+import org.aals.family.chore.core.domain.util.DataError import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
@@ -105,7 +105,11 @@ class ChildDashboardViewModel(
             }.onFailure { error ->
                 logger.e { "Failed to upload photo proof: $error" }
                 updateRole { it.copy(isUploadingProof = false, photoProofChoreId = null) }
-                _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.proof_upload_failed)))
+                val message = when (error) {
+                    DataError.Network.OUTSIDE_TIME_WINDOW -> Res.string.chore_submit_outside_window
+                    else -> Res.string.proof_upload_failed
+                }
+                _events.send(DashboardEvent.ShowMessage(UiText.StringResource(message)))
             }
         }
     }

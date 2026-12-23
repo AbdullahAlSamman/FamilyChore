@@ -52,6 +52,15 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `REVIEW-02` Decline. S/M. Parent declines. Expected: back to PENDING until the window has ended on the due day, REJECTED after it; penalty applied when set.
 - `REVIEW-03` Live points. M. Child dashboard open on this device; a parent on a second client approves a chore and gives behavior points. Expected: points and History change at once, without a refresh.
 
+## Behavior (BEHAV)
+- `BEHAV-01` Give behavior points. S/M. Behavior tab, tap a card, type a note, Give. Expected: nothing is saved before Give; message "-10 for <child>"; the entry shows name, note, parent and time; the child sees it on Today and in History.
+- `BEHAV-02` Choose the child. S/M. Family with two children, relaunch, open Behavior. Expected: no child chosen, "Choose a child first.", cards do nothing; with one child it is chosen; the Add Chore assignee does not change it.
+- `BEHAV-03` Made up for it. S/M. On a behavior deduction tap Made up for it, Give back. Expected: a second entry "Made up for: <name>" with the full points; the deduction says "Points given back" and has no button; chore penalties have none.
+- `BEHAV-04` Manage behaviors. S/M. Manage: add with the name `Lie2`, then `Lies`, Bad; change only the points of a default; remove one. Expected: "Use only letters and spaces."; list changes at once and after a relaunch; the default keeps its translated name; History is unchanged.
+- `BEHAV-05` Empty list. S/M. Remove all behaviors, relaunch. Expected: "No behaviors yet. Add the first one." with Add behavior; the defaults do not come back.
+- `BEHAV-06` List from another device. M. A second parent session (curl) posts a behavior while the app is on Behavior. Expected: it appears without a refresh; a child session gets 403.
+- `BEHAV-07` Paused while disconnected. M. Open the give dialog, stop the server. Expected: Give, cards, Made up for it, Add, Edit and Remove are disabled; Cancel works; all back after the restart, nothing saved.
+
 ## Navigation and lifecycle (NAV)
 - `NAV-01` Tab switch re-entry. S/M. Switch tabs and back during or after the flow under test. Expected: no dialog or action repeats by itself; state kept.
 - `NAV-02` Settings round trip. S/M. Settings, Back. Expected: same as `NAV-01`.
@@ -66,7 +75,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 Trigger a change the app cannot deliver without the outage being noticed first: freeze the server you started with `kill -STOP <pid>` (TCP stays open, requests time out), act, wait ~15s for the timeout, then `kill -CONT <pid>`. Stopping the server is detected at once (the socket closes) and pauses changes instead; `adb reverse --remove` does not cut connections that are already open, so requests still reach the server. Check the server with `curl` (`/family/<familyId>/chores`, `/<familyId>/transactions`, `/auth/family/<familyId>/users`).
 - `SYNC-01` Queued chore create. M. Freeze, parent creates a chore, wait, resume. Expected: chore listed at once; log `Queued chore ... not sent yet`; after resume the server has it exactly once.
 - `SYNC-02` Queued status change and bonus. M. Freeze, child submits (or parent approves), wait, resume. Expected: local status at once; after resume the server has the status and, for approve, one bonus transaction; points counted once.
-- `SYNC-03` Queue survives relaunch. M. Freeze, award behavior points, wait, force-stop the app, resume, relaunch and log in. Expected: log `Sending 1 queued transaction(s)` on load; server has it once.
+- `SYNC-03` Queue survives relaunch. M. Freeze, give behavior points (`BEHAV-01`), wait, force-stop the app, resume, relaunch and log in. Expected: log `Sending 1 queued transaction(s)` on load; server has it once.
 - `SYNC-04` Refused queued change. M. Freeze, create a chore, wait, `kill -9` the server (drops the buffered request), restart it, `curl` POST a chore with the same id into another family (id from logcat), then log in. Expected: snackbar "The server refused the task ..."; the chore is gone from the list.
 
 ## Localization (L10N)

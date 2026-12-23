@@ -594,6 +594,29 @@ class ChoreRepositoryPendingSyncTest {
     }
 
     @Test
+    fun `a submission delivered after its window is undone - reported once and not sent again`() = runTest {
+        server.chores["c1"] = chore.toDto()
+        dao.upsertChore(chore.toEntity())
+        tokenStorage.signIn("child1")
+        server.down = true
+        repository.updateChoreStatus("family1", "c1", ChoreStatus.PENDING_APPROVAL, adminId = "child1")
+        server.down = false
+        server.refuseStatus = ChoreStatus.PENDING_APPROVAL to HttpStatusCode.BadRequest
+        server.refuseBody = """{"message":"Late","code":"OUTSIDE_TIME_WINDOW"}"""
+
+        repository.refusedChanges.test {
+            repository.syncChores("family1")
+            awaitItem()
+            repository.syncChores("family1")
+            expectNoEvents()
+        }
+
+        assertThat(server.calls.count { it == "PATCH c1 PENDING_APPROVAL" }).isEqualTo(1)
+        assertThat(dao.chores.getValue("c1").status).isEqualTo(ChoreStatus.PENDING.name)
+        assertThat(dao.chores.getValue("c1").syncState).isEqualTo(SyncState.SYNCED.name)
+    }
+
+    @Test
     fun `approving a child's queued submission sends the submission first`() = runTest {
         childSubmissionQueuedThenParentSignsIn()
         server.down = false
@@ -716,6 +739,7 @@ private class ScriptedChoreServer {
     var statusAnswer: HttpStatusCode? = null
     var listAnswer: HttpStatusCode? = null
     var refuseStatus: Pair<ChoreStatus, HttpStatusCode>? = null
+    var refuseBody = ""
     val chores = linkedMapOf<String, ChoreDto>()
     val calls = mutableListOf<String>()
     val statusRequests = mutableListOf<UpdateChoreStatusRequest>()
@@ -768,7 +792,7 @@ private class ScriptedChoreServer {
                     statusRequests += change
                     recordsPoints += request.headers[SERVER_RECORDS_POINTS_HEADER] != null
                     statusAnswer?.let { return@MockEngine respond("", it) }
-                    refuseStatus?.takeIf { it.first == change.newStatus }?.let { return@MockEngine respond("", it.second) }
+                    refuseStatus?.takeIf { it.first == change.newStatus }?.let { return@MockEngine respond(refuseBody, it.second, jsonHeaders) }
                     val current = chores[change.choreId] ?: return@MockEngine respond("", HttpStatusCode.NotFound)
                     if (!allows(current.status, change.newStatus)) return@MockEngine respond("", HttpStatusCode.Conflict)
                     chores[change.choreId] = current.copy(status = change.newStatus)

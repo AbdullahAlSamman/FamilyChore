@@ -3,6 +3,8 @@ package org.aals.family.chore.auth
 import kotlinx.coroutines.runBlocking
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.data.local.AuthTokensTable
+import org.aals.family.chore.data.local.BehaviorAuditTable
+import org.aals.family.chore.data.local.BehaviorsTable
 import org.aals.family.chore.data.local.FamiliesTable
 import org.aals.family.chore.data.local.PinsTable
 import org.aals.family.chore.data.local.UsersTable
@@ -51,6 +53,6 @@ class TestFamilies {
     fun device(familyId: String = "f1"): String = runBlocking { tokens.issueDeviceToken(familyId) }
 
     companion object {
-        val TABLES: Array<Table> = arrayOf(FamiliesTable, UsersTable, PinsTable, AuthTokensTable)
+        val TABLES: Array<Table> = arrayOf(FamiliesTable, UsersTable, PinsTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable)
     }
 }

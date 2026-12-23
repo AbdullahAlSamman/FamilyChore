@@ -41,6 +41,13 @@ class AuthValidatorTest {
     }
 
     @Test
+    fun `names accept vowel marks but not marks alone`() {
+        assertThat(AuthValidator.validateFamilyName("آل محمّد")).isNull()
+        assertThat(AuthValidator.validateNickname("محمّد")).isNull()
+        assertThat(AuthValidator.validateNickname("\u0651\u064E")).isEqualTo(AuthValidationError.NicknameError.INVALID_CHARACTERS)
+    }
+
+    @Test
     fun `validateFamilyName returns INVALID_CHARACTERS for digits`() {
         assertThat(AuthValidator.validateFamilyName("Family 123")).isEqualTo(AuthValidationError.FamilyNameError.INVALID_CHARACTERS)
     }

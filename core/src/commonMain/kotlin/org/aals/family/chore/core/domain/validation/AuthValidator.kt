@@ -49,7 +49,7 @@ object AuthValidator {
             trimmed.isBlank() -> AuthValidationError.FamilyNameError.EMPTY
             trimmed.length < FAMILY_NAME_MIN_LENGTH -> AuthValidationError.FamilyNameError.TOO_SHORT
             trimmed.length > FAMILY_NAME_MAX_LENGTH -> AuthValidationError.FamilyNameError.TOO_LONG
-            !trimmed.all { it.isLetter() || it.isWhitespace() } -> AuthValidationError.FamilyNameError.INVALID_CHARACTERS
+            !trimmed.all { it.isLetterOrMark() || it.isWhitespace() } -> AuthValidationError.FamilyNameError.INVALID_CHARACTERS
             trimmed.none { it.isLetter() } -> AuthValidationError.FamilyNameError.INVALID_CHARACTERS
             else -> null
         }
@@ -62,7 +62,7 @@ object AuthValidator {
             trimmed.isBlank() -> AuthValidationError.NicknameError.EMPTY
             trimmed.length < NICKNAME_MIN_LENGTH -> AuthValidationError.NicknameError.TOO_SHORT
             trimmed.length > NICKNAME_MAX_LENGTH -> AuthValidationError.NicknameError.TOO_LONG
-            !trimmed.all { it.isLetter() } -> AuthValidationError.NicknameError.INVALID_CHARACTERS
+            !trimmed.all { it.isLetterOrMark() } -> AuthValidationError.NicknameError.INVALID_CHARACTERS
             trimmed.none { it.isLetter() } -> AuthValidationError.NicknameError.INVALID_CHARACTERS
             else -> null
         }

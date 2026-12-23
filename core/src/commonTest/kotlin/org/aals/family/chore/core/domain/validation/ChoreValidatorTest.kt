@@ -53,6 +53,11 @@ class ChoreValidatorTest {
     }
 
     @Test
+    fun `validateName accepts vowel marks`() {
+        assertThat(ChoreValidator.validateName("ترتيب الغُرفة 2")).isNull()
+    }
+
+    @Test
     fun `validateName returns null for name with numbers and letters`() {
         val result = ChoreValidator.validateName("Chore 101")
         assertThat(result).isNull()

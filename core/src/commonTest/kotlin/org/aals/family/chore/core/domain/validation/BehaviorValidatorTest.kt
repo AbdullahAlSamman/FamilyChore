@@ -18,6 +18,8 @@ class BehaviorValidatorTest {
         listOf("Rude", "كذب", "Helping others", "a".repeat(80), " Lies ").forEach {
             assertThat(BehaviorValidator.validateName(it)).isNull()
         }
+        listOf("كذّب", "تَعَاوُن", "मदद करना").forEach { assertThat(BehaviorValidator.validateName(it)).isNull() }
+        assertThat(BehaviorValidator.validateName("\u0651\u064E\u0651")).isEqualTo(NameError.INVALID_CHARACTERS)
         assertThat(BehaviorValidator.validateName("  ")).isEqualTo(NameError.EMPTY)
         assertThat(BehaviorValidator.validateName("ab ")).isEqualTo(NameError.TOO_SHORT)
         assertThat(BehaviorValidator.validateName("a".repeat(81))).isEqualTo(NameError.TOO_LONG)

@@ -36,7 +36,8 @@ object BehaviorValidator {
             trimmed.isEmpty() -> BehaviorValidationError.NameError.EMPTY
             trimmed.length < NAME_MIN_LENGTH -> BehaviorValidationError.NameError.TOO_SHORT
             trimmed.length > NAME_MAX_LENGTH -> BehaviorValidationError.NameError.TOO_LONG
-            !trimmed.all { it.isLetter() || it.isWhitespace() } -> BehaviorValidationError.NameError.INVALID_CHARACTERS
+            !trimmed.all { it.isLetterOrMark() || it.isWhitespace() } -> BehaviorValidationError.NameError.INVALID_CHARACTERS
+            trimmed.none { it.isLetter() } -> BehaviorValidationError.NameError.INVALID_CHARACTERS
             else -> null
         }
     }

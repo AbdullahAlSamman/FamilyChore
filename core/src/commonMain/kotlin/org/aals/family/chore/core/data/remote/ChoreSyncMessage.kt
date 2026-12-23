@@ -6,4 +6,5 @@ import org.aals.family.chore.core.data.remote.dto.ChoreDto
 sealed interface ChoreSyncMessage {
     data class ChoreChanged(val chore: ChoreDto) : ChoreSyncMessage
     data object LedgerChanged : ChoreSyncMessage
+    data object BehaviorsChanged : ChoreSyncMessage
 }

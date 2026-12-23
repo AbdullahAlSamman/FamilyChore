@@ -316,17 +316,20 @@ class ChoreRepositoryImplTest {
             """"status":"PENDING","assignedTo":"child1","createdBy":"parent1","createdAt":1,"updatedAt":1}"""
         assertThat(dataSource.decodeSyncFrame(valid)).isEqualTo(ChoreSyncMessage.ChoreChanged(dto))
         assertThat(dataSource.decodeSyncFrame("""{"event":"LEDGER_CHANGED"}""")).isEqualTo(ChoreSyncMessage.LedgerChanged)
+        assertThat(dataSource.decodeSyncFrame("""{"event":"BEHAVIORS_CHANGED"}""")).isEqualTo(ChoreSyncMessage.BehaviorsChanged)
     }
 
     @Test
-    fun `a ledger notice is passed on without touching the chores`() = runTest {
+    fun `ledger and behavior notices are passed on without touching the chores`() = runTest {
         dataSource.sessions += flow {
             emit(ChoreSyncMessage.LedgerChanged)
+            emit(ChoreSyncMessage.BehaviorsChanged)
             awaitCancellation()
         }
 
         repository.observeRemoteChanges("family1").test {
             assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
+            assertThat(awaitItem()).isEqualTo(RemoteChange.Behaviors)
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
@@ -334,11 +337,12 @@ class ChoreRepositoryImplTest {
     }
 
     @Test
-    fun `a reconnect reports a ledger change as one may have been missed`() = runTest {
+    fun `a reconnect reports ledger and behavior changes as one may have been missed`() = runTest {
         dataSource.sessions += flow { throw IllegalStateException("drop") }
 
         repository.observeRemoteChanges("family1").test {
             assertThat(awaitItem()).isEqualTo(RemoteChange.Ledger)
+            assertThat(awaitItem()).isEqualTo(RemoteChange.Behaviors)
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }

@@ -1,0 +1,22 @@
+package org.aals.family.chore.core.domain.repository
+
+import kotlinx.coroutines.flow.Flow
+import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.core.domain.util.Result
+
+/** The family's behavior list. Changes go to the server first and are never queued. */
+interface BehaviorRepository {
+    /** Behaviors that are not removed, oldest first. */
+    fun getBehaviors(familyId: String): Flow<List<BehaviorItem>>
+
+    /** Replaces the saved list with the server's; does nothing in single-device mode. */
+    suspend fun syncBehaviors(familyId: String): Result<Unit, DataError>
+
+    /** Safe to repeat with the same id after a lost response. */
+    suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError>
+    suspend fun updateBehavior(item: BehaviorItem): Result<Unit, DataError>
+
+    /** Hides the behavior; ledger entries keep their copy of it. */
+    suspend fun removeBehavior(familyId: String, behaviorId: String): Result<Unit, DataError>
+}

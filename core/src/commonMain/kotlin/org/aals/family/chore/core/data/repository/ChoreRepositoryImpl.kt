@@ -442,7 +442,9 @@ class ChoreRepositoryImpl(
                 syncChores(familyId).onFailure { error ->
                     logger.w { "Catch-up chore sync before reconnecting failed: $error" }
                 }
-                emit(RemoteChange.Ledger) // points recorded during the outage
+                // Recorded during the outage.
+                emit(RemoteChange.Ledger)
+                emit(RemoteChange.Behaviors)
             }
             var failure: Throwable? = null
             var serverLost = false
@@ -459,6 +461,7 @@ class ChoreRepositoryImpl(
                                 RemoteChange.Chore
                             }
                             ChoreSyncMessage.LedgerChanged -> RemoteChange.Ledger
+                            ChoreSyncMessage.BehaviorsChanged -> RemoteChange.Behaviors
                         }
                     }
                     // Only upstream errors: downstream errors and cancellation still propagate.

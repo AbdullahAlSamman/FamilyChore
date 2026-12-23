@@ -3,12 +3,15 @@ package org.aals.family.chore.core.data.repository
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import org.aals.family.chore.core.data.local.dao.BehaviorDao
 import org.aals.family.chore.core.data.local.dao.FamilyDao
 import org.aals.family.chore.core.data.local.dao.UserDao
 import org.aals.family.chore.core.data.local.entity.FamilyEntity
 import org.aals.family.chore.core.data.local.entity.UserEntity
+import org.aals.family.chore.core.data.mapper.toEntity
 import org.aals.family.chore.core.data.remote.PairingDataSource
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
+import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -17,6 +20,7 @@ import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
+import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.map
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.util.randomUUID
@@ -29,6 +33,8 @@ class AuthRepositoryImpl(
     private val tokenStorage: TokenStorage,
     private val userDao: UserDao,
     private val familyDao: FamilyDao,
+    private val behaviorDao: BehaviorDao,
+    private val timeProvider: TimeProvider,
     private val logger: Logger
 ) : AuthRepository {
 
@@ -49,6 +55,7 @@ class AuthRepositoryImpl(
             
             familyDao.upsertFamily(FamilyEntity(id = familyId, name = familyName))
             userDao.upsertUser(user.toEntity().copy(pin = hashedPin))
+            behaviorDao.upsertBehaviors(BehaviorDefaults.create(familyId, timeProvider.now()).map { it.toEntity() })
             
             tokenStorage.saveFamilyId(familyId)
             tokenStorage.saveUserId(userId)

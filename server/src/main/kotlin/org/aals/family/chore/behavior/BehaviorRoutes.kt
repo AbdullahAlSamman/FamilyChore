@@ -52,6 +52,7 @@ fun Route.behaviorRoutes(
                     call.respond(HttpStatusCode.Created, result.item.toDto())
                 }
                 is AddBehaviorResult.AlreadyAdded -> call.respond(result.item.toDto())
+                AddBehaviorResult.Removed -> call.respond(HttpStatusCode.NotFound, ErrorResponse("Behavior was removed"))
                 AddBehaviorResult.IdInUse -> call.respond(HttpStatusCode.Conflict, ErrorResponse("Behavior id already in use"))
             }
         }

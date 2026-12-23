@@ -64,6 +64,17 @@ class BehaviorPointsTest {
     }
 
     @Test
+    fun `an old deduction can be given back too but an old chore penalty cannot`() {
+        val old = deduction.copy(behaviorId = null, note = BehaviorDefaults.RUDENESS)
+        val giveBack = giveBackTransaction(old, "p1", null, 20L)!!
+
+        assertThat(giveBack.givesBack(old)).isTrue()
+        assertThat(giveBack.isBehaviorEntry).isTrue()
+        assertThat(BehaviorValidator.validateEntry(giveBack)).isEqualTo(emptyMap())
+        assertThat(giveBackTransaction(old.copy(note = "Dishes"), "p1", null, 20L)).isNull()
+    }
+
+    @Test
     fun `the defaults are valid - in order and have new ids each time`() {
         val first = BehaviorDefaults.create("f1", 100L)
         val second = BehaviorDefaults.create("f1", 100L)

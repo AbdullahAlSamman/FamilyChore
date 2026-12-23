@@ -35,13 +35,15 @@ class SqlBehaviorRepository : BehaviorRepository {
     }
 
     override suspend fun addBehavior(item: BehaviorItem, actorId: String): AddBehaviorResult = dbQuery {
-        val existing = BehaviorsTable.selectAll().where { BehaviorsTable.id eq item.id }.singleOrNull()?.toBehaviorItem()
+        val row = BehaviorsTable.selectAll().where { BehaviorsTable.id eq item.id }.singleOrNull()
+        val existing = row?.toBehaviorItem()
         when {
             existing == null -> {
                 insertBehavior(item, actorId)
                 AddBehaviorResult.Created(item)
             }
-            existing.familyId == item.familyId -> AddBehaviorResult.AlreadyAdded(existing)
+            existing.familyId == item.familyId ->
+                if (row[BehaviorsTable.isRemoved]) AddBehaviorResult.Removed else AddBehaviorResult.AlreadyAdded(existing)
             else -> {
                 Logger.w { "Behavior id ${item.id} belongs to another family; refused for family ${item.familyId}" }
                 AddBehaviorResult.IdInUse

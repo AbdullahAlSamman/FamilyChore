@@ -118,6 +118,16 @@ class BehaviorRoutesTest {
     }
 
     @Test
+    fun `a repeated create does not bring a removed behavior back`() = app {
+        val body = """{"id":"b1","name":"Sharing","points":5}"""
+        create(body)
+        behaviors.removeBehavior("f1", "b1", "p1")
+
+        assertEquals(HttpStatusCode.NotFound, create(body).status)
+        assertEquals(listOf("Lying"), list().map { it.name })
+    }
+
+    @Test
     fun `children and other families get 403`() = app {
         assertEquals(HttpStatusCode.Forbidden, client.get("/family/f1/behaviors") { bearerAuth(fixture.session("u1")) }.status)
         assertEquals(HttpStatusCode.Forbidden, client.get("/family/f1/behaviors") { bearerAuth(fixture.session("p2")) }.status)
@@ -142,6 +152,18 @@ class BehaviorRoutesTest {
         assertEquals(HttpStatusCode.OK, record(giveBack).status)
 
         assertEquals(listOf(giveBack, deduction), transactions.getTransactionsForUser("u1", "f1"))
+        assertEquals(0, fixture.families.getUser("u1")?.points)
+    }
+
+    @Test
+    fun `points from before behavior ids are given back once`() = app {
+        val old = Transaction("old", "f1", "u1", "p1", -10, TransactionType.PENALTY, 1L, "Rudeness")
+        record(old)
+        val giveBack = giveBackTransaction(old, "p1", null, 20L)!!
+
+        assertEquals(HttpStatusCode.Created, record(giveBack).status)
+        assertEquals(HttpStatusCode.OK, record(giveBack).status)
+        assertEquals(HttpStatusCode.BadRequest, record(giveBack.copy(note = "Politeness", id = "x")).status)
         assertEquals(0, fixture.families.getUser("u1")?.points)
     }
 

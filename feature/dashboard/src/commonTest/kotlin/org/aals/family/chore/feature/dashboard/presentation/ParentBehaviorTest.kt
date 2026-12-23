@@ -293,6 +293,17 @@ class ParentBehaviorTest {
     }
 
     @Test
+    fun `saving a new behavior again after another parent removed it says so`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(BehaviorAction.OpenAdd)
+        viewModel.onAction(BehaviorAction.OnNameChange("Sharing"))
+        behaviors.error = DataError.Network.NOT_FOUND
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+        assertThat(viewModel.dialog<BehaviorDialogState.Edit>().saveError.id()).isEqualTo(Res.string.behavior_gone_error)
+        assertThat(viewModel.role.behaviorItems).containsExactly(lying)
+    }
+
+    @Test
     fun `a behavior is removed after the confirmation`() = runTest {
         val viewModel = createViewModel()
         viewModel.onAction(BehaviorAction.OpenRemove(lying))

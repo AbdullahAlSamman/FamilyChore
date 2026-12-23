@@ -49,6 +49,7 @@ import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
+import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 
@@ -71,6 +72,7 @@ abstract class BaseDashboardViewModel<R : Any>(
     private val hardwareAvailabilityRepository: HardwareAvailabilityRepository,
     private val filterChoresForUser: FilterChoresForUserUseCase,
     private val pendingCounts: PendingCountsUseCase,
+    private val syncFamily: SyncFamilyUseCase,
     protected val logger: Logger,
     protected val timeProvider: TimeProvider,
 ) : ViewModel() {
@@ -160,7 +162,7 @@ abstract class BaseDashboardViewModel<R : Any>(
     protected open fun onDashboardLoaded() = Unit
 
     /** Collects what only this role shows; runs until the next load. */
-    protected open fun CoroutineScope.observeRoleData(user: User, isOffline: Boolean) = Unit
+    protected open fun CoroutineScope.observeRoleData(user: User) = Unit
 
     /** Another device changed the family's behavior list. */
     protected open suspend fun onRemoteBehaviorsChanged(familyId: String) = Unit
@@ -255,10 +257,10 @@ abstract class BaseDashboardViewModel<R : Any>(
 
             if (!isOffline) {
                 // Send changes queued earlier, e.g. just before the app was closed.
-                launch { sendQueuedChanges(user.familyId) }
+                launch { syncFamily(user.familyId) }
             }
 
-            observeRoleData(user, isOffline)
+            observeRoleData(user)
 
             val transactionFlow = if (user.role == UserRole.PARENT) {
                 transactionRepository.getTransactionsForFamily(user.familyId)
@@ -322,12 +324,6 @@ abstract class BaseDashboardViewModel<R : Any>(
         }
     }
 
-    /** Sends queued chore and transaction changes, then pulls both; failures stay queued. */
-    private suspend fun sendQueuedChanges(familyId: String) {
-        choreRepository.syncChores(familyId).onFailure { logger.w { "Chore sync on load failed: $it" } }
-        transactionRepository.syncTransactions(familyId).onFailure { logger.w { "Transaction sync on load failed: $it" } }
-    }
-
     /** Tells the user when the server refused a queued change of this family for good. */
     private fun observeRefusedChanges() {
         merge(choreRepository.refusedChanges, transactionRepository.refusedChanges)
@@ -340,13 +336,9 @@ abstract class BaseDashboardViewModel<R : Any>(
             .launchIn(viewModelScope)
     }
 
-    protected suspend fun triggerSyncFallback(familyId: String) {
-        val currentState = _state.value as? DashboardState.Success ?: return
-        if (currentState.shared.isServerReachable && !currentState.shared.isOfflineMode) {
-            choreRepository.syncChores(familyId).onFailure { error ->
-                logger.e { "Manual sync fallback failed: $error" }
-            }
-        }
+    /** After a change of this device: brings what the server made of it, also when the socket is down. */
+    protected suspend fun syncAfterChange(familyId: String) {
+        if (currentSuccess()?.shared?.isServerReachable == true) syncFamily(familyId)
     }
 
     /**

@@ -40,6 +40,7 @@ import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
 import org.aals.family.chore.core.domain.repository.SessionRepository
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.core.domain.util.LoggingInitializer
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.koin.core.module.dsl.bind
@@ -75,4 +76,5 @@ val coreModule = module {
     factoryOf(::ObserveConnectivityUseCase)
     factoryOf(::FilterChoresForUserUseCase)
     singleOf(::ChoreGenerationUseCase)
+    singleOf(::SyncFamilyUseCase)
 }

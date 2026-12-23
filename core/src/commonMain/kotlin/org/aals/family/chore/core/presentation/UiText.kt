@@ -21,8 +21,12 @@ sealed interface UiText {
     fun asString(): String {
         return when (this) {
             is DynamicString -> value
-            is StringResource -> stringResource(id, *args)
-            is PluralStringResource -> pluralStringResource(id, quantity, *args)
+            is StringResource -> stringResource(id, *args.resolved())
+            is PluralStringResource -> pluralStringResource(id, quantity, *args.resolved())
         }
     }
 }
+
+/** An argument may be a [UiText] itself, e.g. a translated name inside a sentence. */
+@Composable
+private fun Array<Any>.resolved(): Array<Any> = map { if (it is UiText) it.asString() else it }.toTypedArray()

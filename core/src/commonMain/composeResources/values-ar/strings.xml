@@ -59,7 +59,7 @@
     <string name="chore_active_days_missing_error">اختر يوماً واحداً على الأقل.</string>
     <string name="chore_create_failed">تعذر حفظ المهمة. حاول مرة أخرى.</string>
     <string name="pts">نقطة</string>
-    <string name="pts_count">%1$d نقطة</string>
+    <string name="pts_count">\u2066%1$d\u2069 نقطة</string>
 
     <!-- Server Discovery -->
     <string name="discovery_title">اكتشاف الخادم</string>
@@ -188,11 +188,47 @@
 
     <!-- Behavior -->
     <string name="behavior_title">إدارة السلوك</string>
-    <string name="behavior_award_to">منح لـ: %1$s</string>
     <string name="behavior_politeness">اللباقة</string>
     <string name="behavior_helping">مساعدة الآخرين</string>
     <string name="behavior_rudeness">الوقاحة</string>
     <string name="behavior_ignoring">تجاهل التعليمات</string>
+    <string name="behavior_btn_manage">إدارة</string>
+    <string name="behavior_btn_done">إنهاء</string>
+    <string name="behavior_btn_add">إضافة سلوك</string>
+    <string name="behavior_btn_give">تأكيد</string>
+    <string name="behavior_btn_give_back">تم التعويض</string>
+    <string name="behavior_btn_confirm_give_back">إعادة النقاط</string>
+    <string name="behavior_btn_remove">إزالة</string>
+    <string name="behavior_choose_child">اختر طفلاً أولاً.</string>
+    <string name="behavior_no_children">أضف طفلاً من تبويب العائلة أولاً.</string>
+    <string name="behavior_list_empty">لا توجد سلوكيات بعد. أضف أول سلوك.</string>
+    <string name="behavior_give_title">%1$s: %2$s</string>
+    <string name="behavior_give_back_title">تعويض عن الخطأ: %1$s</string>
+    <string name="behavior_give_back_body">النقاط المُعادة: %1$s (%2$s)</string>
+    <string name="behavior_note_label">ملاحظة (اختياري)</string>
+    <string name="behavior_note_hint">ستظهر هذه الملاحظة لـ %1$s.</string>
+    <string name="behavior_points_given">%1$s لـ %2$s</string>
+    <string name="behavior_add_title">سلوك جديد</string>
+    <string name="behavior_edit_title">تعديل السلوك</string>
+    <string name="behavior_remove_title">إزالة السلوك</string>
+    <string name="behavior_remove_body">هل تريد إزالة %1$s من القائمة؟ النقاط الممنوحة سابقاً تبقى في السجل.</string>
+    <string name="behavior_name_label">الاسم</string>
+    <string name="behavior_kind_good">جيد</string>
+    <string name="behavior_kind_bad">سيئ</string>
+    <string name="behavior_points_label">النقاط</string>
+    <string name="behavior_name_empty_error">أدخل اسماً.</string>
+    <string name="behavior_name_too_short_error">الاسم قصير جداً (3 أحرف على الأقل).</string>
+    <string name="behavior_name_too_long_error">الاسم طويل جداً (80 حرفاً كحد أقصى).</string>
+    <string name="behavior_name_invalid_error">استخدم الأحرف والمسافات فقط.</string>
+    <string name="behavior_note_too_long_error">الملاحظة طويلة جداً (400 حرف كحد أقصى).</string>
+    <string name="behavior_save_failed_error">لم يتم الحفظ. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="behavior_gone_error">لم يعد هذا السلوك موجوداً. أزاله أحد الوالدين.</string>
+    <string name="behavior_remove_failed_error">لم تتم الإزالة. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="behavior_history_title">سجل السلوك: %1$s</string>
+    <string name="behavior_history_empty">لا توجد نقاط سلوك بعد.</string>
+    <string name="behavior_latest_title">أحدث نقاط السلوك</string>
+    <string name="history_behavior_given_back">تعويض عن: %1$s</string>
+    <string name="history_points_given_back">أُعيدت النقاط</string>
 
     <!-- History & Transactions -->
     <string name="dashboard_points_label">نقاطك</string>

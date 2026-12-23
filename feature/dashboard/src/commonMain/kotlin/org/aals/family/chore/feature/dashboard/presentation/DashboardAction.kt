@@ -1,7 +1,6 @@
 package org.aals.family.chore.feature.dashboard.presentation
 
 import org.aals.family.chore.core.domain.model.AppLanguage
-import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 
@@ -11,7 +10,6 @@ sealed interface DashboardAction {
     /** Disconnected banner: check the server health now instead of waiting for the next poll. */
     data object RetryConnection : DashboardAction
     data class ChangeTab(val tab: DashboardTabRoute) : DashboardAction
-    data class AwardPoints(val targetUserId: String, val item: BehaviorItem) : ParentDashboardAction
     data class SelectAssignee(val userId: String) : ParentDashboardAction
     data object OpenAddChore : ParentDashboardAction
     data object DismissAddChore : ParentDashboardAction
@@ -97,7 +95,7 @@ internal const val NEW_CHORE_ID = "NEW_CHORE"
  */
 val DashboardAction.changesServerData: Boolean
     get() = when (this) {
-        is DashboardAction.AwardPoints,
+        is BehaviorAction -> changesBehaviorData
         DashboardAction.CreateChore,
         is DashboardAction.ApproveChore,
         is DashboardAction.DeclineChore,

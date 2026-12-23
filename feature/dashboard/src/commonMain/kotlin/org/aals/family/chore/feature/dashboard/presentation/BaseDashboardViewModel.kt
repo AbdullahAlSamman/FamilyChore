@@ -10,6 +10,7 @@ import familychore.core.generated.resources.connectivity_action_blocked
 import familychore.core.generated.resources.connectivity_back_online
 import familychore.core.generated.resources.dashboard_load_failed_error
 import familychore.core.generated.resources.dashboard_members_refresh_failed
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -158,6 +159,12 @@ abstract class BaseDashboardViewModel<R : Any>(
     /** Called after the user and members are loaded and the initial Success state is set. */
     protected open fun onDashboardLoaded() = Unit
 
+    /** Collects what only this role shows; runs until the next load. */
+    protected open fun CoroutineScope.observeRoleData(user: User, isOffline: Boolean) = Unit
+
+    /** Another device changed the family's behavior list. */
+    protected open suspend fun onRemoteBehaviorsChanged(familyId: String) = Unit
+
     /** The chores or the tab changed: a role updates what depends on the chores and the time of day. */
     protected open fun onChoresShown() = Unit
 
@@ -251,6 +258,8 @@ abstract class BaseDashboardViewModel<R : Any>(
                 launch { sendQueuedChanges(user.familyId) }
             }
 
+            observeRoleData(user, isOffline)
+
             val transactionFlow = if (user.role == UserRole.PARENT) {
                 transactionRepository.getTransactionsForFamily(user.familyId)
             } else {
@@ -299,6 +308,8 @@ abstract class BaseDashboardViewModel<R : Any>(
                 // failure here must never cancel the sibling Room collections or crash the app.
                 choreRepository.observeRemoteChanges(user.familyId)
                     .onEach { change -> logger.d { "Received remote change: $change" } }
+                    // Not in the pull below: conflate would drop one kind of notice for the other.
+                    .onEach { change -> if (change == RemoteChange.Behaviors) launch { onRemoteBehaviorsChanged(user.familyId) } }
                     .filter { it == RemoteChange.Ledger }
                     .conflate() // a slow pull must not hold up the socket
                     .onEach {

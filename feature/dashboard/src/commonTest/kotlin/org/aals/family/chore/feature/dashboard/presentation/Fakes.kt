@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.presentation.UiText
@@ -17,6 +18,7 @@ import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
+import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
@@ -117,6 +119,10 @@ class FakeAuthRepository : AuthRepository {
 class FakeTransactionRepository : TransactionRepository {
     var transactions = MutableStateFlow<List<Transaction>>(emptyList())
     val addedTransactions = mutableListOf<Transaction>()
+    /** When set, [addTransaction] suspends until completed, so tests can observe the saving state. */
+    var addGate: CompletableDeferred<Unit>? = null
+    /** When set, the server refuses each entry: an error and one [refused] change. */
+    var addError: DataError? = null
 
     override fun getTransactionsForUser(userId: String): Flow<List<Transaction>> = transactions
     override fun getTransactionsForFamily(familyId: String): Flow<List<Transaction>> = transactions
@@ -137,9 +143,38 @@ class FakeTransactionRepository : TransactionRepository {
         transaction: Transaction,
         awaits: org.aals.family.chore.core.domain.model.ChoreStatusConfirmation?
     ): Result<Unit, DataError> {
+        addGate?.await()
+        addError?.let {
+            refused.emit(org.aals.family.chore.core.domain.model.RefusedChange.PointsEntry(transaction.familyId, transaction.amount))
+            return Result.Error(it)
+        }
         awaits?.let { awaitedStatuses[transaction.id] = it }
         addedTransactions.add(transaction)
         transactions.value = transactions.value + transaction
+        return Result.Success(Unit)
+    }
+}
+
+class FakeBehaviorRepository : BehaviorRepository {
+    val behaviors = MutableStateFlow<List<BehaviorItem>>(emptyList())
+    var syncCount = 0
+    /** When set, every change fails with it. */
+    var error: DataError? = null
+
+    override fun getBehaviors(familyId: String): Flow<List<BehaviorItem>> = behaviors
+    override suspend fun syncBehaviors(familyId: String): Result<Unit, DataError> {
+        syncCount++
+        return Result.Success(Unit)
+    }
+    override suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError> = change { it + item }
+    override suspend fun updateBehavior(item: BehaviorItem): Result<Unit, DataError> =
+        change { list -> list.map { if (it.id == item.id) item else it } }
+    override suspend fun removeBehavior(familyId: String, behaviorId: String): Result<Unit, DataError> =
+        change { list -> list.filter { it.id != behaviorId } }
+
+    private fun change(edit: (List<BehaviorItem>) -> List<BehaviorItem>): Result<Unit, DataError> {
+        error?.let { return Result.Error(it) }
+        behaviors.value = edit(behaviors.value)
         return Result.Success(Unit)
     }
 }

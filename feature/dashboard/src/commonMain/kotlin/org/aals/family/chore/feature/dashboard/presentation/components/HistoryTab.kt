@@ -22,30 +22,46 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.dashboard_tab_history
+import familychore.core.generated.resources.history_points_given_back
 import familychore.core.generated.resources.transaction_type_bonus
 import familychore.core.generated.resources.transaction_type_chore
 import familychore.core.generated.resources.transaction_type_penalty
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
+import org.aals.family.chore.core.domain.model.User
+import org.aals.family.chore.core.domain.util.formatSyncTime
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
 
 @Composable
-fun HistoryTabContent(transactions: List<Transaction>) {
+fun HistoryTabContent(transactions: List<Transaction>, members: List<User>) {
+    val givenBack = transactions.givenBackIds()
     Column(modifier = Modifier.padding(16.dp)) {
         Text(
             stringResource(Res.string.dashboard_tab_history),
             style = MaterialTheme.typography.titleLarge
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(transactions) { transaction ->
-                TransactionItem(transaction)
+            items(transactions, key = { it.id }) { transaction ->
+                TransactionItem(transaction, members.nameOf(transaction.adminId), isGivenBack = transaction.id in givenBack)
             }
         }
     }
 }
 
+/** Ids of the deductions whose points were given back. */
+internal fun List<Transaction>.givenBackIds(): Set<String> = mapNotNull { it.revertsId }.toSet()
+
+internal fun List<User>.nameOf(userId: String?): String? = find { it.id == userId }?.nickname
+
 @Composable
-fun TransactionItem(transaction: Transaction) {
+fun TransactionItem(
+    transaction: Transaction,
+    /** Who gave or took the points; null if unknown. */
+    parentName: String?,
+    isGivenBack: Boolean = false,
+    action: @Composable () -> Unit = {}
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -64,13 +80,23 @@ fun TransactionItem(transaction: Transaction) {
                     TransactionType.BONUS -> stringResource(Res.string.transaction_type_bonus)
                     TransactionType.PENALTY -> stringResource(Res.string.transaction_type_penalty)
                 }
+                val time = leftToRight(formatSyncTime(transaction.timestamp, Clock.System.now().toEpochMilliseconds()))
                 Text(
-                    typeText,
+                    listOfNotNull(typeText, parentName, time).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall
                 )
+                transaction.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                if (isGivenBack) {
+                    Text(
+                        stringResource(Res.string.history_points_given_back),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                action()
             }
             Text(
-                "${if (transaction.amount > 0) "+" else ""}${transaction.amount}",
+                signedPoints(transaction.amount),
                 style = MaterialTheme.typography.titleLarge,
                 color = if (transaction.amount >= 0) Color.Green else Color.Red
             )

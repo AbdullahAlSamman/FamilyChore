@@ -60,6 +60,9 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `BEHAV-05` Empty list. S/M. Remove all behaviors, relaunch. Expected: "No behaviors yet. Add the first one." with Add behavior; the defaults do not come back.
 - `BEHAV-06` List from another device. M. A second parent session (curl) posts a behavior while the app is on Behavior. Expected: it appears without a refresh; a child session gets 403.
 - `BEHAV-07` Paused while disconnected. M. Open the give dialog, stop the server. Expected: Give, cards, Made up for it, Add, Edit and Remove are disabled; Cancel works; all back after the restart, nothing saved.
+- `BEHAV-08` Two parents edit one behavior. M. Open the edit form, rename the behavior in a second parent session (curl), change the points, save twice. Expected: first save "Another parent changed this behavior to ..." with the new name in the form and the typed points kept; second save stores both.
+- `BEHAV-09` List that cannot be loaded. M. First sign-in on a cleared app while `GET .../behaviors` fails. Expected: "The behaviors could not be loaded." with Try again, no Add behavior, also in Manage; after the server answers again, Try again shows the list.
+- `BEHAV-10` Chore named like a behavior. S/M. Add Chore with the name `helping others`. Expected: "This is the name of a behavior. ...", the form stays open, nothing is created.
 
 ## Navigation and lifecycle (NAV)
 - `NAV-01` Tab switch re-entry. S/M. Switch tabs and back during or after the flow under test. Expected: no dialog or action repeats by itself; state kept.

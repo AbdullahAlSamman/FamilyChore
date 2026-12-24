@@ -4,11 +4,11 @@ issue: 99
 title: "[Feat] Behavior management: child picker, notes, editable list, points given back"
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/99
 branch: feature/T99_behavior-management
-last_pass: 2026-12-23
-passes: 2
+last_pass: 2026-12-24
+passes: 3
 verdict: PASS
 modes: [single, multi]
-scenarios: [ONB-02, AUTH-01, BEHAV-03, T99-e, T99-f, T99-g]
+scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, CHORE-01, CHORE-02, REVIEW-01, BEHAV-01, BEHAV-03, BEHAV-05, BEHAV-08, BEHAV-09, BEHAV-10]
 findings: []
 ---
 
@@ -56,3 +56,22 @@ findings: []
 
 ### Not tested
 - Typing a name with vowel marks on the device: `adb` cannot type Arabic; unit tests only.
+
+## Pass 3 (2026-12-24): PASS
+
+- Commit `7868801` (uncommitted changes: yes, three fixes from the code review); device `Medium_Phone` API 37, debug build; modes single, multi
+- Gate: ticket ok, modes ok, permissions n/a (none touched), re-entry partial (relaunch only), smoke ok, l10n ok, logcat ok
+- Pre-flight: tests 1395, failures 0, errors 0, skipped 0 (core, feature/auth, feature/dashboard, app/shared on JVM and iOS simulator, feature/auth also on the Android host, server); assembleDebug and desktop compile ok. Rebuilt and reinstalled once for that button
+- Test changes: ChoreValidatorTest (1), BehaviorRepositoryImplTest (2), BehaviorRoutesTest (1), ChoreIconNameRoutesTest (1), ParentBehaviorTest (4); extended BehaviorDataSourceTest, SqlBehaviorRepositoryTest, DataRoutesAccessTest, ParentDashboardViewModelTest. Not unit testable: layout of the texts (screenshots)
+
+### Scenarios
+- ONB-01, ONB-02, AUTH-01, AUTH-02 PASS
+- BEHAV-08 PASS, multi, English and Arabic (43-conflict.png, 45-ar-conflict.png); in single mode an edit saves at once
+- BEHAV-09 PASS, multi, English and Arabic; failure made with a local proxy that answers 500 (42-try-again.png, 47-ar-failed.png)
+- BEHAV-10 PASS in both modes, English and Arabic (44-chore-name.png, 46-ar-chore-name.png); the server answers 400 `IS_BEHAVIOR`
+- BEHAV-05 PASS, multi: after all were removed and the list was loaded, the empty text and Add behavior show
+- BEHAV-01, BEHAV-03, CHORE-01, CHORE-02, REVIEW-01 PASS, multi
+
+### Not tested
+- "The behaviors are not loaded yet." on the device: the pull ends too fast to see it; unit test only.
+- The iOS and desktop apps themselves: Android only for this ticket; the shared tests ran on the iOS simulator.

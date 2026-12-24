@@ -24,6 +24,7 @@ import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.local.UsersTable
+import org.aals.family.chore.data.repository.SqlBehaviorRepository
 import org.aals.family.chore.data.repository.SqlChoreRepository
 import org.aals.family.chore.data.repository.SqlTransactionRepository
 import org.aals.family.chore.storage.local.LocalDiskFileStorage
@@ -76,7 +77,7 @@ class IdValidationRoutesTest {
                 choreRepository, fixture.families, sessions, LocalDiskFileStorage(File(testDir, "storage")),
                 ChoreScheduler(choreRepository, fixture.families, sessions)
             )
-            transactionRoutes(transactionRepository, fixture.families, sessions)
+            transactionRoutes(transactionRepository, fixture.families, SqlBehaviorRepository(), sessions)
         }
     }
 

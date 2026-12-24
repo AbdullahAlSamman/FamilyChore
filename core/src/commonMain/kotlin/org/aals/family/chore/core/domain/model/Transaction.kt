@@ -11,7 +11,14 @@ data class Transaction(
     val amount: Int,
     val type: TransactionType,
     val timestamp: Long,
-    val note: String? = null
+    /** What the points are for: the name of the chore or behavior at that moment. */
+    val note: String? = null,
+    /** Set for behavior points, null for chore points. */
+    val behaviorId: String? = null,
+    /** The parent's own words; the child can read them. */
+    val comment: String? = null,
+    /** The deduction whose points this entry gives back. */
+    val revertsId: String? = null
 )
 
 @Serializable

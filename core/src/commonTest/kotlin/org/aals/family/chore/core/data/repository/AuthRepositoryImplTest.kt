@@ -17,6 +17,10 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import io.ktor.client.engine.mock.respondOk
+import kotlinx.coroutines.flow.first
+import org.aals.family.chore.core.domain.model.BehaviorDefaults
+import org.aals.family.chore.core.domain.util.TimeProvider
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
@@ -47,6 +51,7 @@ class AuthRepositoryImplTest {
     private lateinit var tokenStorage: FakeTokenStorage
     private lateinit var userDao: FakeUserDao
     private lateinit var familyDao: FakeFamilyDao
+    private lateinit var behaviorDao: FakeBehaviorDao
     private val serverUrl = "http://localhost:8080"
     private val baseUrlProvider = object : BaseUrlProvider {
         override suspend fun getBaseUrl(): String = serverUrl
@@ -57,6 +62,7 @@ class AuthRepositoryImplTest {
         tokenStorage = FakeTokenStorage()
         userDao = FakeUserDao()
         familyDao = FakeFamilyDao()
+        behaviorDao = FakeBehaviorDao()
     }
 
     private fun createRepository(engine: MockEngine): AuthRepositoryImpl {
@@ -68,6 +74,8 @@ class AuthRepositoryImplTest {
             tokenStorage,
             userDao,
             familyDao,
+            behaviorDao,
+            object : TimeProvider { override fun now() = 100L },
             Logger.withTag("Test")
         )
     }
@@ -107,6 +115,17 @@ class AuthRepositoryImplTest {
         // The founder's PIN goes out hashed, never in plain text.
         assertThat(sentBody.contains("1234".toSha256())).isTrue()
         assertThat(sentBody.contains("\"1234\"")).isFalse()
+    }
+
+    @Test
+    fun `createFamily in offline mode saves the default behaviors`() = runTest {
+        tokenStorage.setOfflineMode(true)
+        repository = createRepository(MockEngine { respondOk() })
+
+        val result = repository.createFamily("The Smith", "Dad", "1234") as Result.Success
+
+        val saved = behaviorDao.getBehaviors(result.data.familyId).first()
+        assertThat(saved.map { it.name }).isEqualTo(BehaviorDefaults.names.toList())
     }
 
     @Test

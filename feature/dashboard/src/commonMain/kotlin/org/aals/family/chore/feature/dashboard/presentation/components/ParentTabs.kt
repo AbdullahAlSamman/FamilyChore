@@ -2,19 +2,6 @@ package org.aals.family.chore.feature.dashboard.presentation.components
 
 import androidx.compose.foundation.layout.FlowRow
 import org.aals.family.chore.core.domain.model.proofSubmissions
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.CardDefaults
-import androidx.compose.ui.text.style.TextAlign
-import familychore.core.generated.resources.behavior_title
-import familychore.core.generated.resources.behavior_award_to
-import familychore.core.generated.resources.behavior_politeness
-import familychore.core.generated.resources.behavior_helping
-import familychore.core.generated.resources.behavior_rudeness
-import familychore.core.generated.resources.behavior_ignoring
-import org.aals.family.chore.core.domain.model.BehaviorItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -479,77 +466,6 @@ fun FamilyMemberCard(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun BehaviorTabContent(
-    state: DashboardState.Success<ParentRoleState>,
-    onAction: (DashboardAction) -> Unit
-) {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-            stringResource(Res.string.behavior_title),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Text(
-            stringResource(Res.string.behavior_award_to, state.shared.familyMembers.find { it.id == state.role.selectedAssigneeId }?.nickname ?: ""),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        
-        Spacer(modifier = Modifier.size(16.dp))
-        
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 16.dp)
-        ) {
-            items(state.role.behaviorItems) { item ->
-                BehaviorCard(item = item, enabled = state.shared.canModify && state.role.selectedAssigneeId != null) {
-                    state.role.selectedAssigneeId?.let { userId ->
-                        onAction(DashboardAction.AwardPoints(userId, item))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun BehaviorCard(item: BehaviorItem, enabled: Boolean = true, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (item.points >= 0) 
-                MaterialTheme.colorScheme.secondaryContainer 
-            else 
-                MaterialTheme.colorScheme.errorContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val localizedName = when(item.id) {
-                "1" -> stringResource(Res.string.behavior_politeness)
-                "2" -> stringResource(Res.string.behavior_helping)
-                "3" -> stringResource(Res.string.behavior_rudeness)
-                "4" -> stringResource(Res.string.behavior_ignoring)
-                else -> item.name
-            }
-            Text(
-                localizedName,
-                style = MaterialTheme.typography.titleSmall,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                "${if (item.points > 0) "+" else ""}${item.points}",
-                style = MaterialTheme.typography.titleLarge
-            )
         }
     }
 }

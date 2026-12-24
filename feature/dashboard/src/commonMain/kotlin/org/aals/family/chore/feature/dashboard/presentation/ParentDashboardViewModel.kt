@@ -13,6 +13,7 @@ import familychore.core.generated.resources.member_pin_change_success
 import familychore.core.generated.resources.picture_updated_success
 import familychore.core.generated.resources.time_window_invalid_error
 import familychore.core.generated.resources.due_date_past_error
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -26,17 +27,16 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.domain.model.AppLanguage
-import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
 import org.aals.family.chore.core.domain.model.PairingToken
 import org.aals.family.chore.core.domain.model.Recurrence
-import org.aals.family.chore.core.domain.model.Transaction
-import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
+import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
@@ -61,7 +61,6 @@ import org.aals.family.chore.core.domain.validation.AuthValidator
 import org.aals.family.chore.core.domain.validation.ChoreValidator
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.core.presentation.toUiText
-import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentOverviewRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ParentTabRoute
@@ -81,6 +80,7 @@ class ParentDashboardViewModel(
     choreGenerationUseCase: ChoreGenerationUseCase,
     appPreferences: AppPreferencesRepository,
     private val profilePictureRepository: ProfilePictureRepository,
+    private val behaviorRepository: BehaviorRepository,
     hardwareAvailabilityRepository: HardwareAvailabilityRepository,
     filterChoresForUser: FilterChoresForUserUseCase,
     pendingCounts: PendingCountsUseCase,
@@ -104,6 +104,16 @@ class ParentDashboardViewModel(
 
     // Before init: loading the dashboard already uses it.
     private var missedJob: Job? = null
+    private val behaviorHandler = ParentBehaviorHandler(
+        behaviorRepository = behaviorRepository,
+        transactionRepository = transactionRepository,
+        timeProvider = timeProvider,
+        logger = logger,
+        scope = { viewModelScope },
+        current = { currentSuccess() },
+        update = { change -> updateRole(change) },
+        showMessage = { _events.send(DashboardEvent.ShowMessage(it)) },
+    )
 
     init {
         startDashboard()
@@ -112,7 +122,11 @@ class ParentDashboardViewModel(
     override fun initialRole(user: User, familyMembers: List<User>, previous: ParentRoleState?): ParentRoleState =
         ParentRoleState(
             selectedAssigneeId = selectAssignee(previous?.selectedAssigneeId, familyMembers),
-            behaviorItems = BehaviorDefaults.defaultItems,
+            behaviorChildId = behaviorHandler.selectChild(previous?.behaviorChildId, familyMembers),
+            behaviorItems = previous?.behaviorItems ?: emptyList(),
+            behaviorListStatus = previous?.behaviorListStatus ?: BehaviorListStatus.NOT_LOADED,
+            isManagingBehaviors = previous?.isManagingBehaviors ?: false,
+            behaviorDialog = previous?.behaviorDialog ?: BehaviorDialogState.Closed,
             addChore = previous?.addChore ?: AddChoreState.Closed,
             addMemberForm = previous?.addMemberForm ?: AddMemberFormState(),
             inviteQrContent = previous?.inviteQrContent,
@@ -120,7 +134,7 @@ class ParentDashboardViewModel(
             memberPictures = previous?.memberPictures ?: emptyMap(),
         )
 
-    /** The child new chores and behavior points go to, never a parent; null while the family has no child. */
+    /** The child new chores go to, never a parent; null while the family has no child. */
     private fun selectAssignee(previousId: String?, familyMembers: List<User>): String? {
         // An empty list means the members could not be loaded: keep the choice.
         if (familyMembers.isEmpty()) return previousId
@@ -136,6 +150,18 @@ class ParentDashboardViewModel(
         // Refresh local profile pictures (local-only, not on the server model)
         loadMemberPictures()
     }
+
+    override fun CoroutineScope.observeRoleData(user: User, isOffline: Boolean) {
+        behaviorRepository.getBehaviors(user.familyId)
+            .onEach { items -> updateRole { it.copy(behaviorItems = items) } }
+            .launchIn(this)
+        behaviorRepository.getListStatus(user.familyId)
+            .onEach { status -> updateRole { it.copy(behaviorListStatus = status) } }
+            .launchIn(this)
+        if (!isOffline) launch { behaviorHandler.sync(user.familyId) }
+    }
+
+    override suspend fun onRemoteBehaviorsChanged(familyId: String) = behaviorHandler.sync(familyId)
 
     override fun onChoresShown() {
         val now = timeProvider.now()
@@ -162,7 +188,7 @@ class ParentDashboardViewModel(
                 updateRole { it.copy(selectedAssigneeId = action.userId) }
                 updateAddChoreForm { it.copy(assigneeError = null) }
             }
-            is DashboardAction.AwardPoints -> awardPoints(action.targetUserId, action.item)
+            is BehaviorAction -> behaviorHandler.handle(action)
             DashboardAction.OpenAddChore -> updateRole {
                 if (it.addChore is AddChoreState.Closed) it.copy(addChore = AddChoreState.Open()) else it
             }
@@ -731,28 +757,6 @@ class ParentDashboardViewModel(
     private suspend fun showChorePoints(chore: Chore, newStatus: ChoreStatus, parentId: String) {
         val points = chorePointsTransaction(chore, newStatus, parentId, timeProvider.now()) ?: return
         transactionRepository.addTransaction(points, ChoreStatusConfirmation(chore.id, newStatus))
-    }
-
-    private fun awardPoints(targetUserId: String, item: BehaviorItem) {
-        val currentState = _state.value as? DashboardState.Success ?: return
-        viewModelScope.launch {
-            val now = timeProvider.now()
-            val transaction = Transaction(
-                id = randomUUID(),
-                familyId = currentState.shared.user.familyId,
-                userId = targetUserId,
-                adminId = currentState.shared.user.id,
-                amount = item.points,
-                type = if (item.points >= 0) TransactionType.BONUS else TransactionType.PENALTY,
-                timestamp = now,
-                note = item.name
-            )
-
-            transactionRepository.addTransaction(transaction)
-                .onFailure { error ->
-                    logger.e { "Failed to award points: $error" }
-                }
-        }
     }
 
     private companion object {

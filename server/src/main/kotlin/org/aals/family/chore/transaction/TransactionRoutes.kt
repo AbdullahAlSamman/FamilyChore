@@ -15,11 +15,13 @@ import org.aals.family.chore.auth.requireSession
 import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.ValidationErrorDto
+import org.aals.family.chore.domain.repository.BehaviorRepository
 import org.aals.family.chore.domain.repository.FamilyRepository
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.domain.repository.AddTransactionResult
 import org.aals.family.chore.domain.repository.TransactionRepository
+import org.aals.family.chore.core.domain.validation.BehaviorValidator
 import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.validation.validateIdFields
 import co.touchlab.kermit.Logger
@@ -27,6 +29,7 @@ import co.touchlab.kermit.Logger
 fun Route.transactionRoutes(
     transactionRepository: TransactionRepository,
     familyRepository: FamilyRepository,
+    behaviorRepository: BehaviorRepository,
     sessionManager: ChoreSessionManager,
 ) = authenticate(AUTH_BEARER) {
     route("/{familyId}/transactions") {
@@ -61,17 +64,25 @@ fun Route.transactionRoutes(
                     "familyId" to transaction.familyId,
                     "userId" to transaction.userId
                 ),
-                optional = mapOf("adminId" to transaction.adminId)
+                optional = mapOf(
+                    "adminId" to transaction.adminId,
+                    "behaviorId" to transaction.behaviorId,
+                    "revertsId" to transaction.revertsId
+                )
             )
-            if (idErrors.isNotEmpty()) {
+            // A 500 instead of 400 would keep the entry queued in the app and block those behind it.
+            val entryErrors = BehaviorValidator.validateEntry(transaction)
+                .map { (field, error) -> ValidationErrorDto(field, error.toString(), "Invalid $field") }
+            val errors = idErrors + entryErrors
+            if (errors.isNotEmpty()) {
                 // The id is client input and over the limit here: log a bounded prefix and its length, not all of it.
                 Logger.w {
                     "Rejected transaction ${transaction.id.take(IdValidator.MAX_LENGTH)}… (${transaction.id.length} chars) " +
-                        "for family $familyId: ${idErrors.joinToString { "${it.field}=${it.errorCode}" }}"
+                        "for family $familyId: ${errors.joinToString { "${it.field}=${it.errorCode}" }}"
                 }
                 return@post call.respond(
                     HttpStatusCode.BadRequest,
-                    ErrorResponse("Validation failed", validationErrors = idErrors)
+                    ErrorResponse("Validation failed", validationErrors = errors)
                 )
             }
             if (familyRepository.getUser(transaction.userId)?.familyId != familyId) {
@@ -84,6 +95,17 @@ fun Route.transactionRoutes(
                     )
                 )
             }
+            val behaviorId = transaction.behaviorId
+            if (behaviorId != null && !behaviorRepository.belongsToFamily(behaviorId, familyId)) {
+                Logger.w { "Rejected transaction ${transaction.id} for family $familyId: behavior $behaviorId is not in the family" }
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        "Validation failed",
+                        validationErrors = listOf(ValidationErrorDto("behaviorId", "NOT_IN_FAMILY", "Behavior is not in this family"))
+                    )
+                )
+            }
             // Idempotent: a retry with the same id gets 200 without a second points change.
             // The approving parent is the caller, never an id taken from the body.
             when (transactionRepository.addTransaction(transaction.copy(adminId = caller.userId))) {
@@ -92,6 +114,13 @@ fun Route.transactionRoutes(
                     call.respond(HttpStatusCode.Created)
                 }
                 AddTransactionResult.AlreadyRecorded -> call.respond(HttpStatusCode.OK)
+                AddTransactionResult.NoSuchDeduction -> call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        "Validation failed",
+                        validationErrors = listOf(ValidationErrorDto("revertsId", "NO_SUCH_DEDUCTION", "No matching deduction"))
+                    )
+                )
                 AddTransactionResult.IdInUse ->
                     call.respond(HttpStatusCode.Conflict, ErrorResponse("Transaction id already in use"))
             }

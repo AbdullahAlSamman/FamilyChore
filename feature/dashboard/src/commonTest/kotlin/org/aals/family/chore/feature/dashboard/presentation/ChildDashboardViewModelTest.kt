@@ -25,7 +25,7 @@ import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.presentation.UiText
-import org.aals.family.chore.feature.dashboard.domain.model.BehaviorDefaults
+import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.BehaviorRoute
@@ -308,7 +308,9 @@ class ChildDashboardViewModelTest {
         choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING_APPROVAL))
         val viewModel = createViewModel()
 
-        viewModel.onAction(DashboardAction.AwardPoints("child2", BehaviorDefaults.defaultItems.first()))
+        viewModel.onAction(BehaviorAction.OpenGive(BehaviorItem("b1", "family1", "Kindness", 5, 1L)))
+        viewModel.onAction(BehaviorAction.ConfirmGive)
+        viewModel.onAction(BehaviorAction.SaveBehavior)
         viewModel.onAction(DashboardAction.ApproveChore("c1"))
 
         assertThat(transactionRepository.addedTransactions.size).isEqualTo(0)

@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.TimeZone
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
+import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
@@ -54,6 +55,7 @@ class DashboardDisconnectedTest {
     private lateinit var connectivityRepository: FakeConnectivityRepository
     private lateinit var tokenStorage: FakeTokenStorage
     private lateinit var timeProvider: FakeTimeProvider
+    private lateinit var behaviorRepository: FakeBehaviorRepository
 
     private val parent = User("parent1", "family1", "Parent", UserRole.PARENT)
     private val child = User("child1", "family1", "Alice", UserRole.CHILD, 100)
@@ -67,6 +69,7 @@ class DashboardDisconnectedTest {
         connectivityRepository = FakeConnectivityRepository()
         tokenStorage = FakeTokenStorage()
         timeProvider = FakeTimeProvider()
+        behaviorRepository = FakeBehaviorRepository()
         authRepository.familyMembers = mutableListOf(parent, child)
         tokenStorage.isOfflineMode.value = false
     }
@@ -87,6 +90,7 @@ class DashboardDisconnectedTest {
             choreGenerationUseCase = ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
             appPreferences = AppPreferencesRepositoryImpl(tokenStorage),
             profilePictureRepository = FakeProfilePictureRepository(),
+            behaviorRepository = behaviorRepository,
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
             hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
@@ -218,6 +222,44 @@ class DashboardDisconnectedTest {
         }
         assertThat(choreRepository.chores.value.single().status).isEqualTo(ChoreStatus.PENDING_APPROVAL)
         assertThat(transactionRepository.addedTransactions).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun `behavior changes are blocked while disconnected`() = runTest {
+        val item = BehaviorItem("b1", "family1", "Lying", -5, 1L)
+        val viewModel = parentViewModel()
+        viewModel.onAction(BehaviorAction.OpenGive(item))
+        connectivityRepository.isServerReachable.value = false
+
+        val blocked = listOf(
+            BehaviorAction.ConfirmGive, BehaviorAction.OpenGive(item), BehaviorAction.OpenGiveBack("t1"), BehaviorAction.ConfirmGiveBack,
+            BehaviorAction.OpenAdd, BehaviorAction.OpenEdit(item), BehaviorAction.OpenRemove(item),
+            BehaviorAction.SaveBehavior, BehaviorAction.ConfirmRemove
+        )
+        viewModel.events.test {
+            blocked.forEach {
+                viewModel.onAction(it)
+                assertThat(awaitItem()).isMessage(Res.string.connectivity_action_blocked)
+            }
+        }
+        assertThat(transactionRepository.addedTransactions).isEqualTo(emptyList())
+        // Closing the dialog and looking at a child still work.
+        viewModel.onAction(BehaviorAction.DismissDialog)
+        assertThat(viewModel.success().role.behaviorDialog).isEqualTo(BehaviorDialogState.Closed)
+    }
+
+    @Test
+    fun `a behavior notice pulls the list and leaves the ledger alone`() = runTest {
+        val remote = MutableSharedFlow<RemoteChange>()
+        choreRepository.remoteChanges = remote
+        parentViewModel()
+        val behaviorSyncs = behaviorRepository.syncCount
+        val ledgerSyncs = transactionRepository.syncCount
+
+        remote.emit(RemoteChange.Behaviors)
+
+        assertThat(behaviorRepository.syncCount).isEqualTo(behaviorSyncs + 1)
+        assertThat(transactionRepository.syncCount).isEqualTo(ledgerSyncs)
     }
 
     @Test

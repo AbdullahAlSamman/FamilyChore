@@ -19,6 +19,7 @@ import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
 import org.aals.family.chore.core.domain.model.RefusedChange
+import org.aals.family.chore.core.domain.usecase.giveBackTransaction
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 import kotlin.test.BeforeTest
@@ -120,6 +121,56 @@ class TransactionRepositoryImplTest {
         assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("early", "late"))
         assertThat(dao.rows.values.map { it.syncState }.toSet()).isEqualTo(setOf(SyncState.SYNCED.name))
         assertThat(dataSource.getCalls).isEqualTo(1)
+    }
+
+    private val deduction = Transaction(
+        "d1", "f1", "u1", "p1", -5, TransactionType.PENALTY, 10L, "Lying", behaviorId = "b1", comment = "About homework"
+    )
+    private val giveBack = giveBackTransaction(deduction, "p1", null, 20L)!!
+
+    @Test
+    fun `behavior details survive saving and sending`() = runTest {
+        repository.addTransaction(deduction)
+
+        assertThat(dao.rows.getValue("d1").toDomain()).isEqualTo(deduction)
+        assertThat(dataSource.pushedTransactions.single()).isEqualTo(deduction)
+    }
+
+    @Test
+    fun `points given back wait until their deduction is sent`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(deduction)
+        dataSource.addError = null
+        dataSource.pushedTransactions.clear()
+
+        assertThat(repository.addTransaction(giveBack)).isEqualTo(Result.Success(Unit))
+        assertThat(dataSource.pushedTransactions).isEqualTo(emptyList())
+
+        repository.syncTransactions("f1")
+        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("d1", giveBack.id))
+    }
+
+    @Test
+    fun `points given back by another parent wait for the deduction's own parent`() = runTest {
+        dataSource.addError = DataError.Network.SERVICE_UNAVAILABLE
+        repository.addTransaction(deduction)
+        dataSource.addError = null
+        dataSource.pushedTransactions.clear()
+        tokenStorage.signIn("p2")
+
+        repository.addTransaction(giveBack.copy(adminId = "p2"))
+        repository.syncTransactions("f1")
+
+        assertThat(dataSource.pushedTransactions).isEqualTo(emptyList())
+        assertThat(dao.rows.getValue(giveBack.id).syncState).isEqualTo(SyncState.PENDING_CREATE.name)
+    }
+
+    @Test
+    fun `points given back for a sent deduction are sent at once`() = runTest {
+        repository.addTransaction(deduction)
+        repository.addTransaction(giveBack)
+
+        assertThat(dataSource.pushedTransactions.map { it.id }).isEqualTo(listOf("d1", giveBack.id))
     }
 
     @Test

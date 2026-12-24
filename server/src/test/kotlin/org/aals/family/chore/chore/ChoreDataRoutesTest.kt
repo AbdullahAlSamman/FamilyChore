@@ -39,6 +39,7 @@ import org.aals.family.chore.data.local.ChoreAuditTable
 import org.aals.family.chore.data.local.ChoreProofsTable
 import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.TransactionsTable
+import org.aals.family.chore.data.repository.SqlBehaviorRepository
 import org.aals.family.chore.data.repository.SqlChoreRepository
 import org.aals.family.chore.data.repository.SqlTransactionRepository
 import org.aals.family.chore.storage.local.LocalDiskFileStorage
@@ -110,7 +111,7 @@ class ChoreDataRoutesTest {
             routing {
                 choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions))
                 photoProofRoutes(chores, sessions, storage)
-                transactionRoutes(transactions, fixture.families, sessions)
+                transactionRoutes(transactions, fixture.families, SqlBehaviorRepository(), sessions)
             }
         }
         block()

@@ -2,6 +2,8 @@ package org.aals.family.chore.data.repository
 
 import kotlinx.coroutines.runBlocking
 import org.aals.family.chore.core.domain.model.UserRole
+import org.aals.family.chore.data.local.BehaviorAuditTable
+import org.aals.family.chore.data.local.BehaviorsTable
 import org.aals.family.chore.data.local.FamiliesTable
 import org.aals.family.chore.data.local.PinsTable
 import org.aals.family.chore.data.local.UsersTable
@@ -35,7 +37,7 @@ class SqlFamilyRepositoryTest {
         )
 
         transaction {
-            SchemaUtils.create(FamiliesTable, UsersTable, PinsTable)
+            SchemaUtils.create(FamiliesTable, UsersTable, PinsTable, BehaviorsTable, BehaviorAuditTable)
         }
         repository = SqlFamilyRepository()
     }

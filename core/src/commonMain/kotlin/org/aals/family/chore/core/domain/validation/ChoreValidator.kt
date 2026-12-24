@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.domain.validation
 
+import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.util.Error
 
@@ -7,7 +8,7 @@ import org.aals.family.chore.core.domain.util.Error
  * Validation rules for chore fields.
  *
  * Rules (CLAUDE.md "Validation"):
- * - `name`: letters (any language) + numbers (+ spaces), max 80, at least one letter.
+ * - `name`: letters (any language) + numbers (+ spaces), max 80, at least one letter, no name of a default behavior.
  * - `points`: integer, > 0 and <= 1000.
  * - `penalty`: integer, 0 (none) to 1000.
  * - `activeDays`: ISO days 1-7; a weekly chore needs at least one.
@@ -19,7 +20,8 @@ sealed interface ChoreValidationError : Error {
         EMPTY,
         TOO_SHORT,
         TOO_LONG,
-        INVALID_CHARACTERS
+        INVALID_CHARACTERS,
+        IS_BEHAVIOR
     }
     enum class PointsError : ChoreValidationError {
         INVALID_NUMBER,
@@ -60,15 +62,17 @@ object ChoreValidator {
     private const val PRESET_PREFIX = "bundled:"
     private const val NAME_MIN_LENGTH = 3
 
-    /** Validates a chore name: letters/numbers (+ spaces), 3-80 length, at least one letter. */
+    /** Validates a chore name: letters/numbers (+ spaces), 3-80 length, at least one letter, no default behavior. */
     fun validateName(name: String): ChoreValidationError.NameError? {
         val trimmedName = name.trim()
         return when {
             trimmedName.isBlank() -> ChoreValidationError.NameError.EMPTY
             trimmedName.length < NAME_MIN_LENGTH -> ChoreValidationError.NameError.TOO_SHORT
             trimmedName.length > NAME_MAX_LENGTH -> ChoreValidationError.NameError.TOO_LONG
-            !trimmedName.all { it.isLetterOrDigit() || it.isWhitespace() } -> ChoreValidationError.NameError.INVALID_CHARACTERS
+            !trimmedName.all { it.isLetterOrMark() || it.isDigit() || it.isWhitespace() } -> ChoreValidationError.NameError.INVALID_CHARACTERS
             trimmedName.none { it.isLetter() && !it.isWhitespace() } -> ChoreValidationError.NameError.INVALID_CHARACTERS // at least one letter
+            // Ledger entries without a behavior id are told apart by these names.
+            BehaviorDefaults.names.any { it.equals(trimmedName, ignoreCase = true) } -> ChoreValidationError.NameError.IS_BEHAVIOR
             else -> null
         }
     }

@@ -29,7 +29,7 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 ## Validation (SSOT in `core:domain/validation`, shared by clients + server)
 - Validators return errors inheriting `core.domain.util.Error`; map to `UiText` in `ValidationMappers.kt`. Validate on field change + on submit.
 - Server mirrors validation: failure = 400 + structured `ErrorResponse`; client `SafeCall` maps to `DataError.Network.VALIDATION_ERROR`.
-- Letter fields accept Unicode letters of any language.
+- Letter fields accept Unicode letters of any language and the marks written on them, such as Arabic vowel marks (`isLetterOrMark`).
 
 | Field | Allowed | Max | Notes |
 | --- | --- | --- | --- |
@@ -37,10 +37,13 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 | `parentNickname` | letters | 40 | >=1 letter |
 | `nickname` | letters | 40 | >=1 letter |
 | `pin` | digits | 8 | length 4-8 |
-| `choreName` | letters + digits | 80 | >=1 letter/digit |
+| `choreName` | letters + digits | 80 | >=1 letter/digit; not the name of a default behavior (`BehaviorDefaults`, any case) |
 | `chorePoints` | integer | n/a | >0 and <=1000 |
 | `penalty` | integer | n/a | 0-1000, default 0; only for a chore with a time window |
 | `activeDays` | ISO days 1-7 | 7 | no day twice; weekly chore: >=1 day (`validateActiveDays`) |
+| `behaviorName` | letters + spaces | 80 | length 3-80, trimmed |
+| `behaviorPoints` | integer | n/a | >0 and <=1000; stored negative for a bad behavior |
+| `behaviorComment` | any | 400 | optional note on behavior points; the child sees it |
 | `manualUrl` | IPv4:port | n/a | e.g. `192.168.1.2:2222` |
 | `id` (chore, transaction, user, family) | any, generated | 50 | non-blank; `IdValidator`; new ids `randomUUID()` |
 | `iconName` | preset key, file name or device path | 4096 | optional; `ChoreValidator.validateIconName`; a preset change takes only `bundled:<preset>`, or `bundled:` to remove (`validatePresetIcon`) |

@@ -52,6 +52,7 @@
     <string name="chore_name_too_short_error">اسم المهمة قصير جداً (3 أحرف على الأقل)</string>
     <string name="chore_name_too_long_error">اسم المهمة طويل جداً (80 حرفاً كحد أقصى)</string>
     <string name="chore_name_invalid_error">يجب أن يحتوي اسم المهمة على أحرف وأرقام فقط</string>
+    <string name="chore_name_is_behavior_error">هذا اسم سلوك. اختر اسماً آخر للمهمة.</string>
     <string name="chore_points_negative_error">النقاط لا يمكن أن تكون سالبة</string>
     <string name="chore_points_zero_error">يجب أن تكون النقاط أكبر من الصفر</string>
     <string name="chore_points_too_high_error">النقاط مرتفعة جداً (1000 كحد أقصى)</string>

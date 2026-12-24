@@ -21,6 +21,7 @@ import familychore.core.generated.resources.chore_active_days_missing_error
 import familychore.core.generated.resources.chore_assignee_missing_error
 import familychore.core.generated.resources.chore_name_empty_error
 import familychore.core.generated.resources.chore_name_invalid_error
+import familychore.core.generated.resources.chore_name_is_behavior_error
 import familychore.core.generated.resources.chore_name_too_long_error
 import familychore.core.generated.resources.chore_name_too_short_error
 import familychore.core.generated.resources.chore_points_negative_error
@@ -52,6 +53,7 @@ fun ChoreValidationError.NameError.toUiText(): UiText {
         ChoreValidationError.NameError.TOO_SHORT -> UiText.StringResource(Res.string.chore_name_too_short_error)
         ChoreValidationError.NameError.TOO_LONG -> UiText.StringResource(Res.string.chore_name_too_long_error)
         ChoreValidationError.NameError.INVALID_CHARACTERS -> UiText.StringResource(Res.string.chore_name_invalid_error)
+        ChoreValidationError.NameError.IS_BEHAVIOR -> UiText.StringResource(Res.string.chore_name_is_behavior_error)
     }
 }
 

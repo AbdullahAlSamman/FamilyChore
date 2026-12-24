@@ -73,12 +73,12 @@ class ChoreIconNameRoutesTest {
         }
     }
 
-    private suspend fun ApplicationTestBuilder.createChore(id: String, iconName: String) =
+    private suspend fun ApplicationTestBuilder.createChore(id: String, iconName: String, name: String = "Dishes") =
         client.post("/family/f1/chores") {
             bearerAuth(fixture.session("p1"))
             contentType(ContentType.Application.Json)
             setBody(
-                """{"id":"$id","familyId":"f1","name":"Dishes","description":null,"points":10,""" +
+                """{"id":"$id","familyId":"f1","name":"$name","description":null,"points":10,""" +
                     """"assignedTo":"u1","createdBy":"p1","iconName":"$iconName"}"""
             )
         }
@@ -107,6 +107,18 @@ class ChoreIconNameRoutesTest {
         assertEquals(HttpStatusCode.BadRequest, refused.status)
         assertTrue(refused.bodyAsText().contains("iconName"))
         assertNull(runBlocking { repository.getChoreById(overCap) })
+    }
+
+    @Test
+    fun `a chore named like a default behavior is refused with 400`() = testApplication {
+        setUpRoutes()
+        val id = UUID.randomUUID().toString()
+
+        val refused = createChore(id, "bundled:broom", name = "Helping others")
+
+        assertEquals(HttpStatusCode.BadRequest, refused.status)
+        assertTrue(refused.bodyAsText().contains("IS_BEHAVIOR"))
+        assertNull(runBlocking { repository.getChoreById(id) })
     }
 
     @Test

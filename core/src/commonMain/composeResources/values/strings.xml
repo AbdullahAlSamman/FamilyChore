@@ -52,6 +52,7 @@
     <string name="chore_name_too_short_error">Chore name is too short (min 3 chars)</string>
     <string name="chore_name_too_long_error">Chore name is too long (max 80 chars)</string>
     <string name="chore_name_invalid_error">Chore name must contain letters and numbers only</string>
+    <string name="chore_name_is_behavior_error">This is the name of a behavior. Choose another name for the chore.</string>
     <string name="chore_points_negative_error">Points cannot be negative</string>
     <string name="chore_points_zero_error">Points must be greater than zero</string>
     <string name="chore_points_too_high_error">Points too high (max 1000)</string>

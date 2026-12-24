@@ -3,7 +3,12 @@ package org.aals.family.chore.core.data.repository
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.aals.family.chore.core.data.local.dao.BehaviorDao
@@ -14,6 +19,7 @@ import org.aals.family.chore.core.data.remote.dto.BehaviorDto
 import org.aals.family.chore.core.data.remote.dto.CreateBehaviorRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateBehaviorRequest
 import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
@@ -29,26 +35,44 @@ class BehaviorRepositoryImpl(
     /** Keeps a pull that started before a change from writing the old list after it. */
     private val mutex = Mutex()
 
+    /** By family id. */
+    private val pulls = MutableStateFlow<Map<String, BehaviorListStatus>>(emptyMap())
+
     override fun getBehaviors(familyId: String): Flow<List<BehaviorItem>> =
         behaviorDao.getBehaviors(familyId).map { entities -> entities.map { it.toBehaviorItem() } }
 
+    override fun getListStatus(familyId: String): Flow<BehaviorListStatus> = flow {
+        if (isOffline()) {
+            emit(BehaviorListStatus.LOADED)
+        } else {
+            emitAll(pulls.map { it[familyId] ?: BehaviorListStatus.NOT_LOADED }.distinctUntilChanged())
+        }
+    }
+
     override suspend fun syncBehaviors(familyId: String): Result<Unit, DataError> = mutex.withLock {
         if (isOffline()) return@withLock Result.Success(Unit)
-        try {
-            when (val result = behaviorDataSource.getBehaviors(familyId)) {
-                is Result.Error -> result
-                is Result.Success -> {
-                    behaviorDao.replaceFamilyBehaviors(familyId, result.data.map { it.toEntity() })
-                    Result.Success(Unit)
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Returned, not thrown: a failed write must not end the live updates that call this.
-            logger.e(e) { "Behavior sync of family $familyId failed" }
-            Result.Error(DataError.Local.UNKNOWN)
+        val result = pull(familyId)
+        pulls.update {
+            val isKnown = result is Result.Success || it[familyId] == BehaviorListStatus.LOADED
+            it + (familyId to if (isKnown) BehaviorListStatus.LOADED else BehaviorListStatus.FAILED)
         }
+        result
+    }
+
+    private suspend fun pull(familyId: String): Result<Unit, DataError> = try {
+        when (val result = behaviorDataSource.getBehaviors(familyId)) {
+            is Result.Error -> result
+            is Result.Success -> {
+                behaviorDao.replaceFamilyBehaviors(familyId, result.data.map { it.toEntity() })
+                Result.Success(Unit)
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Returned, not thrown: a failed write must not end the live updates that call this.
+        logger.e(e) { "Behavior sync of family $familyId failed" }
+        Result.Error(DataError.Local.UNKNOWN)
     }
 
     override suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError> = mutex.withLock {

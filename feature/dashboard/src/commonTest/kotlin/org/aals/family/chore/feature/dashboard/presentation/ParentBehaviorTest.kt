@@ -31,6 +31,7 @@ import kotlinx.coroutines.test.setMain
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
@@ -348,6 +349,30 @@ class ParentBehaviorTest {
         assertThat(form.saveError.id()).isEqualTo(Res.string.behavior_save_failed_error)
         assertThat(form.stored).isEqualTo(lying)
         assertThat(behaviors.behaviors.value.single().name).isEqualTo("Fibbing")
+    }
+
+    @Test
+    fun `an empty list offers to add only once it was loaded`() = runTest {
+        behaviors.behaviors.value = emptyList()
+        behaviors.listStatus.value = BehaviorListStatus.NOT_LOADED
+        val viewModel = createViewModel()
+        viewModel.onAction(BehaviorAction.ToggleManaging)
+        assertThat(viewModel.role.canAddBehavior).isFalse()
+
+        behaviors.listStatus.value = BehaviorListStatus.FAILED
+        assertThat(viewModel.role.behaviorListStatus).isEqualTo(BehaviorListStatus.FAILED)
+        assertThat(viewModel.role.canAddBehavior).isFalse()
+        val syncs = behaviors.syncCount
+        viewModel.onAction(BehaviorAction.ReloadList)
+        assertThat(behaviors.syncCount).isEqualTo(syncs + 1)
+
+        behaviors.listStatus.value = BehaviorListStatus.LOADED
+        assertThat(viewModel.role.canAddBehavior).isTrue()
+
+        behaviors.behaviors.value = listOf(lying)
+        assertThat(viewModel.role.canAddBehavior).isTrue()
+        viewModel.onAction(BehaviorAction.ToggleManaging)
+        assertThat(viewModel.role.canAddBehavior).isFalse()
     }
 
     @Test

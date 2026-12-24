@@ -36,15 +36,19 @@ import familychore.core.generated.resources.behavior_btn_add
 import familychore.core.generated.resources.behavior_btn_done
 import familychore.core.generated.resources.behavior_btn_give_back
 import familychore.core.generated.resources.behavior_btn_manage
+import familychore.core.generated.resources.behavior_btn_try_again
 import familychore.core.generated.resources.behavior_choose_child
 import familychore.core.generated.resources.behavior_edit_title
 import familychore.core.generated.resources.behavior_history_empty
 import familychore.core.generated.resources.behavior_history_title
 import familychore.core.generated.resources.behavior_list_empty
+import familychore.core.generated.resources.behavior_list_failed
+import familychore.core.generated.resources.behavior_list_not_loaded
 import familychore.core.generated.resources.behavior_no_children
 import familychore.core.generated.resources.behavior_remove_title
 import familychore.core.generated.resources.behavior_title
 import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.isBehaviorDeduction
@@ -76,7 +80,19 @@ internal fun BehaviorTabContent(
             fullWidth("children") { ChildPicker(children, child?.id, onAction) }
         }
         if (role.behaviorItems.isEmpty()) {
-            fullWidth("empty") { Text(stringResource(Res.string.behavior_list_empty), style = MaterialTheme.typography.bodyMedium) }
+            val text = when {
+                role.behaviorListStatus == BehaviorListStatus.LOADED -> Res.string.behavior_list_empty
+                role.behaviorListStatus == BehaviorListStatus.FAILED || state.shared.isDisconnected -> Res.string.behavior_list_failed
+                else -> Res.string.behavior_list_not_loaded
+            }
+            fullWidth("empty") { Text(stringResource(text), style = MaterialTheme.typography.bodyMedium) }
+            if (role.behaviorListStatus == BehaviorListStatus.FAILED) {
+                fullWidth("reload") {
+                    FilledTonalButton(onClick = { onAction(BehaviorAction.ReloadList) }, enabled = canModify) {
+                        Text(stringResource(Res.string.behavior_btn_try_again))
+                    }
+                }
+            }
         }
         items(role.behaviorItems, key = { "behavior-${it.id}" }) { item ->
             if (role.isManagingBehaviors) {
@@ -85,7 +101,7 @@ internal fun BehaviorTabContent(
                 BehaviorCard(item, enabled = canModify && child != null) { onAction(BehaviorAction.OpenGive(item)) }
             }
         }
-        if (role.isManagingBehaviors || role.behaviorItems.isEmpty()) {
+        if (role.canAddBehavior) {
             fullWidth("add") {
                 FilledTonalButton(onClick = { onAction(BehaviorAction.OpenAdd) }, enabled = canModify) {
                     Icon(Icons.Default.Add, contentDescription = null)

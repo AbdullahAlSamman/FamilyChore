@@ -47,6 +47,7 @@ internal class ParentBehaviorHandler(
         when (action) {
             is BehaviorAction.SelectChild -> update { it.copy(behaviorChildId = action.userId) }
             BehaviorAction.ToggleManaging -> update { it.copy(isManagingBehaviors = !it.isManagingBehaviors) }
+            BehaviorAction.ReloadList -> current()?.shared?.user?.familyId?.let { scope().launch { sync(it) } }
             BehaviorAction.DismissDialog -> update {
                 if (it.behaviorDialog.isSaving) it else it.copy(behaviorDialog = BehaviorDialogState.Closed)
             }

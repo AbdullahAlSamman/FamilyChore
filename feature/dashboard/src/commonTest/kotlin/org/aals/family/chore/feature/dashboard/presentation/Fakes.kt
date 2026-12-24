@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.presentation.UiText
@@ -161,8 +162,10 @@ class FakeBehaviorRepository : BehaviorRepository {
     /** When set, every change fails with it. */
     var error: DataError? = null
     var syncError: DataError? = null
+    val listStatus = MutableStateFlow(BehaviorListStatus.LOADED)
 
     override fun getBehaviors(familyId: String): Flow<List<BehaviorItem>> = behaviors
+    override fun getListStatus(familyId: String): Flow<BehaviorListStatus> = listStatus
     override suspend fun syncBehaviors(familyId: String): Result<Unit, DataError> {
         syncCount++
         return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)

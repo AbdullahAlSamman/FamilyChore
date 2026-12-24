@@ -203,6 +203,9 @@
     <string name="behavior_choose_child">Choose a child first.</string>
     <string name="behavior_no_children">Add a child in the Family tab first.</string>
     <string name="behavior_list_empty">No behaviors yet. Add the first one.</string>
+    <string name="behavior_list_not_loaded">The behaviors are not loaded yet.</string>
+    <string name="behavior_list_failed">The behaviors could not be loaded.</string>
+    <string name="behavior_btn_try_again">Try again</string>
     <string name="behavior_give_title">%1$s: %2$s</string>
     <string name="behavior_give_back_title">%1$s made up for it</string>
     <string name="behavior_give_back_body">Points given back: %1$s (%2$s)</string>

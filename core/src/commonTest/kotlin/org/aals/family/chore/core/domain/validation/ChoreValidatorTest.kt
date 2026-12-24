@@ -1,5 +1,6 @@
 package org.aals.family.chore.core.domain.validation
 
+import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.Recurrence
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -7,6 +8,15 @@ import assertk.assertions.isNull
 import kotlin.test.Test
 
 class ChoreValidatorTest {
+
+    @Test
+    fun `a chore cannot be named like a default behavior`() {
+        BehaviorDefaults.names.forEach {
+            assertThat(ChoreValidator.validateName(it)).isEqualTo(ChoreValidationError.NameError.IS_BEHAVIOR)
+        }
+        assertThat(ChoreValidator.validateName(" helping OTHERS ")).isEqualTo(ChoreValidationError.NameError.IS_BEHAVIOR)
+        assertThat(ChoreValidator.validateName("Helping others cook")).isNull()
+    }
 
     // --- validateName ---
 

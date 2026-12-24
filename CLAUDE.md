@@ -37,7 +37,7 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 | `parentNickname` | letters | 40 | >=1 letter |
 | `nickname` | letters | 40 | >=1 letter |
 | `pin` | digits | 8 | length 4-8 |
-| `choreName` | letters + digits | 80 | >=1 letter/digit |
+| `choreName` | letters + digits | 80 | >=1 letter/digit; not the name of a default behavior (`BehaviorDefaults`, any case) |
 | `chorePoints` | integer | n/a | >0 and <=1000 |
 | `penalty` | integer | n/a | 0-1000, default 0; only for a chore with a time window |
 | `activeDays` | ISO days 1-7 | 7 | no day twice; weekly chore: >=1 day (`validateActiveDays`) |

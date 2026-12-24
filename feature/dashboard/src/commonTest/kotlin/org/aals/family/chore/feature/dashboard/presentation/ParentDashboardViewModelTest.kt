@@ -538,7 +538,7 @@ class ParentDashboardViewModelTest {
 
     @Test
     fun `an invalid name keeps the form open with what was typed`() = runTest {
-        listOf("", "123", "a!b").forEach { name ->
+        listOf("", "123", "a!b", "Helping others").forEach { name ->
             fillAddChore(name = name)
             viewModel.onAction(DashboardAction.CreateChore)
 

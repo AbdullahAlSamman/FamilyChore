@@ -413,7 +413,7 @@ class DataRoutesAccessTest {
             client.patch("/family/f1/behaviors/b1") {
                 bearerAuth(parent)
                 contentType(ContentType.Application.Json)
-                setBody("""{"name":"Sharing","points":8}""")
+                setBody("""{"name":"Sharing","points":8,"seenName":"Sharing","seenPoints":5}""")
             }
             assertEquals(expected, nextEvent())
             client.delete("/family/f1/behaviors/b1") { bearerAuth(parent) }

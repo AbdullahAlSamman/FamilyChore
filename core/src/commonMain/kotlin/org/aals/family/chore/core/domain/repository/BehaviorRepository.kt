@@ -15,7 +15,9 @@ interface BehaviorRepository {
 
     /** Safe to repeat with the same id after a lost response. */
     suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError>
-    suspend fun updateBehavior(item: BehaviorItem): Result<Unit, DataError>
+
+    /** [seen] is the behavior as the parent opened it; `CONFLICT` if another parent changed it since. */
+    suspend fun updateBehavior(item: BehaviorItem, seen: BehaviorItem): Result<Unit, DataError>
 
     /** Hides the behavior; ledger entries keep their copy of it. */
     suspend fun removeBehavior(familyId: String, behaviorId: String): Result<Unit, DataError>

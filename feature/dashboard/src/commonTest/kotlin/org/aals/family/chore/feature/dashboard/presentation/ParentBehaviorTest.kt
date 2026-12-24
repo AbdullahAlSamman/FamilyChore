@@ -5,12 +5,14 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.behavior_changed_error
 import familychore.core.generated.resources.behavior_gone_error
 import familychore.core.generated.resources.behavior_name_invalid_error
 import familychore.core.generated.resources.behavior_note_too_long_error
@@ -290,6 +292,62 @@ class ParentBehaviorTest {
         viewModel.onAction(BehaviorAction.SaveBehavior)
         assertThat(behaviors.syncCount).isEqualTo(syncs + 1)
         assertThat(viewModel.dialog<BehaviorDialogState.Edit>().saveError.id()).isEqualTo(Res.string.behavior_gone_error)
+    }
+
+    @Test
+    fun `points typed over another parent's rename need a second save and keep the new name`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(BehaviorAction.OpenEdit(lying))
+        viewModel.onAction(BehaviorAction.OnPointsChange("8"))
+        val renamed = lying.copy(name = "Not telling the truth")
+        behaviors.behaviors.value = listOf(renamed)
+
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+
+        val form = viewModel.dialog<BehaviorDialogState.Edit>()
+        assertThat(form.saveError.id()).isEqualTo(Res.string.behavior_changed_error)
+        assertThat(form.stored).isEqualTo(renamed)
+        assertThat(form.points).isEqualTo("8")
+        assertThat(form.isSaving).isFalse()
+        assertThat(behaviors.behaviors.value).containsExactly(renamed)
+
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+        assertThat(behaviors.behaviors.value).containsExactly(renamed.copy(points = -8))
+        assertThat(viewModel.role.behaviorDialog).isEqualTo(BehaviorDialogState.Closed)
+    }
+
+    @Test
+    fun `a name typed over another parent's points takes the new points and sign`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(BehaviorAction.OpenEdit(lying))
+        viewModel.onAction(BehaviorAction.OnNameChange("Honesty"))
+        behaviors.behaviors.value = listOf(lying.copy(points = 20))
+
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+
+        val form = viewModel.dialog<BehaviorDialogState.Edit>()
+        assertThat(form.name).isEqualTo("Honesty")
+        assertThat(form.points).isEqualTo("20")
+        assertThat(form.isPositive).isTrue()
+
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+        assertThat(behaviors.behaviors.value).containsExactly(lying.copy(name = "Honesty", points = 20))
+    }
+
+    @Test
+    fun `a refused edit stays refused while the new values cannot be loaded`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onAction(BehaviorAction.OpenEdit(lying))
+        viewModel.onAction(BehaviorAction.OnPointsChange("8"))
+        behaviors.behaviors.value = listOf(lying.copy(name = "Fibbing"))
+        behaviors.syncError = DataError.Network.NO_INTERNET
+
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+
+        val form = viewModel.dialog<BehaviorDialogState.Edit>()
+        assertThat(form.saveError.id()).isEqualTo(Res.string.behavior_save_failed_error)
+        assertThat(form.stored).isEqualTo(lying)
+        assertThat(behaviors.behaviors.value.single().name).isEqualTo("Fibbing")
     }
 
     @Test

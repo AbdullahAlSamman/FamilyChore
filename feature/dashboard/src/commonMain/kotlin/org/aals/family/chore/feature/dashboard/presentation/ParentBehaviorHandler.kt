@@ -2,11 +2,13 @@ package org.aals.family.chore.feature.dashboard.presentation
 
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.behavior_changed_error
 import familychore.core.generated.resources.behavior_gone_error
 import familychore.core.generated.resources.behavior_points_given
 import familychore.core.generated.resources.behavior_remove_failed_error
 import familychore.core.generated.resources.behavior_save_failed_error
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.model.Transaction
@@ -18,6 +20,7 @@ import org.aals.family.chore.core.domain.usecase.behaviorTransaction
 import org.aals.family.chore.core.domain.usecase.giveBackTransaction
 import org.aals.family.chore.core.domain.usecase.isBehaviorDeduction
 import org.aals.family.chore.core.domain.util.DataError
+import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
@@ -25,6 +28,7 @@ import org.aals.family.chore.core.domain.util.randomUUID
 import org.aals.family.chore.core.domain.validation.BehaviorValidator
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.core.presentation.toUiText
+import org.aals.family.chore.feature.dashboard.presentation.components.behaviorName
 import org.aals.family.chore.feature.dashboard.presentation.components.signedPoints
 import kotlin.math.abs
 
@@ -176,17 +180,38 @@ internal class ParentBehaviorHandler(
         )
         update { it.copy(behaviorDialog = form.copy(isSaving = true)) }
         scope().launch {
-            val result = if (form.stored == null) behaviorRepository.addBehavior(item) else behaviorRepository.updateBehavior(item)
+            val seen = form.stored
+            val result = if (seen == null) behaviorRepository.addBehavior(item) else behaviorRepository.updateBehavior(item, seen)
             result
                 .onSuccess { update { it.copy(behaviorDialog = BehaviorDialogState.Closed) } }
                 .onFailure { error ->
                     logger.e { "Behavior ${item.id} not saved: $error" }
-                    val isGone = error == DataError.Network.NOT_FOUND
-                    val message = if (isGone) Res.string.behavior_gone_error else Res.string.behavior_save_failed_error
-                    update { it.copy(behaviorDialog = form.copy(saveError = UiText.StringResource(message))) }
-                    if (isGone) sync(item.familyId)
+                    val failed = when (error) {
+                        DataError.Network.CONFLICT -> showOtherChange(form, item.familyId)
+                        DataError.Network.NOT_FOUND -> form.copy(saveError = UiText.StringResource(Res.string.behavior_gone_error))
+                        else -> form.copy(saveError = UiText.StringResource(Res.string.behavior_save_failed_error))
+                    }
+                    update { it.copy(behaviorDialog = failed) }
+                    if (error == DataError.Network.NOT_FOUND) sync(item.familyId)
                 }
         }
+    }
+
+    /** The form over the values another parent saved meanwhile. What was typed stays, so saving again is a choice. */
+    private suspend fun showOtherChange(form: BehaviorDialogState.Edit, familyId: String): BehaviorDialogState.Edit {
+        if (behaviorRepository.syncBehaviors(familyId) is Result.Error) {
+            return form.copy(saveError = UiText.StringResource(Res.string.behavior_save_failed_error))
+        }
+        val saved = behaviorRepository.getBehaviors(familyId).first().find { it.id == form.id }
+            ?: return form.copy(saveError = UiText.StringResource(Res.string.behavior_gone_error))
+        val seen = form.stored
+        val hasOwnPoints = seen == null || form.isPositive != seen.isPositive || form.points.trim().toIntOrNull() != abs(seen.points)
+        return form.copy(
+            stored = saved,
+            isPositive = if (hasOwnPoints) form.isPositive else saved.isPositive,
+            points = if (hasOwnPoints) form.points else abs(saved.points).toString(),
+            saveError = UiText.StringResource(Res.string.behavior_changed_error, arrayOf(behaviorName(saved.name), signedPoints(saved.points)))
+        )
     }
 
     private fun removeBehavior() {

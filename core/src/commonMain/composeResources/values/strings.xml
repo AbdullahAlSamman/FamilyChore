@@ -224,6 +224,7 @@
     <string name="behavior_note_too_long_error">The note is too long (max 400 characters).</string>
     <string name="behavior_save_failed_error">Not saved. Check the connection and try again.</string>
     <string name="behavior_gone_error">This behavior no longer exists. Another parent removed it.</string>
+    <string name="behavior_changed_error">Another parent changed this behavior to %1$s (%2$s). Check the values and save again.</string>
     <string name="behavior_remove_failed_error">Not removed. Check the connection and try again.</string>
     <string name="behavior_history_title">Behavior history: %1$s</string>
     <string name="behavior_history_empty">No behavior points yet.</string>

@@ -81,6 +81,10 @@ class BehaviorRoutesTest {
     private suspend fun ApplicationTestBuilder.create(body: String, user: String = "p1", family: String = "f1") =
         client.post("/family/$family/behaviors") { bearerAuth(fixture.session(user)); contentType(ContentType.Application.Json); setBody(body) }
 
+    private suspend fun ApplicationTestBuilder.change(body: String) = client.patch("/family/f1/behaviors/b1") {
+        bearerAuth(fixture.session("p1")); contentType(ContentType.Application.Json); setBody(body)
+    }
+
     private suspend fun ApplicationTestBuilder.record(entry: Transaction) =
         client.post("/f1/transactions") {
             bearerAuth(fixture.session("p1")); contentType(ContentType.Application.Json); setBody(Json.encodeToString(Transaction.serializer(), entry))
@@ -97,15 +101,26 @@ class BehaviorRoutesTest {
         assertEquals(HttpStatusCode.Created, create("""{"id":"b1","name":" Sharing toys ","points":5}""").status)
         assertEquals(listOf("Lying" to -5, "Sharing toys" to 5), list().map { it.name to it.points })
 
-        val changed = client.patch("/family/f1/behaviors/b1") {
-            bearerAuth(fixture.session("p1")); contentType(ContentType.Application.Json); setBody("""{"name":"Sharing","points":8}""")
-        }
-        assertEquals(HttpStatusCode.OK, changed.status)
+        assertEquals(HttpStatusCode.OK, change("""{"name":"Sharing","points":8,"seenName":"Sharing toys","seenPoints":5}""").status)
         assertEquals(listOf("Lying" to -5, "Sharing" to 8), list().map { it.name to it.points })
 
         assertEquals(HttpStatusCode.NoContent, client.delete("/family/f1/behaviors/b1") { bearerAuth(fixture.session("p1")) }.status)
         assertEquals(HttpStatusCode.NotFound, client.delete("/family/f1/behaviors/b1") { bearerAuth(fixture.session("p1")) }.status)
         assertEquals(listOf("Lying"), list().map { it.name })
+    }
+
+    @Test
+    fun `an edit of outdated values gets 409 - its repeat and an edit of the new values do not`() = app {
+        create("""{"id":"b1","name":"Sharing","points":5}""")
+        val rename = """{"name":"Sharing toys","points":5,"seenName":"Sharing","seenPoints":5}"""
+        assertEquals(HttpStatusCode.OK, change(rename).status)
+        assertEquals(HttpStatusCode.OK, change(rename).status)
+
+        assertEquals(HttpStatusCode.Conflict, change("""{"name":"Sharing","points":8,"seenName":"Sharing","seenPoints":5}""").status)
+        assertEquals(listOf("Lying" to -5, "Sharing toys" to 5), list().map { it.name to it.points })
+
+        assertEquals(HttpStatusCode.OK, change("""{"name":"Sharing toys","points":8,"seenName":"Sharing toys","seenPoints":5}""").status)
+        assertEquals(listOf("Lying" to -5, "Sharing toys" to 8), list().map { it.name to it.points })
     }
 
     @Test

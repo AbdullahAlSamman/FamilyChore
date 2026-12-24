@@ -10,6 +10,8 @@ import org.aals.family.chore.data.local.BehaviorsTable
 import org.aals.family.chore.data.local.FamiliesTable
 import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.local.UsersTable
+import org.aals.family.chore.domain.repository.BehaviorValues
+import org.aals.family.chore.domain.repository.UpdateBehaviorResult
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
@@ -21,7 +23,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class SqlBehaviorRepositoryTest {
 
@@ -98,8 +99,13 @@ class SqlBehaviorRepositoryTest {
     fun `every change is audited with its actor and old values`() = runBlocking {
         val item = repository.getBehaviors(families.createFamily("Smiths").id).first()
 
-        repository.updateBehavior(item.familyId, item.id, "Kindness", 12, "p1")
-        repository.updateBehavior(item.familyId, item.id, "Kindness", 12, "p1")
+        val seen = BehaviorValues(item.name, item.points)
+        repeat(2) { repository.updateBehavior(item.familyId, item.id, BehaviorValues("Kindness", 12), seen, "p1") }
+        // Outdated: refused, so not audited.
+        assertEquals(
+            UpdateBehaviorResult.ChangedMeanwhile,
+            repository.updateBehavior(item.familyId, item.id, BehaviorValues("Manners", 10), seen, "p2")
+        )
         repository.removeBehavior(item.familyId, item.id, "p2")
 
         assertEquals(
@@ -113,7 +119,8 @@ class SqlBehaviorRepositoryTest {
         val item = repository.getBehaviors(families.createFamily("Smiths").id).first()
         val other = families.createFamily("Joneses").id
 
-        assertNull(repository.updateBehavior(other, item.id, "Kindness", 12, "p2"))
+        val seen = BehaviorValues(item.name, item.points)
+        assertEquals(UpdateBehaviorResult.NotFound, repository.updateBehavior(other, item.id, BehaviorValues("Kindness", 12), seen, "p2"))
         assertEquals(false, repository.removeBehavior(other, item.id, "p2"))
         assertEquals(item, repository.getBehaviors(item.familyId).first())
     }

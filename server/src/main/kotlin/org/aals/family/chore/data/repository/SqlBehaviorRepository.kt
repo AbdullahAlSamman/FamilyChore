@@ -10,6 +10,8 @@ import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
 import org.aals.family.chore.data.local.FamiliesTable
 import org.aals.family.chore.domain.repository.AddBehaviorResult
 import org.aals.family.chore.domain.repository.BehaviorRepository
+import org.aals.family.chore.domain.repository.BehaviorValues
+import org.aals.family.chore.domain.repository.UpdateBehaviorResult
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -54,20 +56,27 @@ class SqlBehaviorRepository : BehaviorRepository {
     override suspend fun updateBehavior(
         familyId: String,
         behaviorId: String,
-        name: String,
-        points: Int,
+        new: BehaviorValues,
+        seen: BehaviorValues,
         actorId: String
-    ): BehaviorItem? = dbQuery {
-        val old = findActive(familyId, behaviorId) ?: return@dbQuery null
-        val new = old.copy(name = name, points = points)
-        if (new != old) {
-            BehaviorsTable.update({ BehaviorsTable.id eq behaviorId }) {
-                it[BehaviorsTable.name] = name
-                it[BehaviorsTable.points] = points
+    ): UpdateBehaviorResult = dbQuery {
+        val old = findActive(familyId, behaviorId) ?: return@dbQuery UpdateBehaviorResult.NotFound
+        val changed = old.copy(name = new.name, points = new.points)
+        when {
+            changed == old -> UpdateBehaviorResult.Updated(old)
+            BehaviorValues(old.name, old.points) != seen -> {
+                Logger.w { "Behavior $behaviorId (family $familyId) changed since $actorId opened it; edit refused" }
+                UpdateBehaviorResult.ChangedMeanwhile
             }
-            recordBehaviorAudit(new, actorId, BehaviorAuditAction.CHANGED, "${old.name} (${old.points}) -> $name ($points)")
+            else -> {
+                BehaviorsTable.update({ BehaviorsTable.id eq behaviorId }) {
+                    it[name] = new.name
+                    it[points] = new.points
+                }
+                recordBehaviorAudit(changed, actorId, BehaviorAuditAction.CHANGED, "${old.name} (${old.points}) -> ${new.name} (${new.points})")
+                UpdateBehaviorResult.Updated(changed)
+            }
         }
-        new
     }
 
     override suspend fun removeBehavior(familyId: String, behaviorId: String, actorId: String): Boolean = dbQuery {

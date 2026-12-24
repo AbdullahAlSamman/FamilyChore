@@ -12,11 +12,25 @@ interface BehaviorRepository {
 
     suspend fun addBehavior(item: BehaviorItem, actorId: String): AddBehaviorResult
 
-    /** The changed behavior, or null if the family has no such behavior. */
-    suspend fun updateBehavior(familyId: String, behaviorId: String, name: String, points: Int, actorId: String): BehaviorItem?
+    /** Changes the behavior only if it still is as [seen]; a repeated change counts as done. */
+    suspend fun updateBehavior(familyId: String, behaviorId: String, new: BehaviorValues, seen: BehaviorValues, actorId: String): UpdateBehaviorResult
 
     /** False if the family has no such behavior. */
     suspend fun removeBehavior(familyId: String, behaviorId: String, actorId: String): Boolean
+}
+
+/** What a parent can edit. */
+data class BehaviorValues(val name: String, val points: Int)
+
+sealed interface UpdateBehaviorResult {
+    /** Also for a retry, when the values were already saved. */
+    data class Updated(val item: BehaviorItem) : UpdateBehaviorResult
+
+    /** Another parent changed the behavior first: nothing changed. */
+    data object ChangedMeanwhile : UpdateBehaviorResult
+
+    /** The family has no such behavior. */
+    data object NotFound : UpdateBehaviorResult
 }
 
 sealed interface AddBehaviorResult {

@@ -6,6 +6,7 @@ import org.aals.family.chore.core.domain.model.BehaviorItem
 sealed interface BehaviorAction : ParentDashboardAction {
     data class SelectChild(val userId: String) : BehaviorAction
     data object ToggleManaging : BehaviorAction
+    data object ReloadList : BehaviorAction
     data object DismissDialog : BehaviorAction
 
     data class OpenGive(val item: BehaviorItem) : BehaviorAction
@@ -38,6 +39,7 @@ internal val BehaviorAction.changesBehaviorData: Boolean
         BehaviorAction.ConfirmRemove -> true
         is BehaviorAction.SelectChild,
         BehaviorAction.ToggleManaging,
+        BehaviorAction.ReloadList,
         BehaviorAction.DismissDialog,
         is BehaviorAction.OnCommentChange,
         is BehaviorAction.OnNameChange,

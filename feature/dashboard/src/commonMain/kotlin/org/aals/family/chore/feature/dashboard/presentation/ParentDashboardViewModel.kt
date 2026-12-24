@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.domain.model.AppLanguage
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
@@ -123,6 +124,7 @@ class ParentDashboardViewModel(
             selectedAssigneeId = selectAssignee(previous?.selectedAssigneeId, familyMembers),
             behaviorChildId = behaviorHandler.selectChild(previous?.behaviorChildId, familyMembers),
             behaviorItems = previous?.behaviorItems ?: emptyList(),
+            behaviorListStatus = previous?.behaviorListStatus ?: BehaviorListStatus.NOT_LOADED,
             isManagingBehaviors = previous?.isManagingBehaviors ?: false,
             behaviorDialog = previous?.behaviorDialog ?: BehaviorDialogState.Closed,
             addChore = previous?.addChore ?: AddChoreState.Closed,
@@ -152,6 +154,9 @@ class ParentDashboardViewModel(
     override fun CoroutineScope.observeRoleData(user: User, isOffline: Boolean) {
         behaviorRepository.getBehaviors(user.familyId)
             .onEach { items -> updateRole { it.copy(behaviorItems = items) } }
+            .launchIn(this)
+        behaviorRepository.getListStatus(user.familyId)
+            .onEach { status -> updateRole { it.copy(behaviorListStatus = status) } }
             .launchIn(this)
         if (!isOffline) launch { behaviorHandler.sync(user.familyId) }
     }

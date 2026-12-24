@@ -3,6 +3,7 @@ package org.aals.family.chore.feature.dashboard.presentation
 import androidx.compose.runtime.Immutable
 import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreProof
 import org.aals.family.chore.core.domain.model.Recurrence
@@ -140,6 +141,7 @@ data class ParentRoleState(
     /** Child of the Behavior tab, apart from [selectedAssigneeId]; null until chosen if there are several. */
     val behaviorChildId: String? = null,
     val behaviorItems: List<BehaviorItem> = emptyList(),
+    val behaviorListStatus: BehaviorListStatus = BehaviorListStatus.NOT_LOADED,
     val isManagingBehaviors: Boolean = false,
     val behaviorDialog: BehaviorDialogState = BehaviorDialogState.Closed,
     val addChore: AddChoreState = AddChoreState.Closed,
@@ -155,7 +157,11 @@ data class ParentRoleState(
     val isSavingChoreImage: Boolean = false,
     /** Chores nobody submitted in time: the parent takes the penalty or excuses the child. */
     val missedChoreIds: Set<String> = emptySet(),
-)
+) {
+    /** Not offered for a list that is only empty because it was never pulled: the parent would add duplicates. */
+    val canAddBehavior: Boolean
+        get() = if (behaviorItems.isEmpty()) behaviorListStatus == BehaviorListStatus.LOADED else isManagingBehaviors
+}
 
 /** Child only UI state: photo proof capture and upload. */
 @Immutable

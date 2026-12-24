@@ -203,6 +203,9 @@
     <string name="behavior_choose_child">اختر طفلاً أولاً.</string>
     <string name="behavior_no_children">أضف طفلاً من تبويب العائلة أولاً.</string>
     <string name="behavior_list_empty">لا توجد سلوكيات بعد. أضف أول سلوك.</string>
+    <string name="behavior_list_not_loaded">لم يتم تحميل السلوكيات بعد.</string>
+    <string name="behavior_list_failed">تعذر تحميل السلوكيات.</string>
+    <string name="behavior_btn_try_again">حاول مرة أخرى</string>
     <string name="behavior_give_title">%1$s: %2$s</string>
     <string name="behavior_give_back_title">تعويض عن الخطأ: %1$s</string>
     <string name="behavior_give_back_body">النقاط المُعادة: %1$s (%2$s)</string>

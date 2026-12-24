@@ -52,7 +52,7 @@ class BehaviorRepositoryImplTest {
         repository.addBehavior(sharing)
         assertThat(saved()).containsExactly(sharing)
 
-        repository.updateBehavior(sharing.copy(name = "Sharing toys", points = 8))
+        repository.updateBehavior(sharing.copy(name = "Sharing toys", points = 8), sharing)
         assertThat(saved().single().name).isEqualTo("Sharing toys")
         assertThat(server.behaviors.getValue("b1").points).isEqualTo(8)
 
@@ -67,7 +67,7 @@ class BehaviorRepositoryImplTest {
         server.error = DataError.Network.NO_INTERNET
 
         assertThat(repository.addBehavior(sharing.copy(id = "b2"))).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
-        assertThat(repository.updateBehavior(sharing.copy(points = 9))).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
+        assertThat(repository.updateBehavior(sharing.copy(points = 9), sharing)).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
         assertThat(repository.removeBehavior("f1", "b1")).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
         assertThat(repository.syncBehaviors("f1")).isEqualTo(Result.Error(DataError.Network.NO_INTERNET))
 
@@ -82,6 +82,17 @@ class BehaviorRepositoryImplTest {
 
         assertThat(saved().single().name).isEqualTo("Sharing toys")
         assertThat(server.behaviors.getValue("b1").points).isEqualTo(8)
+    }
+
+    @Test
+    fun `an edit of outdated values is refused and changes nothing`() = runTest {
+        repository.addBehavior(sharing)
+        server.behaviors["b1"] = sharing.copy(name = "Sharing toys").toDto()
+
+        assertThat(repository.updateBehavior(sharing.copy(points = 8), sharing)).isEqualTo(Result.Error(DataError.Network.CONFLICT))
+
+        assertThat(saved()).containsExactly(sharing)
+        assertThat(server.behaviors.getValue("b1").name).isEqualTo("Sharing toys")
     }
 
     @Test
@@ -107,11 +118,11 @@ class BehaviorRepositoryImplTest {
 
         repository.addBehavior(sharing)
         assertThat(repository.syncBehaviors("f1")).isEqualTo(Result.Success(Unit))
-        assertThat(repository.updateBehavior(sharing.copy(points = 9))).isEqualTo(Result.Success(Unit))
+        assertThat(repository.updateBehavior(sharing.copy(points = 9), sharing)).isEqualTo(Result.Success(Unit))
         assertThat(saved().single().points).isEqualTo(9)
         assertThat(repository.removeBehavior("f1", "b1")).isEqualTo(Result.Success(Unit))
         assertThat(saved()).isEmpty()
-        assertThat(repository.updateBehavior(sharing)).isEqualTo(Result.Error(DataError.Local.NOT_FOUND))
+        assertThat(repository.updateBehavior(sharing, sharing)).isEqualTo(Result.Error(DataError.Local.NOT_FOUND))
     }
 }
 
@@ -154,6 +165,7 @@ private class FakeBehaviorDataSource : BehaviorDataSource(HttpClient(MockEngine 
     override suspend fun updateBehavior(familyId: String, behaviorId: String, request: UpdateBehaviorRequest): Result<BehaviorDto, DataError.Network> {
         error?.let { return Result.Error(it) }
         val old = behaviors[behaviorId] ?: return Result.Error(DataError.Network.NOT_FOUND)
+        if (old.name != request.seenName || old.points != request.seenPoints) return Result.Error(DataError.Network.CONFLICT)
         return Result.Success(old.copy(name = request.name, points = request.points).also { behaviors[behaviorId] = it })
     }
 

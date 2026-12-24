@@ -224,6 +224,7 @@
     <string name="behavior_note_too_long_error">الملاحظة طويلة جداً (400 حرف كحد أقصى).</string>
     <string name="behavior_save_failed_error">لم يتم الحفظ. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="behavior_gone_error">لم يعد هذا السلوك موجوداً. أزاله أحد الوالدين.</string>
+    <string name="behavior_changed_error">غيّر أحد الوالدين هذا السلوك إلى %1$s (%2$s). تحقق من القيم ثم احفظ مرة أخرى.</string>
     <string name="behavior_remove_failed_error">لم تتم الإزالة. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="behavior_history_title">سجل السلوك: %1$s</string>
     <string name="behavior_history_empty">لا توجد نقاط سلوك بعد.</string>

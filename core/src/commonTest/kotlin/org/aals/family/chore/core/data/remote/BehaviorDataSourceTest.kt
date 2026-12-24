@@ -48,14 +48,14 @@ class BehaviorDataSourceTest {
         assertThat(source(HttpStatusCode.OK, """{"behaviors":[$dtoJson]}""").getBehaviors("f1")).isEqualTo(Result.Success(listOf(dto)))
         assertThat(source(HttpStatusCode.Created, dtoJson).createBehavior("f1", CreateBehaviorRequest("b1", "Sharing", 5)))
             .isEqualTo(Result.Success(dto))
-        assertThat(source(HttpStatusCode.OK, dtoJson).updateBehavior("f1", "b1", UpdateBehaviorRequest("Sharing", 5)))
+        assertThat(source(HttpStatusCode.OK, dtoJson).updateBehavior("f1", "b1", UpdateBehaviorRequest("Sharing", 5, seenName = "Share", seenPoints = 4)))
             .isEqualTo(Result.Success(dto))
         assertThat(source(HttpStatusCode.NoContent).removeBehavior("f1", "b1")).isEqualTo(Result.Success(Unit))
 
         assertThat(calls).containsExactly(
             "GET /family/f1/behaviors",
             """POST /family/f1/behaviors {"id":"b1","name":"Sharing","points":5}""",
-            """PATCH /family/f1/behaviors/b1 {"name":"Sharing","points":5}""",
+            """PATCH /family/f1/behaviors/b1 {"name":"Sharing","points":5,"seenName":"Share","seenPoints":4}""",
             "DELETE /family/f1/behaviors/b1"
         )
     }

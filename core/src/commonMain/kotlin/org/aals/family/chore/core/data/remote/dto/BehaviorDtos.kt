@@ -24,8 +24,11 @@ data class CreateBehaviorRequest(
     val points: Int
 )
 
+/** Refused with 409 if the behavior no longer has [seenName] and [seenPoints], the values the parent edited. */
 @Serializable
 data class UpdateBehaviorRequest(
     val name: String,
-    val points: Int
+    val points: Int,
+    val seenName: String,
+    val seenPoints: Int
 )

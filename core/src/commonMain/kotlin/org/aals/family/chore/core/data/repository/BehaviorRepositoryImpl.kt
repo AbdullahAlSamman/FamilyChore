@@ -65,9 +65,10 @@ class BehaviorRepositoryImpl(
         Result.Success(Unit)
     }
 
-    override suspend fun updateBehavior(item: BehaviorItem): Result<Unit, DataError> = mutex.withLock {
+    override suspend fun updateBehavior(item: BehaviorItem, seen: BehaviorItem): Result<Unit, DataError> = mutex.withLock {
         if (!isOffline()) {
-            val result = behaviorDataSource.updateBehavior(item.familyId, item.id, UpdateBehaviorRequest(item.name, item.points))
+            val request = UpdateBehaviorRequest(item.name, item.points, seenName = seen.name, seenPoints = seen.points)
+            val result = behaviorDataSource.updateBehavior(item.familyId, item.id, request)
             if (result is Result.Error) return@withLock result
         }
         if (behaviorDao.updateBehavior(item.id, item.familyId, item.name, item.points) == 0) {
@@ -91,9 +92,10 @@ class BehaviorRepositoryImpl(
     /** After a lost response the server still has the first values, so newer ones are sent as a change. */
     private suspend fun createOnServer(item: BehaviorItem): Result<BehaviorDto, DataError.Network> {
         val created = behaviorDataSource.createBehavior(item.familyId, CreateBehaviorRequest(item.id, item.name, item.points))
-        val isOlder = created is Result.Success && (created.data.name != item.name || created.data.points != item.points)
-        if (!isOlder) return created
-        return behaviorDataSource.updateBehavior(item.familyId, item.id, UpdateBehaviorRequest(item.name, item.points))
+        val stored = (created as? Result.Success)?.data ?: return created
+        if (stored.name == item.name && stored.points == item.points) return created
+        val request = UpdateBehaviorRequest(item.name, item.points, seenName = stored.name, seenPoints = stored.points)
+        return behaviorDataSource.updateBehavior(item.familyId, item.id, request)
     }
 
     private suspend fun isOffline() = tokenStorage.getOfflineMode() == true

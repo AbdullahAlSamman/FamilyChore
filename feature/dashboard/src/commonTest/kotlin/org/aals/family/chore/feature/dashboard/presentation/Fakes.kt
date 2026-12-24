@@ -160,15 +160,20 @@ class FakeBehaviorRepository : BehaviorRepository {
     var syncCount = 0
     /** When set, every change fails with it. */
     var error: DataError? = null
+    var syncError: DataError? = null
 
     override fun getBehaviors(familyId: String): Flow<List<BehaviorItem>> = behaviors
     override suspend fun syncBehaviors(familyId: String): Result<Unit, DataError> {
         syncCount++
-        return Result.Success(Unit)
+        return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
     override suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError> = change { it + item }
-    override suspend fun updateBehavior(item: BehaviorItem): Result<Unit, DataError> =
-        change { list -> list.map { if (it.id == item.id) item else it } }
+    override suspend fun updateBehavior(item: BehaviorItem, seen: BehaviorItem): Result<Unit, DataError> =
+        if (behaviors.value.any { it.id == item.id && it != seen && it != item }) {
+            Result.Error(DataError.Network.CONFLICT)
+        } else {
+            change { list -> list.map { if (it.id == item.id) item else it } }
+        }
     override suspend fun removeBehavior(familyId: String, behaviorId: String): Result<Unit, DataError> =
         change { list -> list.filter { it.id != behaviorId } }
 

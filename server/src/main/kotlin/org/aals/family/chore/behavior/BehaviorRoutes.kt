@@ -25,6 +25,8 @@ import org.aals.family.chore.core.domain.model.BehaviorItem
 import org.aals.family.chore.core.domain.validation.BehaviorValidator
 import org.aals.family.chore.domain.repository.AddBehaviorResult
 import org.aals.family.chore.domain.repository.BehaviorRepository
+import org.aals.family.chore.domain.repository.BehaviorValues
+import org.aals.family.chore.domain.repository.UpdateBehaviorResult
 import org.aals.family.chore.validation.validateIdFields
 
 /** The family's behavior list; parents only. */
@@ -64,10 +66,17 @@ fun Route.behaviorRoutes(
             val request = call.receive<UpdateBehaviorRequest>()
             val errors = validateBehavior(request.name, request.points)
             if (errors.isNotEmpty()) return@patch call.respondInvalid(familyId, errors)
-            val item = behaviorRepository.updateBehavior(familyId, behaviorId, request.name.trim(), request.points, caller.userId)
-                ?: return@patch call.respond(HttpStatusCode.NotFound, ErrorResponse("Behavior not found"))
-            sessionManager.broadcastBehaviorsChange(familyId)
-            call.respond(item.toDto())
+            val new = BehaviorValues(request.name.trim(), request.points)
+            val seen = BehaviorValues(request.seenName, request.seenPoints)
+            when (val result = behaviorRepository.updateBehavior(familyId, behaviorId, new, seen, caller.userId)) {
+                is UpdateBehaviorResult.Updated -> {
+                    sessionManager.broadcastBehaviorsChange(familyId)
+                    call.respond(result.item.toDto())
+                }
+                UpdateBehaviorResult.ChangedMeanwhile ->
+                    call.respond(HttpStatusCode.Conflict, ErrorResponse("Behavior was changed meanwhile"))
+                UpdateBehaviorResult.NotFound -> call.respond(HttpStatusCode.NotFound, ErrorResponse("Behavior not found"))
+            }
         }
 
         delete("/{behaviorId}") {

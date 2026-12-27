@@ -122,14 +122,22 @@ suspend inline fun <reified T> safeCall(
 
 /** A 400 with a code of its own; any other, also with an unreadable body, is a validation error. */
 suspend fun badRequestError(response: HttpResponse): DataError.Network {
-    val code = try {
-        response.body<ErrorResponse>().code
+    val request = response.call.request.run { "${method.value} ${url.encodedPath}" }
+    val error = try {
+        response.body<ErrorResponse>()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        null
+        // Only the type: a parse error quotes the body.
+        Logger.w { "$request refused with 400, body not readable: ${e::class.simpleName}" }
+        return DataError.Network.VALIDATION_ERROR
     }
-    return if (code == OUTSIDE_TIME_WINDOW) DataError.Network.OUTSIDE_TIME_WINDOW else DataError.Network.VALIDATION_ERROR
+    // Answers of sign-in and pairing are never logged, see HttpClientFactory.
+    val isAuth = HttpClientFactory.AUTH_ROUTE in response.call.request.url.segments
+    val fields = error.validationErrors.orEmpty().joinToString { "${it.field}=${it.errorCode}" }
+    val reason = if (isAuth) "" else ": ${error.message} (code=${error.code}, fields=[$fields])"
+    Logger.w { "$request refused with 400$reason" }
+    return if (error.code == OUTSIDE_TIME_WINDOW) DataError.Network.OUTSIDE_TIME_WINDOW else DataError.Network.VALIDATION_ERROR
 }
 
 suspend inline fun <reified T> responseToResult(

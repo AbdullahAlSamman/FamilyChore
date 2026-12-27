@@ -33,7 +33,7 @@ object HttpClientFactory {
     val WEBSOCKET_PING_INTERVAL: Duration = 15.seconds
 
     /** First path segment of the server's sign-in and pairing routes. */
-    private const val AUTH_ROUTE = "auth"
+    internal const val AUTH_ROUTE = "auth"
 
     fun create(
         engine: HttpClientEngine,

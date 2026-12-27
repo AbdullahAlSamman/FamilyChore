@@ -1,7 +1,11 @@
 package org.aals.family.chore.core.data.remote
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
+import co.touchlab.kermit.LogWriter
+import co.touchlab.kermit.Logger
+import co.touchlab.kermit.Severity
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -64,6 +68,41 @@ class SafeCallTest {
             .isEqualTo(Result.Error(DataError.Network.OUTSIDE_TIME_WINDOW))
         assertThat(errorFor("""{"message":"Bad name"}""")).isEqualTo(Result.Error(DataError.Network.VALIDATION_ERROR))
         assertThat(errorFor("")).isEqualTo(Result.Error(DataError.Network.VALIDATION_ERROR))
+    }
+
+    @Test
+    fun `a 400 is logged with its reason but never with the body or an auth answer`() = runTest {
+        val lines = mutableListOf<String>()
+        val previousWriters = Logger.config.logWriterList
+        Logger.setLogWriters(object : LogWriter() {
+            override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
+                if ("refused with 400" in message) lines += message + throwable?.message.orEmpty()
+            }
+        })
+        try {
+            suspend fun refuse(path: String, body: String) {
+                val client = HttpClient(MockEngine {
+                    respond(body, HttpStatusCode.BadRequest, headersOf(HttpHeaders.ContentType, "application/json"))
+                }) { install(ContentNegotiation) { json() } }
+                client.get<Unit>(path)
+            }
+            refuse("/family/f1/chores", """{"message":"Late","code":"OUTSIDE_TIME_WINDOW"}""")
+            refuse(
+                "/family/f1/behaviors",
+                """{"message":"Validation failed","validationErrors":[{"field":"name","errorCode":"EMPTY","message":"Invalid name"}]}"""
+            )
+            refuse("/family/f1/chores", """{"secret":"body"}""")
+            refuse("/auth/pin/verify", """{"message":"secret"}""")
+        } finally {
+            Logger.setLogWriters(previousWriters)
+        }
+
+        assertThat(lines).containsExactly(
+            "GET /family/f1/chores refused with 400: Late (code=OUTSIDE_TIME_WINDOW, fields=[])",
+            "GET /family/f1/behaviors refused with 400: Validation failed (code=null, fields=[name=EMPTY])",
+            "GET /family/f1/chores refused with 400, body not readable: JsonConvertException",
+            "GET /auth/pin/verify refused with 400",
+        )
     }
 
     @Test

@@ -293,6 +293,19 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `a sign-in the server no longer accepts leads to user selection with the reason`() = runTest {
+        tokenStorage.saveFamilyId("family_123")
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.onLogout(familyId = "family_123", signInAgain = true)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MainEvent.NavigateToUserSelection("family_123", signInAgain = true))
+        }
+    }
+
+    @Test
     fun `logout with known family signs out and navigates to user selection`() = runTest {
         tokenStorage.saveDeviceToken("device_token")
         tokenStorage.saveToken("valid_token")

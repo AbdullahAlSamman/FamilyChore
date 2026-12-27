@@ -21,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -31,6 +32,7 @@ import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.domain.model.RemoteChange
+import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
@@ -446,6 +448,113 @@ class DashboardDisconnectedTest {
         connectivityRepository.isServerReachable.value = true
 
         assertThat(viewModel.success().shared.isDisconnected).isFalse()
+    }
+
+    private fun signInViewOnly() {
+        tokenStorage.isViewOnly.value = true
+        connectivityRepository.isServerReachable.value = false
+    }
+
+    /** What the real repository does before it answers Renewed. */
+    private fun renewed(): SessionRenewal {
+        tokenStorage.isViewOnly.value = false
+        return SessionRenewal.Renewed
+    }
+
+    @Test
+    fun `a view-only dashboard shows saved data and sends nothing`() = runTest {
+        signInViewOnly()
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING))
+
+        val viewModel = childViewModel()
+
+        assertThat(viewModel.success().shared.chores.map { it.id }).isEqualTo(listOf("c1"))
+        assertThat(viewModel.success().shared.isDisconnected).isTrue()
+        assertThat(choreRepository.syncCount).isEqualTo(0)
+        assertThat(authRepository.renewals).isEqualTo(0)
+    }
+
+    @Test
+    fun `a reachable server alone does not unlock changes - nor a PIN change`() = runTest {
+        signInViewOnly()
+        authRepository.onRenew = { SessionRenewal.Postponed(DataError.Network.TOO_MANY_REQUESTS) }
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING_APPROVAL))
+        val viewModel = parentViewModel()
+        connectivityRepository.isServerReachable.value = true
+
+        assertThat(viewModel.success().shared.canModify).isFalse()
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.ApproveChore("c1"))
+            assertThat(awaitItem()).isMessage(Res.string.connectivity_action_blocked)
+            viewModel.onAction(DashboardAction.ConfirmChildPinSetup)
+            assertThat(awaitItem()).isMessage(Res.string.connectivity_action_blocked)
+        }
+        assertThat(authRepository.setupPinCalls).isEqualTo(emptyList())
+        connectivityRepository.isServerReachable.value = false
+    }
+
+    @Test
+    fun `the session is renewed before anything is synced and only then it says back online`() = runTest {
+        signInViewOnly()
+        val viewModel = parentViewModel()
+        val gate = CompletableDeferred<Unit>()
+        authRepository.onRenew = { gate.await(); renewed() }
+
+        viewModel.events.test {
+            connectivityRepository.isServerReachable.value = true
+            expectNoEvents()
+            assertThat(choreRepository.syncCount).isEqualTo(0)
+
+            gate.complete(Unit)
+            assertThat(awaitItem()).isMessage(Res.string.connectivity_back_online)
+        }
+        assertThat(choreRepository.syncCount > 0).isTrue()
+        assertThat(viewModel.success().shared.canModify).isTrue()
+        assertThat(authRepository.renewals).isEqualTo(1)
+    }
+
+    @Test
+    fun `a dashboard opened view only with the server already back renews too`() = runTest {
+        tokenStorage.isViewOnly.value = true
+        authRepository.onRenew = { renewed() }
+
+        val viewModel = childViewModel()
+
+        assertThat(viewModel.success().shared.canModify).isTrue()
+        assertThat(choreRepository.syncCount > 0).isTrue()
+    }
+
+    @Test
+    fun `a refused sign-in leads back to Select Profile`() = runTest {
+        signInViewOnly()
+        val viewModel = parentViewModel()
+        authRepository.onRenew = { SessionRenewal.SignInNeeded }
+
+        viewModel.events.test {
+            connectivityRepository.isServerReachable.value = true
+            assertThat(awaitItem()).isEqualTo(DashboardEvent.SignInAgain("family1"))
+        }
+        assertThat(authRepository.renewals).isEqualTo(1)
+    }
+
+    @Test
+    fun `a postponed renewal is tried again later and stops when the server is lost`() = runTest(testDispatcher) {
+        signInViewOnly()
+        val viewModel = parentViewModel()
+        authRepository.onRenew = { SessionRenewal.Postponed(DataError.Network.TOO_MANY_REQUESTS) }
+        connectivityRepository.isServerReachable.value = true
+        assertThat(authRepository.renewals).isEqualTo(1)
+
+        advanceTimeBy(31_000)
+        assertThat(authRepository.renewals).isEqualTo(2)
+
+        connectivityRepository.isServerReachable.value = false
+        advanceTimeBy(120_000)
+        assertThat(authRepository.renewals).isEqualTo(2)
+
+        authRepository.onRenew = { renewed() }
+        connectivityRepository.isServerReachable.value = true
+        assertThat(viewModel.success().shared.canModify).isTrue()
     }
 
     @Test

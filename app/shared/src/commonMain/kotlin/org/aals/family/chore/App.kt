@@ -45,7 +45,7 @@ fun App(
         when (event) {
             is MainEvent.NavigateToUserSelection -> {
                 logger.d { "Logging out to UserSelection for family: ${event.familyId}" }
-                navController.navigate(UserSelectionRoute(familyId = event.familyId)) {
+                navController.navigate(UserSelectionRoute(familyId = event.familyId, signInAgain = event.signInAgain)) {
                     popUpTo(DashboardGraph) { inclusive = true }
                 }
             }
@@ -93,7 +93,8 @@ fun App(
 
                             dashboardGraph(
                                 navController = navController,
-                                onLogout = { _, familyId -> viewModel.onLogout(familyId) }
+                                onLogout = { _, familyId -> viewModel.onLogout(familyId) },
+                                onSignInAgain = { familyId -> viewModel.onLogout(familyId, signInAgain = true) }
                             )
                         }
                     }

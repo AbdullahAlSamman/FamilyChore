@@ -74,6 +74,8 @@ data class SharedDashboardData(
     val pendingCounts: Map<String, Int> = emptyMap(),
     val currentTab: DashboardTabRoute,
     val isServerReachable: Boolean = true,
+    /** Signed in from saved data; the server has not given a session yet. */
+    val isViewOnly: Boolean = false,
     val isOfflineMode: Boolean = false,
     val isRefreshing: Boolean = false,
     val isCameraAvailable: Boolean = false,
@@ -86,12 +88,12 @@ data class SharedDashboardData(
 ) {
     /**
      * Whether actions that change data are allowed: always in single-device offline mode (Room only),
-     * otherwise only while the paired server is reachable. See [changesServerData].
+     * otherwise only with a session on the reachable paired server. See [changesServerData].
      */
-    val canModify: Boolean get() = isOfflineMode || isServerReachable
+    val canModify: Boolean get() = isOfflineMode || (isServerReachable && !isViewOnly)
 
-    /** Multi-device mode with the paired server down: show the disconnected banner. */
-    val isDisconnected: Boolean get() = !isOfflineMode && !isServerReachable
+    /** Multi-device mode without the paired server or a session on it: show the disconnected banner. */
+    val isDisconnected: Boolean get() = !canModify
 
     /** An invite QR code pairs a device with the server, which single-device mode does not have. */
     val canInvite: Boolean get() = !isOfflineMode

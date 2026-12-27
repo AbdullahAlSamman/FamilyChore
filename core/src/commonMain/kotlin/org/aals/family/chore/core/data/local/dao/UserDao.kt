@@ -27,10 +27,23 @@ interface UserDao {
     @Query("DELETE FROM UserEntity WHERE familyId = :familyId AND id NOT IN (:keepIds)")
     suspend fun deleteFamilyUsersExcept(familyId: String, keepIds: List<String>)
 
-    /** Makes the saved members of [familyId] exactly [users]: upserts them and deletes everyone else. */
+    @Query("UPDATE UserEntity SET pin = :pin WHERE id = :userId AND familyId = :familyId")
+    suspend fun updatePin(userId: String, familyId: String, pin: String?)
+
+    @Query("UPDATE UserEntity SET pin = NULL WHERE familyId = :familyId")
+    suspend fun clearPins(familyId: String)
+
+    /** Saves the server's copy of a user, keeping the columns only this device has: `pin` and `profilePicture`. */
+    @Transaction
+    suspend fun saveServerUser(user: UserEntity) {
+        val saved = getUserById(user.id)?.takeIf { it.familyId == user.familyId }
+        upsertUser(user.copy(pin = saved?.pin, profilePicture = saved?.profilePicture))
+    }
+
+    /** Makes the saved members of [familyId] exactly the server's [users], see [saveServerUser]. */
     @Transaction
     suspend fun replaceFamilyUsers(familyId: String, users: List<UserEntity>) {
         deleteFamilyUsersExcept(familyId, users.map { it.id })
-        users.forEach { upsertUser(it) }
+        users.forEach { saveServerUser(it) }
     }
 }

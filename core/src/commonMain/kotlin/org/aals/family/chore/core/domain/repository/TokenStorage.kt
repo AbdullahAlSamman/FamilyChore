@@ -18,6 +18,8 @@ interface TokenStorage {
     val language: Flow<String?>
     /** Epoch millis of the last successful data sync with the server; null if never synced. */
     val lastSyncedAt: Flow<Long?>
+    /** A user is signed in from saved data only, without a server session; never in single-device mode. */
+    val isViewOnly: Flow<Boolean>
 
     suspend fun setOfflineMode(enabled: Boolean?)
     suspend fun getOfflineMode(): Boolean?
@@ -27,6 +29,8 @@ interface TokenStorage {
     suspend fun saveSession(session: UserSession)
     /** Token and user from one read; null when no one is signed in. */
     suspend fun getSession(): UserSession?
+    /** Signs [userId] in without a server session; removes any token in the same write. */
+    suspend fun saveViewOnlyUser(userId: String)
     suspend fun saveDeviceToken(token: String)
     suspend fun getDeviceToken(): String?
     suspend fun saveFamilyId(familyId: String)

@@ -108,6 +108,9 @@ class FakeAuthRepository : AuthRepository {
         signOutGate?.await()
     }
 
+    override suspend fun renewSession() = org.aals.family.chore.core.domain.model.SessionRenewal.NotNeeded
+    override suspend fun leaveFamily() = Unit
+
     override suspend fun getCurrentUser(): Result<User, DataError.Network> {
         return error?.let { Result.Error(it) } ?: Result.Success(users.firstOrNull() ?: User("1", "family1", "User", org.aals.family.chore.core.domain.model.UserRole.PARENT, 0))
     }

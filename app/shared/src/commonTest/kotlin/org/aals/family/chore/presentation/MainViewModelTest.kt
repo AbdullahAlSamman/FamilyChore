@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -177,6 +179,9 @@ class MainViewModelTest {
         override val language: Flow<String?> = _language
         override val lastSyncedAt: Flow<Long?> = _lastSyncedAt
         override val isOfflineMode: Flow<Boolean?> = _isOfflineMode
+        override val isViewOnly: Flow<Boolean> = combine(_userId, _token, _isOfflineMode) { user, token, offline ->
+            user != null && token == null && offline != true
+        }.distinctUntilChanged()
 
         override suspend fun saveToken(token: String) { _token.value = token }
         override suspend fun getToken(): String? = _token.value
@@ -186,6 +191,10 @@ class MainViewModelTest {
         }
         override suspend fun getSession(): UserSession? {
             return UserSession(getToken() ?: return null, getUserId() ?: return null)
+        }
+        override suspend fun saveViewOnlyUser(userId: String) {
+            _token.value = null
+            saveUserId(userId)
         }
         override suspend fun saveDeviceToken(token: String) { deviceToken = token }
         override suspend fun getDeviceToken(): String? = deviceToken
@@ -238,13 +247,15 @@ class MainViewModelTest {
         }
     }
 
-    /** Only [signOut] is used by [MainViewModel]; it signs out like the real repository. */
+    /** Only [signOut] and [leaveFamily] are used by [MainViewModel]; they work like the real repository. */
     private class FakeAuthRepository(private val tokenStorage: TokenStorage) : AuthRepository {
         var signOutCalls = 0
         override suspend fun signOut() {
             signOutCalls++
             tokenStorage.clearAuth()
         }
+        override suspend fun leaveFamily() = tokenStorage.clearPairing()
+        override suspend fun renewSession() = org.aals.family.chore.core.domain.model.SessionRenewal.NotNeeded
         private val unused: Result.Error<DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
         override suspend fun createFamily(familyName: String, parentNickname: String, pin: String) = unused
         override suspend fun getFamilies() = unused

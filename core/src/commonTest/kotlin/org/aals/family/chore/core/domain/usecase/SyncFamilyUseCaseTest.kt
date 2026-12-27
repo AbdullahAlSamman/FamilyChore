@@ -203,6 +203,8 @@ private class StubMembers(private val onPull: (String) -> Result<List<User>, Dat
     override suspend fun getUser(userId: String) = unused()
     override suspend fun selectUser(userId: String) = unused()
     override suspend fun signOut() = Unit
+    override suspend fun renewSession() = org.aals.family.chore.core.domain.model.SessionRenewal.NotNeeded
+    override suspend fun leaveFamily() = Unit
     override suspend fun getCurrentUser() = unused()
 }
 

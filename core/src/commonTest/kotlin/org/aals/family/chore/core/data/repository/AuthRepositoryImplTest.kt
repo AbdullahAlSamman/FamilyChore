@@ -52,6 +52,9 @@ class AuthRepositoryImplTest {
     private lateinit var userDao: FakeUserDao
     private lateinit var familyDao: FakeFamilyDao
     private lateinit var behaviorDao: FakeBehaviorDao
+    private val attemptStore = FakePinAttemptStore()
+    private val reachability = FakeReachability()
+    private val timeProvider = object : TimeProvider { override fun now() = 100L }
     private val serverUrl = "http://localhost:8080"
     private val baseUrlProvider = object : BaseUrlProvider {
         override suspend fun getBaseUrl(): String = serverUrl
@@ -75,7 +78,9 @@ class AuthRepositoryImplTest {
             userDao,
             familyDao,
             behaviorDao,
-            object : TimeProvider { override fun now() = 100L },
+            SavedSignIns(userDao, attemptStore, tokenStorage, timeProvider, Logger.withTag("Test")),
+            reachability,
+            timeProvider,
             Logger.withTag("Test")
         )
     }

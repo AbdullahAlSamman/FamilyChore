@@ -2,6 +2,8 @@ package org.aals.family.chore.core.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.TokenStorage
 
@@ -24,6 +26,9 @@ class FakeTokenStorage : TokenStorage {
     override val language: Flow<String?> = _language
     override val lastSyncedAt: Flow<Long?> = _lastSyncedAt
     override val isOfflineMode: Flow<Boolean?> = _isOfflineMode
+    override val isViewOnly: Flow<Boolean> = combine(_userId, _token, _isOfflineMode) { user, token, offline ->
+        user != null && token == null && offline != true
+    }.distinctUntilChanged()
 
     override suspend fun setOfflineMode(enabled: Boolean?) {
         _isOfflineMode.value = enabled
@@ -42,6 +47,10 @@ class FakeTokenStorage : TokenStorage {
     }
     override suspend fun getSession(): UserSession? {
         return UserSession(getToken() ?: return null, getUserId() ?: return null)
+    }
+    override suspend fun saveViewOnlyUser(userId: String) {
+        _token.value = null
+        saveUserId(userId)
     }
     override suspend fun saveDeviceToken(token: String) { deviceToken = token }
     override suspend fun getDeviceToken(): String? = deviceToken

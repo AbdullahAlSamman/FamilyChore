@@ -66,6 +66,15 @@ class WelcomeViewModelTest {
     }
 
     @Test
+    fun `single-device mode ignores the name of a server chosen before`() = runTest {
+        tokenStorage.saveServerName("MyMac")
+        tokenStorage.setOfflineMode(true)
+        createViewModel()
+
+        assertThat((viewModel.state.value as WelcomeState.Content).serverName).isEqualTo(null)
+    }
+
+    @Test
     fun `clicking setup new family sends NavigateToSetupFamily event`() = runTest {
         createViewModel()
         viewModel.events.test {
@@ -136,11 +145,10 @@ class WelcomeViewModelTest {
     fun `families load failure exposes Error and keeps rest of content`() = runTest {
         tokenStorage.setOfflineMode(true)
         authRepository.error = org.aals.family.chore.core.domain.util.DataError.Network.NO_INTERNET
-        tokenStorage.saveServerName("Home")
-        createViewModel()
+        createViewModel(SavedStateHandle(mapOf("pairingLost" to true)))
 
         val content = viewModel.state.value as WelcomeState.Content
         assertThat(content.families is FamiliesState.Error).isEqualTo(true)
-        assertThat(content.serverName).isEqualTo("Home")
+        assertThat((content.notice as UiText.StringResource).id).isEqualTo(Res.string.auth_pairing_lost)
     }
 }

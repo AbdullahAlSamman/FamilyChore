@@ -89,7 +89,7 @@ class AndroidServerDiscovery(
             return null
         }
         return DiscoveredServer(
-            name = serviceName ?: "Unknown Server",
+            name = serviceName,
             url = "http://$ipv4:$port",
             id = attributes[SERVER_ID_TXT_KEY]?.decodeToString()
         )

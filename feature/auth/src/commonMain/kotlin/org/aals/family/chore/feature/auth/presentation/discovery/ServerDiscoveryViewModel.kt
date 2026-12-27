@@ -106,7 +106,7 @@ class ServerDiscoveryViewModel(
                 logger.d { "Connecting manually to: ${_state.value.manualUrl}" }
                 viewModelScope.launch {
                     appPreferences.saveServerUrl(DiscoveryValidator.normalizeServerUrl(_state.value.manualUrl))
-                    appPreferences.saveServerName("Manual Server")
+                    appPreferences.saveServerName(null)
                     _events.send(ServerDiscoveryEvent.NavigateToWelcome)
                 }
             }

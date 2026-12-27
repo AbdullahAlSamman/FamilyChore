@@ -15,5 +15,6 @@ interface AppPreferencesRepository {
     suspend fun getServerUrl(): String?
     suspend fun saveServerUrl(url: String)
     suspend fun getServerName(): String?
-    suspend fun saveServerName(name: String)
+    /** Null when the server has no known name, e.g. after connecting by its address. */
+    suspend fun saveServerName(name: String?)
 }

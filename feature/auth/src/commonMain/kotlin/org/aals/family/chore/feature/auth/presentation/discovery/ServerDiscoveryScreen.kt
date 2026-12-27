@@ -44,6 +44,7 @@ import familychore.core.generated.resources.discovery_instruction
 import familychore.core.generated.resources.discovery_looking
 import familychore.core.generated.resources.discovery_manual_title
 import familychore.core.generated.resources.discovery_no_servers
+import familychore.core.generated.resources.discovery_server_unnamed
 import familychore.core.generated.resources.discovery_title
 import familychore.core.generated.resources.discovery_url_label
 import familychore.core.generated.resources.refresh
@@ -157,7 +158,7 @@ fun ServerDiscoveryScreen(
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Column {
                                     Text(
-                                        text = server.name,
+                                        text = server.name ?: stringResource(Res.string.discovery_server_unnamed),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )

@@ -42,7 +42,7 @@ interface TokenStorage {
     suspend fun learnServerId(url: String, serverId: String)
     /** The server [serverId] is at [url] now; false if it is no longer the chosen server. */
     suspend fun moveServer(serverId: String, url: String): Boolean
-    suspend fun saveServerName(name: String)
+    suspend fun saveServerName(name: String?)
     suspend fun getServerName(): String?
     suspend fun saveLanguage(languageCode: String)
     suspend fun getLanguage(): String?

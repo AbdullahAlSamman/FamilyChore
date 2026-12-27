@@ -67,6 +67,7 @@
     <string name="discovery_error_unreachable">Cached server is unreachable. Please scan again or connect manually.</string>
     <string name="discovery_looking">Looking for FamilyChore Servers...</string>
     <string name="discovery_no_servers">No servers found on your local network.</string>
+    <string name="discovery_server_unnamed">Unnamed server</string>
     <string name="discovery_instruction">Ensure your server is running and on the same Wi-Fi network.</string>
     <string name="discovery_manual_title">Connect Manually</string>
     <string name="discovery_url_label">Server URL</string>

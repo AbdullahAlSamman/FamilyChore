@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
@@ -45,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -457,7 +460,18 @@ fun FamilyMemberCard(
                 }
             }
             if (user.role == UserRole.CHILD) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = user.requiresPin,
+                            enabled = canModify,
+                            role = Role.Switch,
+                            onValueChange = { onAction(DashboardAction.UpdateUserPinRequirement(user.id, it)) }
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         stringResource(Res.string.pin_label),
                         modifier = Modifier.weight(1f),
@@ -465,7 +479,7 @@ fun FamilyMemberCard(
                     )
                     Switch(
                         checked = user.requiresPin,
-                        onCheckedChange = { onAction(DashboardAction.UpdateUserPinRequirement(user.id, it)) },
+                        onCheckedChange = null,
                         enabled = canModify
                     )
                 }

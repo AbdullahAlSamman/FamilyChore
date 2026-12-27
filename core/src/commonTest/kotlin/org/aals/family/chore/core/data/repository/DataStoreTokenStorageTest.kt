@@ -13,13 +13,17 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import okio.FileSystem
+import org.aals.family.chore.core.data.local.DataStorePinAttemptStore
+import org.aals.family.chore.core.data.local.PinAttempts
 import org.aals.family.chore.core.domain.model.UserSession
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DataStoreTokenStorageTest {
 
     private lateinit var tokenStorage: DataStoreTokenStorage
+    private lateinit var attemptStore: DataStorePinAttemptStore
     private lateinit var testScope: CoroutineScope
     private lateinit var testPath: okio.Path
 
@@ -34,6 +38,7 @@ class DataStoreTokenStorageTest {
             scope = testScope
         )
         tokenStorage = DataStoreTokenStorage(dataStore)
+        attemptStore = DataStorePinAttemptStore(dataStore)
     }
 
     @AfterTest
@@ -140,5 +145,35 @@ class DataStoreTokenStorageTest {
         assertThat(tokenStorage.getOfflineMode()).isEqualTo(false)
         assertThat(tokenStorage.getServerUrl()).isEqualTo("http://10.0.2.2:8080")
         assertThat(tokenStorage.getServerId()).isNull()
+    }
+
+    @Test
+    fun `a view-only user replaces any session and a session ends view only`() = runTest {
+        tokenStorage.saveSession(UserSession("t1", "u1"))
+        assertThat(tokenStorage.isViewOnly.first()).isEqualTo(false)
+
+        tokenStorage.saveViewOnlyUser("u2")
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isEqualTo("u2")
+        assertThat(tokenStorage.isViewOnly.first()).isEqualTo(true)
+
+        tokenStorage.setOfflineMode(true)
+        assertThat(tokenStorage.isViewOnly.first()).isEqualTo(false)
+        tokenStorage.setOfflineMode(false)
+        tokenStorage.saveSession(UserSession("t2", "u2"))
+        assertThat(tokenStorage.isViewOnly.first()).isEqualTo(false)
+    }
+
+    @Test
+    fun `PIN attempts are kept per user`() = runTest {
+        attemptStore.save("u1", PinAttempts(5, lockedUntil = 900L))
+        attemptStore.save("u2", PinAttempts(1))
+        assertThat(attemptStore.get("u1")).isEqualTo(PinAttempts(5, 900L))
+
+        attemptStore.save("u1", PinAttempts(1))
+        assertThat(attemptStore.get("u1")).isEqualTo(PinAttempts(1))
+        attemptStore.clear("u1")
+        assertThat(attemptStore.get("u1")).isEqualTo(PinAttempts())
+        assertThat(attemptStore.get("u2")).isEqualTo(PinAttempts(1))
     }
 }

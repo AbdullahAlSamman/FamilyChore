@@ -20,6 +20,7 @@ import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
+import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
@@ -105,6 +106,13 @@ class FakeAuthRepository : AuthRepository {
     override suspend fun selectUser(userId: String): Result<Unit, DataError.Network> = Result.Success(Unit)
     var signOutCalls = 0
     override suspend fun signOut() { signOutCalls++ }
+    override suspend fun leaveFamily() = Unit
+    var renewals = 0
+    var onRenew: suspend () -> SessionRenewal = { SessionRenewal.NotNeeded }
+    override suspend fun renewSession(): SessionRenewal {
+        renewals++
+        return onRenew()
+    }
 
     override suspend fun getUser(userId: String): Result<User, DataError.Network> {
         val user = familyMembers.find { it.id == userId } ?: User(userId, "family1", "User", org.aals.family.chore.core.domain.model.UserRole.CHILD, 0)
@@ -300,6 +308,7 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     override val serverName = MutableStateFlow<String?>(null)
     override val language = MutableStateFlow<String?>(null)
     override val lastSyncedAt = MutableStateFlow<Long?>(null)
+    override val isViewOnly = MutableStateFlow(false)
 
     override suspend fun setOfflineMode(enabled: Boolean?) { this.isOfflineMode.value = enabled }
     override suspend fun getOfflineMode(): Boolean? = isOfflineMode.value
@@ -312,6 +321,10 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
     }
     override suspend fun getSession(): org.aals.family.chore.core.domain.model.UserSession? {
         return org.aals.family.chore.core.domain.model.UserSession(getToken() ?: return null, getUserId() ?: return null)
+    }
+    override suspend fun saveViewOnlyUser(userId: String) {
+        token.value = null
+        saveUserId(userId)
     }
     override suspend fun saveDeviceToken(token: String) { deviceToken = token }
     override suspend fun getDeviceToken(): String? = deviceToken

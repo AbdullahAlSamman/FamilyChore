@@ -11,9 +11,6 @@ interface SessionRepository {
     suspend fun saveFamilyId(familyId: String)
     suspend fun saveUserId(userId: String)
 
-    /** Removes both tokens, user and family; the device has to join a family again. */
-    suspend fun clearPairing()
-
     /** Clears everything, including family and server selection. */
     suspend fun clear()
 }

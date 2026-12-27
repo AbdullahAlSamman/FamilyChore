@@ -4,6 +4,8 @@ import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.aals.family.chore.core.data.local.dao.BehaviorDao
 import org.aals.family.chore.core.data.local.dao.FamilyDao
@@ -15,10 +17,12 @@ import org.aals.family.chore.core.data.remote.PairingDataSource
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.Family
+import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.model.UserSession
 import org.aals.family.chore.core.domain.repository.AuthRepository
+import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -36,9 +40,19 @@ class AuthRepositoryImpl(
     private val userDao: UserDao,
     private val familyDao: FamilyDao,
     private val behaviorDao: BehaviorDao,
+    private val savedSignIns: SavedSignIns,
+    private val connectivityRepository: ConnectivityRepository,
     private val timeProvider: TimeProvider,
     private val logger: Logger
 ) : AuthRepository {
+
+    /** Who is signed in from saved data and what the server will need; in memory only. [pinHash] null: no PIN. */
+    private class ViewOnlySignIn(val userId: String, val pinHash: String?)
+
+    private var viewOnlySignIn: ViewOnlySignIn? = null
+
+    /** Guards every change of who is signed in, so a late answer cannot bring back a signed-out user. */
+    private val signInMutex = Mutex()
 
     override suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network> {
         logger.d { "Creating family: $familyName with parent: $parentNickname" }
@@ -69,7 +83,7 @@ class AuthRepositoryImpl(
             logger.d { "Family created successfully: ${response.familyId}" }
             tokenStorage.saveFamilyId(response.familyId)
             tokenStorage.saveDeviceToken(response.deviceToken)
-            tokenStorage.saveSession(UserSession(response.sessionToken, response.parentUser.id))
+            saveSession(SessionResponse(response.parentUser, response.sessionToken), hashedPin)
             response.parentUser
         }
     }
@@ -156,7 +170,7 @@ class AuthRepositoryImpl(
             return userDao.getUserById(userId)?.toUser()
                 ?.let { Result.Success(it) } ?: Result.Error(DataError.Network.NOT_FOUND)
         }
-        return pairingDataSource.getUser(userId)
+        return askServer { pairingDataSource.getUser(userId) }.orSaved("user $userId") { getSavedUser(userId) }
     }
 
     override suspend fun selectUser(userId: String): Result<Unit, DataError.Network> {
@@ -165,13 +179,19 @@ class AuthRepositoryImpl(
             tokenStorage.saveUserId(userId)
             return Result.Success(Unit)
         }
-        return pairingDataSource.startSession(userId).map { saveSession(it) }
+        return signIn(userId, pinHash = null)
     }
 
     override suspend fun signOut() {
-        val sessionToken = tokenStorage.getToken()
-        tokenStorage.clearAuth()
+        val sessionToken = signInMutex.withLock {
+            viewOnlySignIn = null
+            tokenStorage.getToken().also { tokenStorage.clearAuth() }
+        }
         if (sessionToken == null || tokenStorage.getOfflineMode() == true) return
+        endServerSession(sessionToken)
+    }
+
+    private suspend fun endServerSession(sessionToken: String) {
         // Best effort: an unreachable server must not hold up sign-out; the token is gone locally anyway.
         val result = withTimeoutOrNull(LOGOUT_TIMEOUT) { pairingDataSource.logout(sessionToken) }
         if (result !is Result.Success) logger.w { "Server sign-out failed (${(result as? Result.Error)?.error ?: "timeout"})" }
@@ -182,10 +202,22 @@ class AuthRepositoryImpl(
         return pairingDataSource.confirmPairing(pairingToken, userId).map { response ->
             logger.d { "Pairing confirmed for family: ${response.familyId}" }
             // A new family: drop any session of the previous one before storing the device credential.
-            tokenStorage.clearAuth()
+            signInMutex.withLock {
+                viewOnlySignIn = null
+                tokenStorage.clearAuth()
+            }
+            tokenStorage.getFamilyId()?.takeIf { it != response.familyId }?.let { savedSignIns.forgetFamily(it) }
             tokenStorage.saveFamilyId(response.familyId)
             tokenStorage.saveDeviceToken(response.deviceToken)
             response.user
+        }
+    }
+
+    override suspend fun leaveFamily() {
+        tokenStorage.getFamilyId()?.let { savedSignIns.forgetFamily(it) }
+        signInMutex.withLock {
+            viewOnlySignIn = null
+            tokenStorage.clearPairing()
         }
     }
 
@@ -200,7 +232,7 @@ class AuthRepositoryImpl(
             return Result.Success(Unit)
         }
         
-        return pairingDataSource.setupPin(userId, hashedPin)
+        return pairingDataSource.setupPin(userId, hashedPin).onSuccess { savedSignIns.changePin(userId, hashedPin) }
     }
 
     override suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network> {
@@ -217,11 +249,79 @@ class AuthRepositoryImpl(
             }
         }
         
-        return pairingDataSource.verifyPin(userId, hashedPin).map { saveSession(it) }
+        return signIn(userId, hashedPin)
     }
 
-    private suspend fun saveSession(session: SessionResponse) {
-        tokenStorage.saveSession(UserSession(session.sessionToken, session.user.id))
+    /** Asks the server; checks what this device saved only when the server is down. [pinHash] null: no PIN. */
+    private suspend fun signIn(userId: String, pinHash: String?): Result<Unit, DataError.Network> {
+        val wasReachable = connectivityRepository.isServerReachable.first()
+        val answer = askServer { startSession(userId, pinHash) }
+        val error = when (answer) {
+            is Result.Success -> return Result.Success(saveSession(answer.data, pinHash))
+            is Result.Error -> answer.error
+        }
+        if (error !in SERVER_UNREACHABLE_ERRORS) return Result.Error(error)
+        val checked = savedSignIns.check(userId, pinHash)
+        if (checked is Result.Success) {
+            logger.i { "Server unreachable ($error); user $userId signed in from saved data, view only" }
+            signInMutex.withLock {
+                viewOnlySignIn = ViewOnlySignIn(userId, pinHash)
+                tokenStorage.saveViewOnlyUser(userId)
+            }
+        }
+        // Only the server can help here, and it may have come back since the last health check.
+        if (checked == NEEDS_SERVER && !wasReachable && connectivityRepository.checkHealth() is Result.Success) {
+            return signIn(userId, pinHash)
+        }
+        return checked
+    }
+
+    private suspend fun startSession(userId: String, pinHash: String?): Result<SessionResponse, DataError.Network> =
+        if (pinHash == null) pairingDataSource.startSession(userId) else pairingDataSource.verifyPin(userId, pinHash)
+
+    private suspend fun saveSession(session: SessionResponse, pinHash: String?) {
+        signInMutex.withLock {
+            viewOnlySignIn = null
+            tokenStorage.saveSession(UserSession(session.sessionToken, session.user.id))
+        }
+        savedSignIns.remember(session.user, pinHash)
+    }
+
+    /** While the server is known to be down nothing is sent: another server may have its address now. */
+    private suspend fun <T> askServer(request: suspend () -> Result<T, DataError.Network>): Result<T, DataError.Network> =
+        if (connectivityRepository.isServerReachable.first()) request() else Result.Error(DataError.Network.SERVICE_UNAVAILABLE)
+
+    override suspend fun renewSession(): SessionRenewal {
+        if (tokenStorage.getOfflineMode() == true || tokenStorage.getToken() != null) return SessionRenewal.NotNeeded
+        val userId = tokenStorage.getUserId() ?: return SessionRenewal.NotNeeded
+        // Nothing in memory: the system restarted the app since.
+        val signIn = signInMutex.withLock { viewOnlySignIn }?.takeIf { it.userId == userId } ?: return SessionRenewal.SignInNeeded
+        val answer = askServer { startSession(userId, signIn.pinHash) }
+        if (answer is Result.Error && answer.error !in SIGN_IN_REFUSED_ERRORS) return SessionRenewal.Postponed(answer.error)
+
+        val isStillWanted = signInMutex.withLock {
+            val isCurrent = viewOnlySignIn === signIn
+            if (isCurrent) {
+                viewOnlySignIn = null
+                if (answer is Result.Success) tokenStorage.saveSession(UserSession(answer.data.sessionToken, userId))
+            }
+            isCurrent
+        }
+        return when (answer) {
+            is Result.Success -> {
+                if (!isStillWanted) {
+                    endServerSession(answer.data.sessionToken)
+                    return SessionRenewal.NotNeeded
+                }
+                logger.i { "User $userId has a server session again" }
+                SessionRenewal.Renewed
+            }
+            is Result.Error -> {
+                logger.w { "Server refused the saved sign-in of user $userId: ${answer.error}" }
+                savedSignIns.forget(userId)
+                if (isStillWanted) SessionRenewal.SignInNeeded else SessionRenewal.NotNeeded
+            }
+        }
     }
 
     override suspend fun getCurrentUser(): Result<User, DataError.Network> {
@@ -230,12 +330,14 @@ class AuthRepositoryImpl(
         if (tokenStorage.getOfflineMode() == true) {
             return getUser(userId)
         }
-        return pairingDataSource.getUser(userId)
-            .onSuccess { user -> userDao.upsertUser(user.toSavedEntity()) }
-            .orSaved("user $userId") {
-                val familyId = tokenStorage.getFamilyId()
-                userDao.getUserById(userId)?.takeIf { it.familyId == familyId }?.toUser()
-            }
+        return askServer { pairingDataSource.getUser(userId) }
+            .onSuccess { user -> userDao.saveServerUser(user.toEntity()) }
+            .orSaved("user $userId") { getSavedUser(userId) }
+    }
+
+    private suspend fun getSavedUser(userId: String): User? {
+        val familyId = tokenStorage.getFamilyId()
+        return userDao.getUserById(userId)?.takeIf { it.familyId == familyId }?.toUser()
     }
 
     /**
@@ -245,17 +347,7 @@ class AuthRepositoryImpl(
     private suspend fun saveFamilyMembers(familyId: String, members: List<User>) {
         val ownMembers = members.filter { it.familyId == familyId }
         if (ownMembers.isEmpty()) return
-        userDao.replaceFamilyUsers(familyId, ownMembers.map { it.toSavedEntity() })
-    }
-
-    /**
-     * The server copy of a user, keeping the device-only columns of the saved row: the local PIN hash
-     * (offline mode) and the profile picture. That column is a device file path that
-     * `ProfilePictureRepositoryImpl` loads and deletes, so a server value is never written into it.
-     */
-    private suspend fun User.toSavedEntity(): UserEntity {
-        val saved = userDao.getUserById(id)?.takeIf { it.familyId == familyId }
-        return toEntity().copy(pin = saved?.pin, profilePicture = saved?.profilePicture)
+        userDao.replaceFamilyUsers(familyId, ownMembers.map { it.toEntity() })
     }
 
     /**
@@ -276,10 +368,17 @@ class AuthRepositoryImpl(
 
     private companion object {
         val LOGOUT_TIMEOUT = 3.seconds
+        val NEEDS_SERVER = Result.Error(DataError.Network.SIGN_IN_NEEDS_SERVER)
         val SERVER_UNREACHABLE_ERRORS = setOf(
             DataError.Network.NO_INTERNET,
             DataError.Network.REQUEST_TIMEOUT,
             DataError.Network.SERVICE_UNAVAILABLE,
+        )
+        /** PIN changed, PIN now required, member removed. */
+        val SIGN_IN_REFUSED_ERRORS = setOf(
+            DataError.Network.UNAUTHORIZED,
+            DataError.Network.FORBIDDEN,
+            DataError.Network.NOT_FOUND,
         )
     }
 }

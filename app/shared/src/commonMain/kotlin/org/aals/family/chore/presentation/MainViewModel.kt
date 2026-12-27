@@ -77,7 +77,7 @@ class MainViewModel(
     /** The server refused the device credential: unpair, stop syncing the old family and go to Welcome. */
     fun onPairingLost() {
         viewModelScope.launch {
-            sessionRepository.clearPairing()
+            authRepository.leaveFamily()
             syncScheduler.cancel()
             _events.send(MainEvent.NavigateToWelcome(pairingLost = true))
         }
@@ -94,7 +94,7 @@ class MainViewModel(
             if (isOffline != true && (token != null || familyId != null) && sessionRepository.getDeviceToken() == null) {
                 // Paired before device credentials existed: the server refuses the old token, so join again.
                 Logger.w { "Pairing without a device credential found; the device has to join its family again" }
-                sessionRepository.clearPairing()
+                authRepository.leaveFamily()
                 syncScheduler.cancel()
                 familyId = null
                 token = null

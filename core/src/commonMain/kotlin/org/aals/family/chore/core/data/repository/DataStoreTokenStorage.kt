@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.aals.family.chore.core.domain.model.UserSession
@@ -36,6 +37,9 @@ class DataStoreTokenStorage(
     override val serverName: Flow<String?> = dataStore.data.map { it[KEY_SERVER_NAME] }
     override val language: Flow<String?> = dataStore.data.map { it[KEY_LANGUAGE] }
     override val lastSyncedAt: Flow<Long?> = dataStore.data.map { it[KEY_LAST_SYNCED_AT] }
+    override val isViewOnly: Flow<Boolean> = dataStore.data
+        .map { it[KEY_USER_ID] != null && it[KEY_TOKEN] == null && it[KEY_OFFLINE_MODE]?.toBooleanStrictOrNull() != true }
+        .distinctUntilChanged()
 
     override suspend fun setOfflineMode(enabled: Boolean?) {
         dataStore.edit { 
@@ -69,6 +73,13 @@ class DataStoreTokenStorage(
             token = preferences[KEY_TOKEN] ?: return null,
             userId = preferences[KEY_USER_ID] ?: return null
         )
+    }
+
+    override suspend fun saveViewOnlyUser(userId: String) {
+        dataStore.edit {
+            it.remove(KEY_TOKEN)
+            it[KEY_USER_ID] = userId
+        }
     }
 
     override suspend fun saveDeviceToken(token: String) {

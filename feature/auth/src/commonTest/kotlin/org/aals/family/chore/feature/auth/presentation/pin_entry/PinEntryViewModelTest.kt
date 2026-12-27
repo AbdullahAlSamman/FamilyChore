@@ -9,6 +9,7 @@ import assertk.assertions.isEqualTo
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.auth_pin_invalid_length_error
+import familychore.core.generated.resources.error_sign_in_needs_server
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -200,5 +201,17 @@ class PinEntryViewModelTest {
             assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.PARENT))
         }
         assertThat(authRepository.getUserCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `a member this device does not know yet is told to connect to the server`() = runTest {
+        viewModel = parentViewModel()
+        authRepository.verifyPinError = DataError.Network.SIGN_IN_NEEDS_SERVER
+
+        viewModel.onAction(PinEntryAction.OnPinChange("1234"))
+        viewModel.onAction(PinEntryAction.OnSubmit)
+
+        val error = (viewModel.state.value as PinEntryState.Entering).error as UiText.StringResource
+        assertThat(error.id).isEqualTo(Res.string.error_sign_in_needs_server)
     }
 }

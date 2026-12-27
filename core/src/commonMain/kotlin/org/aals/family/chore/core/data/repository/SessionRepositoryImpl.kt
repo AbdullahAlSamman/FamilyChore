@@ -12,6 +12,5 @@ class SessionRepositoryImpl(
     override suspend fun getFamilyId(): String? = tokenStorage.getFamilyId()
     override suspend fun saveFamilyId(familyId: String) = tokenStorage.saveFamilyId(familyId)
     override suspend fun saveUserId(userId: String) = tokenStorage.saveUserId(userId)
-    override suspend fun clearPairing() = tokenStorage.clearPairing()
     override suspend fun clear() = tokenStorage.clear()
 }

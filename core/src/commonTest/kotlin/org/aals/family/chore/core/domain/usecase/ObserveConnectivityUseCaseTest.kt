@@ -39,6 +39,19 @@ class ObserveConnectivityUseCaseTest {
     }
 
     @Test
+    fun `a user without a server session is view only until the session is there`() = runTest {
+        useCase().test {
+            assertThat(awaitItem().isViewOnly).isEqualTo(false)
+
+            tokenStorage.saveViewOnlyUser("u1")
+            assertThat(awaitItem().isViewOnly).isEqualTo(true)
+
+            tokenStorage.saveToken("session")
+            assertThat(awaitItem().isViewOnly).isEqualTo(false)
+        }
+    }
+
+    @Test
     fun `emits the last sync time when a sync is recorded`() = runTest {
         useCase().test {
             assertThat(awaitItem().lastSyncedAt).isEqualTo(null)

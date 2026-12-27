@@ -2,6 +2,7 @@ package org.aals.family.chore.core.domain.repository
 
 import kotlinx.coroutines.flow.Flow
 import org.aals.family.chore.core.domain.model.Family
+import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.util.DataError
@@ -22,7 +23,7 @@ interface AuthRepository {
     suspend fun confirmPairing(pairingToken: String, userId: String): Result<User, DataError.Network>
     /** Sets [userId]'s PIN; does not change who is signed in. */
     suspend fun setupPin(userId: String, pin: String): Result<Unit, DataError.Network>
-    /** Signs [userId] in with [pin]. */
+    /** Signs [userId] in with [pin]; view only, from saved data, while the server is down. */
     suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network>
     suspend fun addFamilyMember(
         familyId: String,
@@ -33,9 +34,13 @@ interface AuthRepository {
     ): Result<User, DataError.Network>
     suspend fun updateUserPinRequirement(userId: String, requiresPin: Boolean): Result<Unit, DataError.Network>
     suspend fun getUser(userId: String): Result<User, DataError.Network>
-    /** Signs in a user who needs no PIN (a child without one). */
+    /** Signs in a user who needs no PIN (a child without one); view only while the server is down. */
     suspend fun selectUser(userId: String): Result<Unit, DataError.Network>
+    /** Gets the server session of a user signed in from saved data, once the server is back. */
+    suspend fun renewSession(): SessionRenewal
     /** Signs the current user out; the device stays in its family. */
     suspend fun signOut()
+    /** Unpairs the device: removes both tokens, user, family and the saved sign-ins; it has to join again. */
+    suspend fun leaveFamily()
     suspend fun getCurrentUser(): Result<User, DataError.Network>
 }

@@ -10,6 +10,8 @@ data class ConnectivityStatus(
     val isServerReachable: Boolean = true,
     /** Epoch millis of the last successful sync with the server; null if never synced. */
     val lastSyncedAt: Long? = null,
+    /** Signed in from saved data: nothing may change until the server gives a session. */
+    val isViewOnly: Boolean = false,
 )
 
 class ObserveConnectivityUseCase(
@@ -21,11 +23,13 @@ class ObserveConnectivityUseCase(
             tokenStorage.isOfflineMode,
             connectivityRepository.isServerReachable,
             tokenStorage.lastSyncedAt,
-        ) { isOffline, isReachable, lastSyncedAt ->
+            tokenStorage.isViewOnly,
+        ) { isOffline, isReachable, lastSyncedAt, isViewOnly ->
             ConnectivityStatus(
                 isOfflineMode = isOffline ?: false,
                 isServerReachable = isReachable,
                 lastSyncedAt = lastSyncedAt,
+                isViewOnly = isViewOnly,
             )
         }
     }

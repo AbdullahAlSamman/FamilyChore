@@ -4,6 +4,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.aals.family.chore.core.data.local.ChoreProofFiles
+import org.aals.family.chore.core.data.local.DataStorePinAttemptStore
+import org.aals.family.chore.core.data.local.PinAttemptStore
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.data.remote.HttpClientFactory
@@ -20,6 +22,7 @@ import org.aals.family.chore.core.data.repository.ChoreRepositoryImpl
 import org.aals.family.chore.core.data.repository.ConnectivityRepositoryImpl
 import org.aals.family.chore.core.data.repository.DataStoreTokenStorage
 import org.aals.family.chore.core.data.repository.ProfilePictureRepositoryImpl
+import org.aals.family.chore.core.data.repository.SavedSignIns
 import org.aals.family.chore.core.data.repository.ServerFinder
 import org.aals.family.chore.core.data.repository.ChoreImageRepositoryImpl
 import org.aals.family.chore.core.data.repository.TransactionRepositoryImpl
@@ -62,6 +65,8 @@ val coreModule = module {
     singleOf(::ChoreDataSource)
     singleOf(::BehaviorDataSource)
     singleOf(::KtorServerHealthDataSource) { bind<ServerHealthDataSource>() }
+    singleOf(::DataStorePinAttemptStore) { bind<PinAttemptStore>() }
+    singleOf(::SavedSignIns)
     singleOf(::AuthRepositoryImpl) { bind<AuthRepository>() }
     singleOf(::TransactionRepositoryImpl) { bind<TransactionRepository>() }
     singleOf(::BehaviorRepositoryImpl) { bind<BehaviorRepository>() }

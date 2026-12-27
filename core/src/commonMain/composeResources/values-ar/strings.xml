@@ -77,6 +77,7 @@
     <string name="welcome_title_to">مرحباً بك في %1$s</string>
     <string name="welcome_title_generic">مرحباً بك في FamilyChore</string>
     <string name="welcome_subtitle">ابدأ بإعداد مركز عائلتك أو الانضمام إلى عائلة موجودة.</string>
+    <string name="welcome_subtitle_single_device">ابدأ بإعداد عائلتك على هذا الجهاز.</string>
     <string name="welcome_login_existing">تسجيل الدخول إلى عائلة موجودة:</string>
     <string name="welcome_or">أو</string>
     <string name="welcome_setup_family">إعداد عائلة جديدة</string>
@@ -161,6 +162,13 @@
     <string name="task_today_empty">لا توجد مهام معينة لليوم بعد!</string>
     <string name="task_summary_review_count">المهام التي تنتظر المراجعة: %1$d</string>
     <string name="task_status_prefix">الحالة: %1$s</string>
+    <string name="task_status_pending">لم تُنجز بعد</string>
+    <string name="task_status_in_progress">قيد التنفيذ</string>
+    <string name="task_status_completed">مكتملة</string>
+    <string name="task_status_pending_approval">بانتظار المراجعة</string>
+    <string name="task_status_approved">تمت الموافقة</string>
+    <string name="task_status_rejected">مرفوضة</string>
+    <string name="task_status_excused">مُعفاة</string>
     <string name="task_assigned_to">معين لـ: %1$s</string>
     <string name="task_unknown_user">غير معروف</string>
     <string name="recurrence_label">التكرار</string>

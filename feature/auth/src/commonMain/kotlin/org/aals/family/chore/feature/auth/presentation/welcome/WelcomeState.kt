@@ -17,7 +17,10 @@ sealed interface WelcomeState {
         val isServerReachable: Boolean = true,
         /** Shown above the actions, e.g. why a device that lost its pairing is back here. */
         val notice: UiText? = null,
-    ) : WelcomeState
+    ) : WelcomeState {
+        /** Joining needs a server; false until the mode is known, so the button never flashes in single-device mode. */
+        val canJoinFamily: Boolean get() = families == FamiliesState.NotListed
+    }
 }
 
 sealed interface FamiliesState {

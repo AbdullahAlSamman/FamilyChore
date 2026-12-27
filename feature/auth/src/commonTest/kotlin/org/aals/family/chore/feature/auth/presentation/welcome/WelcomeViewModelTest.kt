@@ -91,12 +91,18 @@ class WelcomeViewModelTest {
 
         val content = viewModel.state.value as WelcomeState.Content
         assertThat(content.families).isEqualTo(FamiliesState.NotListed)
+        assertThat(content.canJoinFamily).isEqualTo(true)
         assertThat(authRepository.getFamiliesCalls).isEqualTo(0)
         viewModel.events.test {
             viewModel.onAction(WelcomeAction.OnFamilyClick(org.aals.family.chore.core.domain.model.Family("f1", "Smiths")))
             expectNoEvents()
         }
         assertThat(tokenStorage.getFamilyId()).isEqualTo(null)
+    }
+
+    @Test
+    fun `joining is not offered before the mode is known`() {
+        assertThat(WelcomeState.Content().canJoinFamily).isEqualTo(false)
     }
 
     @Test
@@ -123,6 +129,7 @@ class WelcomeViewModelTest {
 
         val content = viewModel.state.value as WelcomeState.Content
         assertThat(content.families).isEqualTo(FamiliesState.Loaded(listOf(family)))
+        assertThat(content.canJoinFamily).isEqualTo(false)
     }
 
     @Test

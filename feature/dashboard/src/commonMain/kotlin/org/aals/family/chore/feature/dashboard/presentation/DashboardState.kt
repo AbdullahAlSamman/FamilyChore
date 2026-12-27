@@ -92,6 +92,9 @@ data class SharedDashboardData(
 
     /** Multi-device mode with the paired server down: show the disconnected banner. */
     val isDisconnected: Boolean get() = !isOfflineMode && !isServerReachable
+
+    /** An invite QR code pairs a device with the server, which single-device mode does not have. */
+    val canInvite: Boolean get() = !isOfflineMode
 }
 
 /** Photo-proof viewer shared by both roles: pages through every submission of [chore], newest first. */

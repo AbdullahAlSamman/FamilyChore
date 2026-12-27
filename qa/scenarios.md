@@ -4,6 +4,8 @@ Reusable emulator scenarios for the `verify-android` skill. Reports list IDs wit
 
 Format: `ID` title. Mode: S (Single Device), M (Multiple Devices, server on `http://10.0.2.2:8080`), S/M (either). Steps. Expected.
 
+Chore statuses are written here as in the code; the app shows them as text (PENDING "To do", PENDING_APPROVAL "Waiting for review", APPROVED "Approved", REJECTED "Declined", EXCUSED "Excused").
+
 ## Smoke set
 Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode under test), `AUTH-01`, `AUTH-02`, `CHORE-01`, `CHORE-02`, `REVIEW-01`.
 

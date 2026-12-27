@@ -6,6 +6,7 @@ import org.aals.family.chore.core.domain.discovery.SERVER_ID_TXT_KEY
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.net.UnknownHostException
 import javax.jmdns.JmDNS
 import javax.jmdns.ServiceInfo
 import kotlin.time.Duration
@@ -54,20 +55,38 @@ class DiscoveryBroadcaster(
     }
 }
 
-internal fun mdnsServiceInfo(hostName: String, port: Int, serverId: String): ServiceInfo =
-    ServiceInfo.create("_familychore._tcp.local.", hostName, port, 0, 0, mapOf(SERVER_ID_TXT_KEY to serverId))
+internal fun mdnsServiceInfo(name: String, port: Int, serverId: String): ServiceInfo =
+    ServiceInfo.create("_familychore._tcp.local.", name, port, 0, 0, mapOf(SERVER_ID_TXT_KEY to serverId))
+
+/** The name the apps show for this server: the computer's name up to the first dot, where mDNS would cut it. */
+internal fun announcedName(computerName: String?): String {
+    val name = computerName?.trim().orEmpty()
+    val isIpAddress = ':' in name || (name.isNotEmpty() && name.all { it.isDigit() || it == '.' })
+    return name.substringBefore('.')
+        .takeUnless { isIpAddress || it.isBlank() || it.equals("localhost", ignoreCase = true) }
+        ?: DEFAULT_SERVER_NAME
+}
+
+private fun computerName(): String? = try {
+    InetAddress.getLocalHost().hostName
+} catch (e: UnknownHostException) {
+    Logger.w(e) { "The computer's name is not known; announcing $DEFAULT_SERVER_NAME" }
+    null
+}
+
+private const val DEFAULT_SERVER_NAME = "FamilyChoreServer"
 
 internal fun announceByMdns(ipAddress: String, port: Int, serverId: String): AutoCloseable {
     val address = InetAddress.getByName(ipAddress)
-    val hostName = address.hostName ?: "FamilyChoreServer"
+    val name = announcedName(computerName())
     val jmdns = JmDNS.create(address)
     try {
-        jmdns.registerService(mdnsServiceInfo(hostName, port, serverId))
+        jmdns.registerService(mdnsServiceInfo(name, port, serverId))
     } catch (e: Exception) {
         jmdns.close()
         throw e
     }
-    Logger.i { "Broadcasting FamilyChore server ($hostName) on $ipAddress:$port" }
+    Logger.i { "Broadcasting FamilyChore server ($name) on $ipAddress:$port" }
     return AutoCloseable { jmdns.close() } // also unregisters the service
 }
 

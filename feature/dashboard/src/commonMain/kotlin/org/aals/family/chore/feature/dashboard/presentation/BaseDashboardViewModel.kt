@@ -170,6 +170,9 @@ abstract class BaseDashboardViewModel<R : Any>(
     /** Another device changed the family's behavior list. */
     protected open suspend fun onRemoteBehaviorsChanged(familyId: String) = Unit
 
+    /** A full sync failed; it may have stopped before this role's data. */
+    protected open suspend fun onSyncFailed(familyId: String) = Unit
+
     /** The members were loaded or changed, here or on another device. */
     protected open fun onMembersChanged(familyMembers: List<User>) = Unit
 
@@ -263,7 +266,7 @@ abstract class BaseDashboardViewModel<R : Any>(
 
             if (!isOffline) {
                 // Send changes queued earlier, e.g. just before the app was closed.
-                launch { syncFamily(user.familyId) }
+                launch { syncAll(user.familyId) }
             }
 
             observeRoleData(user)
@@ -324,7 +327,7 @@ abstract class BaseDashboardViewModel<R : Any>(
                     // Not in the pull below: conflate would drop one kind of notice for the other.
                     .onEach { change ->
                         when (change) {
-                            RemoteChange.Subscribed -> launch { syncFamily(user.familyId) }
+                            RemoteChange.Subscribed -> launch { syncAll(user.familyId) }
                             RemoteChange.Behaviors -> launch { onRemoteBehaviorsChanged(user.familyId) }
                             RemoteChange.Members -> launch {
                                 authRepository.getFamilyMembers(user.familyId)
@@ -359,7 +362,11 @@ abstract class BaseDashboardViewModel<R : Any>(
 
     /** After a change of this device: brings what the server made of it, also when the socket is down. */
     protected suspend fun syncAfterChange(familyId: String) {
-        if (currentSuccess()?.shared?.isServerReachable == true) syncFamily(familyId)
+        if (currentSuccess()?.shared?.isServerReachable == true) syncAll(familyId)
+    }
+
+    private suspend fun syncAll(familyId: String) {
+        syncFamily(familyId).onFailure { onSyncFailed(familyId) }
     }
 
     /**

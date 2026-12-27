@@ -21,7 +21,7 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 - Interfaces in `core/domain/repository`, impls in `core/data/repository`; map DTO/Entity to domain model; expose `Flow`. Koin: `singleOf(::Impl) { bind<Interface>() }`; Context-dependent bindings in per-platform `platformModule`.
 - Platform capabilities (camera etc.): domain interface + per-platform impl via repository, injected in ViewModel, surfaced on `State`. NEVER `@Composable` reading `LocalContext`.
 - Pairing: QR handshake JSON `PairingToken` (ip, token, familyName, userId); mDNS discovery, IP cached in `TokenStorage` (token, familyId, userId).
-- PIN: hashed SHA-256 at Repository level before storage/network; never plaintext. Child PIN optional (`requiresPin`).
+- PIN: hashed SHA-256 at Repository level before storage/network; never plaintext. Multi-device mode also keeps a salted, slow hash on the device, only for local sign-in to view the last saved data while the server is down. Child PIN optional (`requiresPin`).
 - Points: Room `Transaction` ledger = SSOT (Chore, Bonus, Penalty, Redemption). No deduction without parent approval. Chore proof = live photo only, no gallery.
 - Dashboard: Parent 5 tabs (Overview, Tasks, Behavior, Rewards, Family); Child 3 tabs (Today, History, Store).
 - FUTURE: HTTPS (currently cleartext for dev).

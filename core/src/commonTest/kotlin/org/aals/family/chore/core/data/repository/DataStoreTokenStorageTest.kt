@@ -90,6 +90,9 @@ class DataStoreTokenStorageTest {
     fun `save and get server name`() = runTest {
         tokenStorage.saveServerName("Main Server")
         assertThat(tokenStorage.getServerName()).isEqualTo("Main Server")
+
+        tokenStorage.saveServerName(null)
+        assertThat(tokenStorage.getServerName()).isNull()
     }
 
     @Test

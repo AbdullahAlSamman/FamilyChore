@@ -334,7 +334,7 @@ class FakeTokenStorage : org.aals.family.chore.core.domain.repository.TokenStora
         return true
     }
     override suspend fun getServerUrl(): String? = serverUrl.value
-    override suspend fun saveServerName(name: String) { this.serverName.value = name }
+    override suspend fun saveServerName(name: String?) { this.serverName.value = name }
     override suspend fun getServerName(): String? = serverName.value
     override suspend fun saveLanguage(languageCode: String) { this.language.value = languageCode }
     override suspend fun getLanguage(): String? = language.value

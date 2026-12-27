@@ -67,6 +67,7 @@
     <string name="discovery_error_unreachable">الخادم المخزن غير متاح. يرجى المسح مرة أخرى أو الاتصال يدوياً.</string>
     <string name="discovery_looking">البحث عن خوادم FamilyChore...</string>
     <string name="discovery_no_servers">لم يتم العور على خوادم في شبكتك المحلية.</string>
+    <string name="discovery_server_unnamed">خادم بلا اسم</string>
     <string name="discovery_instruction">تأكد من أن الخادم الخاص بك يعمل وموجود على نفس شبكة Wi-Fi.</string>
     <string name="discovery_manual_title">الاتصال يدوياً</string>
     <string name="discovery_url_label">عنوان الخادم</string>

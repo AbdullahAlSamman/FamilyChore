@@ -73,6 +73,20 @@ class ServerDiscoveryViewModelTest {
     }
 
     @Test
+    fun `connecting by address forgets the name of the server chosen before`() = runTest {
+        tokenStorage.saveServerName("MyMac")
+
+        viewModel.events.test {
+            viewModel.onAction(ServerDiscoveryAction.OnManualUrlChange("192.168.1.2:8080"))
+            viewModel.onAction(ServerDiscoveryAction.OnConnectManualClick)
+
+            assertThat(awaitItem()).isEqualTo(ServerDiscoveryEvent.NavigateToWelcome)
+        }
+        assertThat(tokenStorage.getServerUrl()).isEqualTo("http://192.168.1.2:8080")
+        assertThat(tokenStorage.getServerName()).isEqualTo(null)
+    }
+
+    @Test
     fun `clicking scan again clears results and restarts`() = runTest {
         val server = DiscoveredServer("My Server", "http://my.server:8080")
         serverDiscovery.emit(server)

@@ -121,8 +121,8 @@ class DataStoreTokenStorage(
         return dataStore.data.map { it[KEY_SERVER_URL] }.first()
     }
 
-    override suspend fun saveServerName(name: String) {
-        dataStore.edit { it[KEY_SERVER_NAME] = name }
+    override suspend fun saveServerName(name: String?) {
+        dataStore.edit { if (name == null) it.remove(KEY_SERVER_NAME) else it[KEY_SERVER_NAME] = name }
     }
 
     override suspend fun getServerName(): String? {

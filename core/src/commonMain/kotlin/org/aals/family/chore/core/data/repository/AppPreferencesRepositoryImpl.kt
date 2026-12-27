@@ -26,7 +26,7 @@ class AppPreferencesRepositoryImpl(
 
     override suspend fun getServerName(): String? = tokenStorage.getServerName()
 
-    override suspend fun saveServerName(name: String) = tokenStorage.saveServerName(name)
+    override suspend fun saveServerName(name: String?) = tokenStorage.saveServerName(name)
 
     private fun toLanguage(code: String?): AppLanguage =
         AppLanguage.entries.find { it.isoCode == code } ?: AppLanguage.ENGLISH

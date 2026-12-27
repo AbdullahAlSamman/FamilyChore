@@ -208,7 +208,7 @@ class MainViewModelTest {
             return true
         }
         override suspend fun getServerUrl(): String? = _serverUrl.value
-        override suspend fun saveServerName(name: String) { _serverName.value = name }
+        override suspend fun saveServerName(name: String?) { _serverName.value = name }
         override suspend fun getServerName(): String? = _serverName.value
         override suspend fun saveLanguage(languageCode: String) { _language.value = languageCode }
         override suspend fun getLanguage(): String? = _language.value

@@ -76,7 +76,7 @@ class FakeTokenStorage : TokenStorage {
 
     override suspend fun getServerUrl(): String? = _serverUrl.value
 
-    override suspend fun saveServerName(name: String) {
+    override suspend fun saveServerName(name: String?) {
         _serverName.value = name
     }
 

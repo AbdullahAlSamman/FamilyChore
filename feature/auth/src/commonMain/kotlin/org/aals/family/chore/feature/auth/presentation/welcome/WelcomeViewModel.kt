@@ -46,6 +46,8 @@ class WelcomeViewModel(
 
     init {
         viewModelScope.launch {
+            // Single-device mode has no server; the name could be left from an earlier choice.
+            if (appPreferences.getOfflineMode() == true) return@launch
             val name = appPreferences.getServerName()
             _state.update { it.copy(serverName = name) }
         }

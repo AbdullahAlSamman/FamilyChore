@@ -76,7 +76,7 @@ fun ChildTodayContent(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(chore.name, style = MaterialTheme.typography.titleMedium)
-                            Text(chore.status.name, style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(chore.status.label()), style = MaterialTheme.typography.labelSmall)
                             if (chore.proofSubmissions().isNotEmpty()) {
                                 androidx.compose.material3.TextButton(
                                     onClick = { onAction(DashboardAction.ViewPhotoProof(chore)) }

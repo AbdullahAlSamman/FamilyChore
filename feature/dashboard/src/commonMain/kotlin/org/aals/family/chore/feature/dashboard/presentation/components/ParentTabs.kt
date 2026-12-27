@@ -191,7 +191,7 @@ fun ParentTasksContent(
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(stringResource(Res.string.pts_count, chore.points), color = MaterialTheme.colorScheme.primary)
-                                    Text(chore.status.name, style = MaterialTheme.typography.labelSmall)
+                                    Text(stringResource(chore.status.label()), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                             if (chore.status == org.aals.family.chore.core.domain.model.ChoreStatus.PENDING_APPROVAL) {
@@ -371,6 +371,7 @@ fun FamilyManagementContent(
                     picturePath = state.role.memberPictures[member.id],
                     onAction = onAction,
                     canModify = state.shared.canModify,
+                    canInvite = state.shared.canInvite,
                 )
             }
         }
@@ -411,7 +412,8 @@ fun FamilyMemberCard(
     user: User,
     picturePath: String?,
     onAction: (DashboardAction) -> Unit,
-    canModify: Boolean
+    canModify: Boolean,
+    canInvite: Boolean
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -448,8 +450,10 @@ fun FamilyMemberCard(
                         contentDescription = stringResource(Res.string.change_picture)
                     )
                 }
-                IconButton(onClick = { onAction(DashboardAction.ShowInviteQr(user.id)) }, enabled = canModify) {
-                    Icon(Icons.Default.QrCode, contentDescription = stringResource(Res.string.family_management_invite_member))
+                if (canInvite) {
+                    IconButton(onClick = { onAction(DashboardAction.ShowInviteQr(user.id)) }, enabled = canModify) {
+                        Icon(Icons.Default.QrCode, contentDescription = stringResource(Res.string.family_management_invite_member))
+                    }
                 }
             }
             if (user.role == UserRole.CHILD) {

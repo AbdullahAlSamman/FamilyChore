@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -307,12 +310,19 @@ internal fun AddChoreDialog(
                 }
 
                 Spacer(Modifier.size(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = form.requiresPhotoProof,
+                            role = Role.Switch,
+                            onValueChange = { onAction(DashboardAction.OnChoreRequiresPhotoProofToggle(it)) }
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(stringResource(Res.string.requires_photo_proof_label), modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = form.requiresPhotoProof,
-                        onCheckedChange = { onAction(DashboardAction.OnChoreRequiresPhotoProofToggle(it)) }
-                    )
+                    Switch(checked = form.requiresPhotoProof, onCheckedChange = null)
                 }
 
                 addChore.submitError?.let { FormError(it) }

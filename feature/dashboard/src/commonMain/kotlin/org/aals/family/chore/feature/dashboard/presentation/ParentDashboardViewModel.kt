@@ -508,7 +508,7 @@ class ParentDashboardViewModel(
                 .onSuccess { newUser ->
                     updateRole { it.copy(addMemberForm = it.addMemberForm.copy(isAdding = false, nickname = "", pin = "", pinError = null, nicknameError = null)) }
                     loadDashboardData(isRefreshing = true) // Refresh members
-                    if (!currentState.shared.isOfflineMode) {
+                    if (currentState.shared.canInvite) {
                         showInviteQr(newUser.id, newUser.role) // member list is still stale here
                     }
                 }
@@ -599,7 +599,7 @@ class ParentDashboardViewModel(
     private fun showInviteQr(userId: String?, role: UserRole?) {
         val currentState = _state.value as? DashboardState.Success ?: return
         // Single-device mode has no server to pair with. Reachability is enforced by the onAction gate.
-        if (currentState.shared.isOfflineMode) return
+        if (!currentState.shared.canInvite) return
 
         viewModelScope.launch {
             authRepository.generatePairingToken(currentState.shared.user.familyId)

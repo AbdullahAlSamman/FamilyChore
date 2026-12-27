@@ -40,6 +40,20 @@ class DiscoveryBroadcasterTest {
     }
 
     @Test
+    fun `the computer's name is announced up to its first dot`() {
+        assertEquals("Familys-Mac", announcedName("Familys-Mac"))
+        assertEquals("Familys-Mac", announcedName("Familys-Mac.local"))
+        assertEquals("pc", announcedName("pc.fritz.box"))
+    }
+
+    @Test
+    fun `an address or a missing name is never announced as the name`() {
+        listOf("192.168.2.186", "fe80::1", "localhost", "localhost.localdomain", " ", null).forEach {
+            assertEquals("FamilyChoreServer", announcedName(it), "for $it")
+        }
+    }
+
+    @Test
     fun `the announcement carries the server id`() {
         assertEquals("server-1", mdnsServiceInfo("host", 8080, "server-1").getPropertyString(SERVER_ID_TXT_KEY))
     }

@@ -254,6 +254,7 @@ class DashboardDisconnectedTest {
         val shared = viewModel.success().shared
         assertThat(shared.isDisconnected).isTrue()
         assertThat(shared.canModify).isFalse()
+        assertThat(shared.canInvite).isTrue()
     }
 
     @Test
@@ -265,6 +266,7 @@ class DashboardDisconnectedTest {
         val shared = viewModel.success().shared
         assertThat(shared.isDisconnected).isFalse()
         assertThat(shared.canModify).isTrue()
+        assertThat(shared.canInvite).isFalse()
     }
 
     @Test

@@ -24,6 +24,8 @@ sealed interface DataError : Error {
         VALIDATION_ERROR,
         /** The server's clock says the chore cannot be submitted now. */
         OUTSIDE_TIME_WINDOW,
+        /** The server is down and this device cannot check the sign-in by itself. */
+        SIGN_IN_NEEDS_SERVER,
         UNKNOWN
     }
 

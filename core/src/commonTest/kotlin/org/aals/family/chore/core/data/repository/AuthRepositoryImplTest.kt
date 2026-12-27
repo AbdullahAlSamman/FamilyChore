@@ -559,6 +559,14 @@ class FakeUserDao : UserDao {
         users.values.removeAll { it.familyId == familyId && it.id !in keepIds }
     }
 
+    override suspend fun updatePin(userId: String, familyId: String, pin: String?) {
+        users[userId]?.takeIf { it.familyId == familyId }?.let { users[userId] = it.copy(pin = pin) }
+    }
+
+    override suspend fun clearPins(familyId: String) {
+        users.values.filter { it.familyId == familyId }.forEach { users[it.id] = it.copy(pin = null) }
+    }
+
     override suspend fun getProfilePicture(userId: String): String? = users[userId]?.profilePicture
 
     override suspend fun updateProfilePicture(userId: String, profilePicture: String?) {

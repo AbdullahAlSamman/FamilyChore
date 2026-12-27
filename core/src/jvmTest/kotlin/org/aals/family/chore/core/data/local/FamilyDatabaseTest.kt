@@ -74,6 +74,22 @@ class FamilyDatabaseTest {
     }
 
     @Test
+    fun `server copies of members keep the PIN and picture columns of this device`() = runTest {
+        val dao = database.userDao()
+        val server = UserEntity("a", "f1", "New", "CHILD", null, true, "server.png")
+        dao.upsertUser(server.copy(name = "Old", profilePicture = "/local.png"))
+        dao.updatePin("a", "f1", "slow")
+
+        dao.replaceFamilyUsers("f1", listOf(server))
+        assertThat(dao.getUserById("a")).isEqualTo(server.copy(pin = "slow", profilePicture = "/local.png"))
+
+        dao.upsertUser(server.copy(id = "b", familyId = "f2", pin = "other"))
+        dao.clearPins("f1")
+        assertThat(dao.getUserById("a")?.pin).isEqualTo(null)
+        assertThat(dao.getUserById("b")?.pin).isEqualTo("other")
+    }
+
+    @Test
     fun `replacing the members is seen as one change`() = runTest {
         fun member(id: String) = UserEntity(id, "f1", id, "CHILD", null, false)
         val dao = database.userDao()

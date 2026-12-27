@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.BehaviorItem
+import org.aals.family.chore.core.domain.model.BehaviorListStatus
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -88,6 +89,11 @@ internal class ParentBehaviorHandler(
 
     suspend fun sync(familyId: String) {
         behaviorRepository.syncBehaviors(familyId).onFailure { logger.w { "Behavior list not refreshed: $it" } }
+    }
+
+    /** So the tab shows the list or "Try again", also when a full sync stopped before the behaviors. */
+    suspend fun syncIfNeverTried(familyId: String) {
+        if (behaviorRepository.getListStatus(familyId).first() == BehaviorListStatus.NOT_LOADED) sync(familyId)
     }
 
     private fun member(userId: String?): User? = current()?.shared?.familyMembers?.find { it.id == userId }

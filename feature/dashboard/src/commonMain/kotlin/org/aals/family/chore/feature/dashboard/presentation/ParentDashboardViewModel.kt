@@ -172,6 +172,8 @@ class ParentDashboardViewModel(
 
     override suspend fun onRemoteBehaviorsChanged(familyId: String) = behaviorHandler.sync(familyId)
 
+    override suspend fun onSyncFailed(familyId: String) = behaviorHandler.syncIfNeverTried(familyId)
+
     override fun onChoresShown() {
         val now = timeProvider.now()
         val missedFrom = currentSuccess()?.shared?.chores.orEmpty()

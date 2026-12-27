@@ -176,6 +176,8 @@ class FakeBehaviorRepository : BehaviorRepository {
     override fun getListStatus(familyId: String): Flow<BehaviorListStatus> = listStatus
     override suspend fun syncBehaviors(familyId: String): Result<Unit, DataError> {
         syncCount++
+        val isKnown = syncError == null || listStatus.value == BehaviorListStatus.LOADED
+        listStatus.value = if (isKnown) BehaviorListStatus.LOADED else BehaviorListStatus.FAILED
         return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
     override suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError> = change { it + item }
@@ -223,10 +225,11 @@ class FakeChoreRepository : ChoreRepository {
     var syncCount = 0
     /** Runs during each chore sync, e.g. to keep it waiting for a picture. */
     var onSync: suspend () -> Unit = {}
+    var syncError: DataError? = null
     override suspend fun syncChores(familyId: String): Result<Unit, DataError> {
         syncCount++
         onSync()
-        return Result.Success(Unit)
+        return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
     /** Emit to simulate a queued chore change the server refused for good. */
     val refused = kotlinx.coroutines.flow.MutableSharedFlow<org.aals.family.chore.core.domain.model.RefusedChange>(extraBufferCapacity = 8)

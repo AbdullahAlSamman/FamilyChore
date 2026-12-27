@@ -14,6 +14,7 @@ import familychore.core.generated.resources.dashboard_members_refresh_failed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map as flowMap
 import kotlinx.coroutines.flow.merge
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.RemoteChange
+import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.proofSubmissions
 import org.aals.family.chore.core.domain.model.UserRole
@@ -55,6 +58,7 @@ import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Shared dashboard machinery: loading, role guard, observations, connectivity, language, refresh,
@@ -89,6 +93,7 @@ abstract class BaseDashboardViewModel<R : Any>(
     private var observationsJob: Job? = null
     private var proofDownloadJob: Job? = null
     private var loadJob: Job? = null
+    private var renewalJob: Job? = null
 
     /**
      * Latest connectivity status. Kept here because the status flow only emits on change, and both a
@@ -264,7 +269,10 @@ abstract class BaseDashboardViewModel<R : Any>(
             // Single-device mode only (the use case checks); with a server its chore job does it (T40).
             choreGenerationUseCase(user.familyId)
 
-            if (!isOffline) {
+            // Without a session the server refuses both; the renewed session loads the dashboard again.
+            val hasSession = !isOffline && !observeConnectivityUseCase().first().isViewOnly
+
+            if (hasSession) {
                 // Send changes queued earlier, e.g. just before the app was closed.
                 launch { syncAll(user.familyId) }
             }
@@ -318,7 +326,7 @@ abstract class BaseDashboardViewModel<R : Any>(
                 }
                 .launchIn(this)
 
-            if (!isOffline) {
+            if (hasSession) {
                 // Keep the websocket collection active; the repository upserts into Room (which re-emits
                 // through the chore flow above) and reconnects on its own. The catch is a safeguard: a
                 // failure here must never cancel the sibling Room collections or crash the app.
@@ -362,7 +370,7 @@ abstract class BaseDashboardViewModel<R : Any>(
 
     /** After a change of this device: brings what the server made of it, also when the socket is down. */
     protected suspend fun syncAfterChange(familyId: String) {
-        if (currentSuccess()?.shared?.isServerReachable == true) syncAll(familyId)
+        if (currentSuccess()?.shared?.canModify == true) syncAll(familyId)
     }
 
     private suspend fun syncAll(familyId: String) {
@@ -475,9 +483,43 @@ abstract class BaseDashboardViewModel<R : Any>(
                 updateShared { it.withConnectivity(status) }
                 val reconnected = !wasReachable && status.isServerReachable
                 wasReachable = status.isServerReachable
-                if (reconnected && !status.isOfflineMode) onServerReconnected()
+                when {
+                    !status.isServerReachable -> renewalJob?.cancel()
+                    // Not only on reconnect: the server may be back, or its outage unnoticed, before this screen opened.
+                    status.isViewOnly -> renewSession()
+                    reconnected && !status.isOfflineMode -> onServerReconnected()
+                }
             }
             .launchIn(viewModelScope)
+    }
+
+    /** Asks for the session of a view-only user until the server decides; stops when the server is lost again. */
+    private fun renewSession() {
+        if (renewalJob?.isActive == true) return
+        renewalJob = viewModelScope.launch {
+            while (true) {
+                when (val renewal = authRepository.renewSession()) {
+                    SessionRenewal.Renewed -> return@launch onSessionRenewed()
+                    SessionRenewal.NotNeeded -> return@launch
+                    SessionRenewal.SignInNeeded ->
+                        return@launch _events.send(DashboardEvent.SignInAgain(currentSuccess()?.shared?.user?.familyId))
+                    is SessionRenewal.Postponed -> {
+                        logger.w { "No server session yet (${renewal.error}); asking again in $RENEWAL_RETRY" }
+                        delay(RENEWAL_RETRY)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Everything on screen came from saved data: reload and sync before saying it is up to date. */
+    private suspend fun onSessionRenewed() {
+        loadDashboardData(isRefreshing = currentSuccess() != null)
+        loadJob?.join()
+        val familyId = currentSuccess()?.shared?.user?.familyId ?: return
+        syncFamily(familyId)
+            .onSuccess { _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.connectivity_back_online))) }
+            .onFailure { onSyncFailed(familyId) }
     }
 
     /** Copies [status] onto the shared state; `null` (no status received yet) leaves it unchanged. */
@@ -486,6 +528,7 @@ abstract class BaseDashboardViewModel<R : Any>(
         return copy(
             isOfflineMode = status.isOfflineMode,
             isServerReachable = status.isServerReachable,
+            isViewOnly = status.isViewOnly,
             // Formatted on every apply so a reload never shows a stale "x minutes ago".
             lastSyncedLabel = status.lastSyncedAt?.let { at -> formatSyncTime(at, timeProvider.now()) },
         )
@@ -526,5 +569,9 @@ abstract class BaseDashboardViewModel<R : Any>(
         appPreferences.language
             .onEach { newLang -> updateShared { it.copy(language = newLang) } }
             .launchIn(viewModelScope)
+    }
+
+    private companion object {
+        val RENEWAL_RETRY = 30.seconds
     }
 }

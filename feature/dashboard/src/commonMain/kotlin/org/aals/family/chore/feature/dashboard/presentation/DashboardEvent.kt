@@ -5,6 +5,8 @@ import org.aals.family.chore.core.presentation.UiText
 
 sealed interface DashboardEvent {
     data class Logout(val isServerOnline: Boolean, val familyId: String?) : DashboardEvent
+    /** The server is back but did not accept the sign-in from saved data. */
+    data class SignInAgain(val familyId: String?) : DashboardEvent
     data object NavigateToSettings : DashboardEvent
     data class ShowMessage(val message: UiText) : DashboardEvent
 

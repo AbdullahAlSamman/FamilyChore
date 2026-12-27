@@ -39,7 +39,8 @@ sealed interface ChildTabRoute : DashboardTabRoute
 
 fun NavGraphBuilder.dashboardGraph(
     navController: NavController,
-    onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit
+    onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit,
+    onSignInAgain: (familyId: String?) -> Unit,
 ) {
     navigation<DashboardGraph>(
         startDestination = ChildDashboardRoute
@@ -47,6 +48,7 @@ fun NavGraphBuilder.dashboardGraph(
         composable<ParentDashboardRoute> {
             ParentDashboardRoot(
                 onLogout = onLogout,
+                onSignInAgain = onSignInAgain,
                 onNavigateToSettings = { navController.navigate(SettingsRoute) },
                 onRoleMismatch = { role -> navController.navigateToDashboardFor(role, popUp = ParentDashboardRoute) }
             )
@@ -54,6 +56,7 @@ fun NavGraphBuilder.dashboardGraph(
         composable<ChildDashboardRoute> {
             ChildDashboardRoot(
                 onLogout = onLogout,
+                onSignInAgain = onSignInAgain,
                 onNavigateToSettings = { navController.navigate(SettingsRoute) },
                 onRoleMismatch = { role -> navController.navigateToDashboardFor(role, popUp = ChildDashboardRoute) }
             )

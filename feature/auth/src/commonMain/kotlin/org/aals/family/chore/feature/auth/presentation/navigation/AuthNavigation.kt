@@ -28,6 +28,8 @@ import org.aals.family.chore.feature.auth.presentation.welcome.WelcomeRoot
     val isFirstTimeOnboarding: Boolean = false,
     /** Member a scanned invite was made for; confirmed without asking. */
     val invitedUserId: String? = null,
+    /** The server is back but refused the saved sign-in, so it explains why it is back here. */
+    val signInAgain: Boolean = false,
 )
 @Serializable data class PinEntryRoute(val userId: String)
 

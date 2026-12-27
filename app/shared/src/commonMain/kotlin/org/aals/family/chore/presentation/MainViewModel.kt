@@ -50,13 +50,16 @@ class MainViewModel(
         }
     }
 
-    /** Signs out and emits where to navigate: user selection if a family is known, else the auth graph. */
-    fun onLogout(familyId: String?) {
+    /**
+     * Signs out and emits where to navigate: user selection if a family is known, else the auth graph.
+     * [signInAgain]: the server is back but wants a new sign-in, which user selection explains.
+     */
+    fun onLogout(familyId: String?, signInAgain: Boolean = false) {
         viewModelScope.launch {
             authRepository.signOut()
             val targetFamilyId = familyId ?: sessionRepository.getFamilyId()
             if (targetFamilyId != null) {
-                _events.send(MainEvent.NavigateToUserSelection(targetFamilyId))
+                _events.send(MainEvent.NavigateToUserSelection(targetFamilyId, signInAgain))
             } else {
                 sessionRepository.clear()
                 // Device leaves the family: stop syncing the old family's data into Room.

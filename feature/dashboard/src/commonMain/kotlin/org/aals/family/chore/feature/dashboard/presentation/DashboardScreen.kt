@@ -69,11 +69,12 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun ParentDashboardRoot(
     onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit,
+    onSignInAgain: (familyId: String?) -> Unit,
     onNavigateToSettings: () -> Unit,
     onRoleMismatch: (UserRole) -> Unit,
     viewModel: ParentDashboardViewModel = koinViewModel()
 ) {
-    DashboardRoot(viewModel, onLogout, onNavigateToSettings, onRoleMismatch) { state, onAction, snackbar ->
+    DashboardRoot(viewModel, onLogout, onSignInAgain, onNavigateToSettings, onRoleMismatch) { state, onAction, snackbar ->
         ParentDashboardScreen(state, onAction, snackbar)
     }
 }
@@ -81,11 +82,12 @@ fun ParentDashboardRoot(
 @Composable
 fun ChildDashboardRoot(
     onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit,
+    onSignInAgain: (familyId: String?) -> Unit,
     onNavigateToSettings: () -> Unit,
     onRoleMismatch: (UserRole) -> Unit,
     viewModel: ChildDashboardViewModel = koinViewModel()
 ) {
-    DashboardRoot(viewModel, onLogout, onNavigateToSettings, onRoleMismatch) { state, onAction, snackbar ->
+    DashboardRoot(viewModel, onLogout, onSignInAgain, onNavigateToSettings, onRoleMismatch) { state, onAction, snackbar ->
         ChildDashboardScreen(state, onAction, snackbar)
     }
 }
@@ -94,6 +96,7 @@ fun ChildDashboardRoot(
 private fun <R : Any> DashboardRoot(
     viewModel: BaseDashboardViewModel<R>,
     onLogout: (isServerOnline: Boolean, familyId: String?) -> Unit,
+    onSignInAgain: (familyId: String?) -> Unit,
     onNavigateToSettings: () -> Unit,
     onRoleMismatch: (UserRole) -> Unit,
     screen: @Composable (DashboardState<R>, (DashboardAction) -> Unit, SnackbarHostState) -> Unit,
@@ -105,6 +108,7 @@ private fun <R : Any> DashboardRoot(
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
             is DashboardEvent.Logout -> onLogout(event.isServerOnline, event.familyId)
+            is DashboardEvent.SignInAgain -> onSignInAgain(event.familyId)
             DashboardEvent.NavigateToSettings -> onNavigateToSettings()
             is DashboardEvent.ShowMessage -> pendingMessage = event.message
             is DashboardEvent.RoleMismatch -> onRoleMismatch(event.actualRole)

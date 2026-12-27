@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Recurrence
 import kotlinx.coroutines.flow.emptyFlow
+import familychore.core.generated.resources.auth_sign_in_again
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -71,6 +72,25 @@ class UserSelectionViewModelTest {
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `a refused saved sign-in is explained over reloads until a profile is picked`() = runTest {
+        val parent = User("1", "f1", "Mum", UserRole.PARENT)
+        authRepository.users.add(parent)
+        val viewModel = familyViewModel(signInAgain = true)
+        fun error() = ((viewModel.state.value as UserSelectionState.Success).error as? UiText.StringResource)?.id
+        assertThat(error()).isEqualTo(Res.string.auth_sign_in_again)
+
+        connectivityRepository.isServerReachableFlow.value = false
+        connectivityRepository.isServerReachableFlow.value = true
+        assertThat(error()).isEqualTo(Res.string.auth_sign_in_again)
+
+        viewModel.events.test {
+            viewModel.onAction(UserSelectionAction.OnUserClick(parent))
+            assertThat(awaitItem()).isEqualTo(UserSelectionEvent.PairingConfirmed("1"))
+        }
+        assertThat(error()).isEqualTo(null)
     }
 
     @Test
@@ -121,11 +141,11 @@ class UserSelectionViewModelTest {
 
     private val choreRepository = FakeChoreRepository()
 
-    private fun familyViewModel() = UserSelectionViewModel(
+    private fun familyViewModel(signInAgain: Boolean = false) = UserSelectionViewModel(
         authRepository,
         choreRepository,
         observeConnectivityUseCase,
-        SavedStateHandle(mapOf("familyId" to "f1")),
+        SavedStateHandle(mapOf("familyId" to "f1", "signInAgain" to signInAgain)),
         profilePictureRepository,
         FilterChoresForUserUseCase(),
         choreGeneration(),

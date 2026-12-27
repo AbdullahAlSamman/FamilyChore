@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.auth_invite_invalid
+import familychore.core.generated.resources.auth_sign_in_again
 import familychore.core.generated.resources.error_missing_params
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -52,6 +53,10 @@ class UserSelectionViewModel(
     private val isFirstTimeOnboarding: Boolean = savedStateHandle["isFirstTimeOnboarding"] ?: false
     private val invitedUserId: String? = savedStateHandle["invitedUserId"]
     private var invitedUserConfirmed = false
+
+    /** Shown until a profile is picked, also over reloads of the list. */
+    private var signInAgainNotice: UiText? =
+        if (savedStateHandle["signInAgain"] ?: false) UiText.StringResource(Res.string.auth_sign_in_again) else null
 
     private val _state = MutableStateFlow<UserSelectionState>(UserSelectionState.Loading())
     val state = _state.asStateFlow()
@@ -116,6 +121,7 @@ class UserSelectionViewModel(
         when (action) {
             is UserSelectionAction.OnUserClick -> {
                 logger.d { "User selected: ${action.user.nickname} (${action.user.id})" }
+                dismissSignInAgainNotice()
                 if (pairingToken != null) {
                     confirmPairing(action.user.id)
                 } else {
@@ -133,6 +139,12 @@ class UserSelectionViewModel(
                 loadUsers()
             }
         }
+    }
+
+    private fun dismissSignInAgainNotice() {
+        if (signInAgainNotice == null) return
+        signInAgainNotice = null
+        _state.update { if (it is UserSelectionState.Success) it.copy(error = null) else it }
     }
 
     /** With [keepShownList] a list on screen stays there while loading and if loading fails. */
@@ -176,6 +188,7 @@ class UserSelectionViewModel(
                         isFromDiscovery = isFirstTimeOnboarding || pairingToken != null,
                         isOfflineMode = currentConnectivityStatus.isOfflineMode,
                         isServerReachable = currentConnectivityStatus.isServerReachable,
+                        error = signInAgainNotice,
                     )
                     if (familyId != null) {
                         observePendingCounts(familyId, users)

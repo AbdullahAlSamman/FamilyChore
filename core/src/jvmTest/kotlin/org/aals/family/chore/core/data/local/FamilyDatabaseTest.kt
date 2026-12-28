@@ -10,6 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.aals.family.chore.core.data.repository.SavedSignIns
+import org.aals.family.chore.core.domain.util.SlowPinHash
+import org.aals.family.chore.core.domain.util.toSha256
 import org.aals.family.chore.core.data.local.entity.BehaviorEntity
 import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.local.entity.FamilyEntity
@@ -78,15 +81,30 @@ class FamilyDatabaseTest {
         val dao = database.userDao()
         val server = UserEntity("a", "f1", "New", "CHILD", null, true, "server.png")
         dao.upsertUser(server.copy(name = "Old", profilePicture = "/local.png"))
-        dao.updatePin("a", "f1", "slow")
+        dao.updatePin("a", "f1", "pbkdf2\$1\$aa\$bb")
 
         dao.replaceFamilyUsers("f1", listOf(server))
-        assertThat(dao.getUserById("a")).isEqualTo(server.copy(pin = "slow", profilePicture = "/local.png"))
+        assertThat(dao.getUserById("a")).isEqualTo(server.copy(pin = "pbkdf2\$1\$aa\$bb", profilePicture = "/local.png"))
+    }
 
-        dao.upsertUser(server.copy(id = "b", familyId = "f2", pin = "other"))
+    @Test
+    fun `clearing the saved sign-ins keeps other families and the PINs of single-device mode`() = runTest {
+        val dao = database.userDao()
+        val slowHash = SlowPinHash.create("1234".toSha256(), iterations = 1)
+        fun member(id: String, familyId: String, pin: String?) = UserEntity(id, familyId, id, "PARENT", pin, true)
+        listOf(
+            member("slow", "f1", slowHash),
+            member("noPin", "f1", SavedSignIns.NO_PIN),
+            member("singleDevice", "f1", "1234".toSha256()),
+            member("other", "f2", slowHash),
+        ).forEach { dao.upsertUser(it) }
+
         dao.clearPins("f1")
-        assertThat(dao.getUserById("a")?.pin).isEqualTo(null)
-        assertThat(dao.getUserById("b")?.pin).isEqualTo("other")
+
+        assertThat(dao.getUserById("slow")?.pin).isEqualTo(null)
+        assertThat(dao.getUserById("noPin")?.pin).isEqualTo(null)
+        assertThat(dao.getUserById("singleDevice")?.pin).isEqualTo("1234".toSha256())
+        assertThat(dao.getUserById("other")?.pin).isEqualTo(slowHash)
     }
 
     @Test

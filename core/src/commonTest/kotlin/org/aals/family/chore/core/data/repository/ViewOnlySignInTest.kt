@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.HttpClientFactory
 import org.aals.family.chore.core.data.remote.PairingDataSource
+import org.aals.family.chore.core.data.remote.dto.ConfirmPairingResponse
 import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.domain.model.SessionRenewal
@@ -223,6 +224,23 @@ class ViewOnlySignInTest {
         assertThat(userDao.users["mum"]?.pin).isNull()
         assertThat(tokenStorage.getDeviceToken()).isNull()
         assertThat(tokenStorage.getFamilyId()).isNull()
+    }
+
+    @Test
+    fun `leaving or changing the family keeps the PIN of a single-device family`() = runTest {
+        tokenStorage.setOfflineMode(true)
+        repository.createFamily("Smiths", "Mum", "1234")
+        val userId = tokenStorage.getUserId()!!
+        val familyId = tokenStorage.getFamilyId()!!
+        tokenStorage.setOfflineMode(null)
+
+        repository.leaveFamily()
+        tokenStorage.saveFamilyId(familyId)
+        server = { json(Json.encodeToString(ConfirmPairingResponse("family2", mum.copy(familyId = "family2"), "device"))) }
+        repository.confirmPairing("code", "mum")
+
+        tokenStorage.setOfflineMode(true)
+        assertThat(repository.verifyPin(userId, "1234")).isEqualTo(Result.Success(Unit))
     }
 
     @Test

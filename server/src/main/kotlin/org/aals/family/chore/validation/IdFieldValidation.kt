@@ -22,7 +22,12 @@ fun validateIdFields(
     }
 }
 
+/** Like [validateIdFields] for the id a child's device picks for a reward request, which has a stricter rule. */
+fun validateRewardRequestId(id: String): List<ValidationErrorDto> =
+    listOfNotNull(IdValidator.validateRewardRequestId(id)?.let { ValidationErrorDto("id", it.name, it.message()) })
+
 private fun IdValidationError.message(): String = when (this) {
     IdValidationError.BLANK -> "Id must not be blank"
     IdValidationError.TOO_LONG -> "Id must be at most ${IdValidator.MAX_LENGTH} characters"
+    IdValidationError.INVALID_CHARACTERS -> "Id may only have letters, digits and -"
 }

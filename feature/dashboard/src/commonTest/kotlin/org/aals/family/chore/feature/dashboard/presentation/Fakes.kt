@@ -238,7 +238,10 @@ class FakeRewardRepository : RewardRepository {
         return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
 
-    override suspend fun addReward(reward: Reward) = change { it + reward }
+    /** A known id is a create repeated after a lost answer: refused if another parent changed the reward since. */
+    override suspend fun addReward(reward: Reward): EmptyResult<DataError> =
+        if (rewards.value.any { it.id == reward.id && it != reward }) Result.Error(DataError.Network.CONFLICT)
+        else change { list -> list.filter { it.id != reward.id } + reward }
     override suspend fun updateReward(reward: Reward, seen: Reward): EmptyResult<DataError> =
         if (rewards.value.any { it.id == reward.id && it != seen }) Result.Error(DataError.Network.CONFLICT)
         else change { list -> list.map { if (it.id == reward.id) reward else it } }

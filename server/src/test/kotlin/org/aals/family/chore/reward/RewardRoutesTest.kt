@@ -34,14 +34,20 @@ import org.aals.family.chore.chore.sync.ChoreSessionManager
 import org.aals.family.chore.chore.sync.choreSyncRoutes
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.RewardsResponse
+import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RewardRequestStatus
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
+import org.aals.family.chore.data.local.ChoreAuditTable
+import org.aals.family.chore.data.local.ChoreProofsTable
+import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.RewardAuditTable
 import org.aals.family.chore.data.local.RewardRequestsTable
 import org.aals.family.chore.data.local.RewardsTable
 import org.aals.family.chore.data.local.TransactionsTable
 import org.aals.family.chore.data.repository.SqlBehaviorRepository
+import org.aals.family.chore.data.repository.SqlChoreRepository
 import org.aals.family.chore.data.repository.SqlRewardRepository
 import org.aals.family.chore.data.repository.SqlTransactionRepository
 import org.aals.family.chore.transaction.transactionRoutes
@@ -70,7 +76,12 @@ class RewardRoutesTest {
         testDir.deleteRecursively()
         testDir.mkdirs()
         Database.connect(url = "jdbc:sqlite:${testDir.path}/test.db", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(*TestFamilies.TABLES, TransactionsTable, RewardsTable, RewardRequestsTable, RewardAuditTable) }
+        transaction {
+            SchemaUtils.create(
+                *TestFamilies.TABLES, ChoresTable, ChoreProofsTable, ChoreAuditTable, TransactionsTable,
+                RewardsTable, RewardRequestsTable, RewardAuditTable
+            )
+        }
         fixture.insert()
         points("start", 50)
     }
@@ -360,6 +371,45 @@ class RewardRoutesTest {
         assertEquals(HttpStatusCode.Conflict, close("q1", "APPROVED").status)
         assertEquals(RewardRequestStatus.OPEN, list().requests.single().status)
         assertEquals(55, balance())
+    }
+
+    @Test
+    fun `a request cannot take the id of a chore and swallow its penalty`() = app {
+        val chores = SqlChoreRepository()
+        chores.createChore(
+            Chore("c1", "f1", "Dishes", null, 10, ChoreStatus.PENDING, "u1", "p1", 1L, 1L, activeWindowStart = 0, activeWindowEnd = 60, penalty = 40),
+            "p1"
+        )
+        create(values = values(cost = 1))
+
+        assertEquals(HttpStatusCode.Conflict, ask("c1", seenCost = 1).status)
+        assertEquals(HttpStatusCode.NotFound, close("c1", "APPROVED").status)
+        chores.updateChoreStatus("c1", "f1", ChoreStatus.REJECTED, "p1", null, true)
+
+        assertEquals(10, balance())
+        assertEquals(emptyList(), list().requests)
+    }
+
+    @Test
+    fun `a request id that means something in a URL or is derived from another id gets 400`() = app {
+        create()
+
+        for (id in listOf("q1?", "a/b", "q1#", "t1_2026-12-29", "start_back")) {
+            val refused = ask(id)
+            assertEquals(HttpStatusCode.BadRequest, refused.status, id)
+            assertEquals(listOf("id" to "INVALID_CHARACTERS"), refused.error().validationErrors.orEmpty().map { it.field to it.errorCode }, id)
+        }
+        assertEquals(emptyList(), list().requests)
+    }
+
+    @Test
+    fun `an approved reward does not reserve its price a second time`() = app {
+        create(values = values(cost = 25))
+        ask("q1", seenCost = 25)
+        close("q1", "APPROVED")
+
+        assertEquals(HttpStatusCode.Created, ask("q2", seenCost = 25).status)
+        assertEquals(25, balance())
     }
 
     @Test

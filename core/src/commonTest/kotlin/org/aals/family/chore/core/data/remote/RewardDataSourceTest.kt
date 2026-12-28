@@ -76,6 +76,25 @@ class RewardDataSourceTest {
     }
 
     @Test
+    fun `an id with URL characters stays one part of the path`() = runTest {
+        for (id in listOf("X?", "a/b", "a#b", "a%3Fb")) {
+            source(HttpStatusCode.OK, requestJson).closeRequest("f1", id, CloseRewardRequest(RewardRequestStatus.APPROVED))
+        }
+        val values = RewardValuesDto("Cinema", "", 30)
+        source(HttpStatusCode.OK, rewardJson).updateReward("f1", "X?", UpdateRewardRequest(values, seen = values))
+        source(HttpStatusCode.NoContent).removeReward("f1", "X?")
+
+        assertThat(calls.map { it.split(" ")[1] }).containsExactly(
+            "/family/f1/reward-requests/X%3F",
+            "/family/f1/reward-requests/a%2Fb",
+            "/family/f1/reward-requests/a%23b",
+            "/family/f1/reward-requests/a%253Fb",
+            "/family/f1/rewards/X%3F",
+            "/family/f1/rewards/X%3F"
+        )
+    }
+
+    @Test
     fun `too few points are told apart from invalid data`() = runTest {
         val refused = source(HttpStatusCode.BadRequest, """{"message":"Not enough points","code":"NOT_ENOUGH_POINTS"}""")
 

@@ -175,6 +175,29 @@ class ParentRewardTest {
     }
 
     @Test
+    fun `a new reward another parent changed after a lost answer is overwritten only by a second save`() = runTest {
+        rewards.rewards.value = emptyList()
+        val viewModel = createViewModel()
+        viewModel.onAction(RewardAction.OpenAdd)
+        viewModel.onAction(RewardAction.OnTitleChange("Cinema"))
+        viewModel.onAction(RewardAction.OnPointCostChange("50"))
+        rewards.error = DataError.Network.REQUEST_TIMEOUT
+        viewModel.onAction(RewardAction.SaveReward)
+        rewards.error = null
+        val dearer = Reward(viewModel.form.id, "family1", "Cinema", "", 80, null, 1000L)
+        rewards.rewards.value = listOf(dearer)
+
+        viewModel.onAction(RewardAction.SaveReward)
+        assertThat(viewModel.form.saveError.id()).isEqualTo(Res.string.reward_changed_error)
+        assertThat(viewModel.form.pointCost).isEqualTo("50")
+        assertThat(rewards.rewards.value).containsExactly(dearer)
+
+        viewModel.onAction(RewardAction.SaveReward)
+        assertThat(rewards.rewards.value).containsExactly(dearer.copy(pointCost = 50))
+        assertThat(viewModel.success.role.rewardDialog).isEqualTo(RewardDialogState.Closed)
+    }
+
+    @Test
     fun `failed saves keep the form open with the reason`() = runTest {
         val viewModel = createViewModel()
         viewModel.onAction(RewardAction.OpenEdit(cinema))

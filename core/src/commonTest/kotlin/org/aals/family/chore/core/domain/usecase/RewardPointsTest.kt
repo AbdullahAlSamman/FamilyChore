@@ -22,12 +22,36 @@ class RewardPointsTest {
             .isEqualTo(Transaction("q1", "f1", "u1", "p1", -30, TransactionType.REDEMPTION, 7L, "Cinema"))
     }
 
-    @Test
-    fun `only open requests reserve points`() {
-        val requests = RewardRequestStatus.entries.map { request.copy(id = it.name, status = it) } + request.copy(pointCost = 5)
+    private fun bonus(amount: Int, id: String = "b1") = Transaction(id, "f1", "u1", "p1", amount, TransactionType.BONUS, 1L, "Dishes")
 
-        assertThat(availablePoints(50, requests)).isEqualTo(15)
-        assertThat(availablePoints(10, listOf(request))).isEqualTo(-20)
+    @Test
+    fun `open requests reserve points and declined or cancelled ones do not`() {
+        val closed = listOf(RewardRequestStatus.DECLINED, RewardRequestStatus.CANCELLED).map { request.copy(id = it.name, status = it) }
+
+        assertThat(availablePoints(listOf(bonus(50)), closed + request + request.copy(id = "q2", pointCost = 5))).isEqualTo(15)
+        assertThat(availablePoints(listOf(bonus(10)), listOf(request))).isEqualTo(-20)
+    }
+
+    @Test
+    fun `an approved price counts once whether the request or its entry arrives first`() {
+        val approved = request.copy(status = RewardRequestStatus.APPROVED)
+        val before = listOf(bonus(50))
+        val after = before + redemptionTransaction(request, "p1", 7L)
+
+        assertThat(availablePoints(before, listOf(request))).isEqualTo(20)
+        assertThat(availablePoints(before, listOf(approved))).isEqualTo(20)
+        assertThat(availablePoints(after, listOf(request))).isEqualTo(20)
+        assertThat(availablePoints(after, listOf(approved))).isEqualTo(20)
+    }
+
+    @Test
+    fun `old approvals do not count while the ledger is not loaded`() {
+        assertThat(availablePoints(emptyList(), listOf(request.copy(status = RewardRequestStatus.APPROVED)))).isEqualTo(0)
+    }
+
+    @Test
+    fun `only a redemption settles a request`() {
+        assertThat(availablePoints(listOf(bonus(50, id = "q1")), listOf(request))).isEqualTo(20)
     }
 
     @Test

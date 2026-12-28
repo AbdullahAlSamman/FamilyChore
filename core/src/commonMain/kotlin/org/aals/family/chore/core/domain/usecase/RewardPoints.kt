@@ -17,9 +17,12 @@ fun redemptionTransaction(request: RewardRequest, parentId: String, now: Long) =
     note = request.rewardTitle
 )
 
+/** A request in here is approved, also while this device still has it as open. */
+fun List<Transaction>.paidRequestIds(): Set<String> = filter { it.type == TransactionType.REDEMPTION }.map { it.id }.toSet()
+
 /** Requests and ledger arrive separately, so an approved price stays reserved until its entry is there. */
 fun availablePoints(ownLedger: List<Transaction>, ownRequests: List<RewardRequest>): Int {
-    val paidIds = ownLedger.filter { it.type == TransactionType.REDEMPTION }.map { it.id }.toSet()
+    val paidIds = ownLedger.paidRequestIds()
     val reserved = ownRequests.filter { request ->
         when (request.status) {
             RewardRequestStatus.OPEN -> request.id !in paidIds

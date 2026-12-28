@@ -194,7 +194,10 @@ class FakeBehaviorRepository : BehaviorRepository {
         listStatus.value = if (isKnown) ListStatus.LOADED else ListStatus.FAILED
         return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
-    override suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError> = change { it + item }
+    /** A known id is a create repeated after a lost answer: refused if another parent changed the behavior since. */
+    override suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError> =
+        if (behaviors.value.any { it.id == item.id && it != item }) Result.Error(DataError.Network.CONFLICT)
+        else change { list -> list.filter { it.id != item.id } + item }
     override suspend fun updateBehavior(item: BehaviorItem, seen: BehaviorItem): Result<Unit, DataError> =
         if (behaviors.value.any { it.id == item.id && it != seen && it != item }) {
             Result.Error(DataError.Network.CONFLICT)

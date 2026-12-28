@@ -77,12 +77,53 @@ class BehaviorRepositoryImplTest {
 
     @Test
     fun `a create repeated with new values after a lost response keeps the new values`() = runTest {
-        server.behaviors["b1"] = sharing.toDto()
+        loseAnswer { repository.addBehavior(sharing) }
 
         assertThat(repository.addBehavior(sharing.copy(name = "Sharing toys", points = 8))).isEqualTo(Result.Success(Unit))
 
         assertThat(saved().single().name).isEqualTo("Sharing toys")
         assertThat(server.behaviors.getValue("b1").points).isEqualTo(8)
+    }
+
+    /** The server stores what [send] sends, but this device never hears back. */
+    private suspend fun loseAnswer(send: suspend () -> Result<Unit, DataError>) {
+        server.losesAnswers = true
+        assertThat(send()).isEqualTo(Result.Error(DataError.Network.REQUEST_TIMEOUT))
+        server.losesAnswers = false
+    }
+
+    @Test
+    fun `a create repeated after a lost response does not undo another parent's edit`() = runTest {
+        loseAnswer { repository.addBehavior(sharing) }
+        val changed = sharing.copy(points = 9).toDto()
+        server.behaviors["b1"] = changed
+
+        // Also with the values of the first try, and again: only the form decides to overwrite.
+        for (again in listOf(sharing, sharing.copy(points = 7), sharing)) {
+            assertThat(repository.addBehavior(again)).isEqualTo(Result.Error(DataError.Network.CONFLICT))
+        }
+
+        assertThat(server.behaviors.getValue("b1")).isEqualTo(changed)
+        assertThat(saved()).isEmpty()
+    }
+
+    @Test
+    fun `values of any earlier try are this parent's own and no conflict`() = runTest {
+        // The first try never arrives, the answers of the next two are lost.
+        server.error = DataError.Network.NO_INTERNET
+        repository.addBehavior(sharing)
+        server.error = null
+        loseAnswer { repository.addBehavior(sharing.copy(points = 6)) }
+        server.losesUpdateAnswers = true
+        assertThat(repository.addBehavior(sharing.copy(points = 7))).isEqualTo(Result.Error(DataError.Network.REQUEST_TIMEOUT))
+        server.losesUpdateAnswers = false
+        assertThat(server.behaviors.getValue("b1").points).isEqualTo(7)
+
+        val last = sharing.copy(points = 8)
+        assertThat(repository.addBehavior(last)).isEqualTo(Result.Success(Unit))
+
+        assertThat(server.behaviors.getValue("b1").points).isEqualTo(8)
+        assertThat(saved()).containsExactly(last)
     }
 
     @Test
@@ -174,20 +215,25 @@ internal class FakeBehaviorDao : BehaviorDao {
 private class FakeBehaviorDataSource : BehaviorDataSource(HttpClient(MockEngine { respondOk() })) {
     val behaviors = linkedMapOf<String, BehaviorDto>()
     var error: DataError.Network? = null
+    /** Creates or updates are stored, but the answer never arrives. */
+    var losesAnswers = false
+    var losesUpdateAnswers = false
 
     override suspend fun getBehaviors(familyId: String): Result<List<BehaviorDto>, DataError.Network> =
         error?.let { Result.Error(it) } ?: Result.Success(behaviors.values.toList())
 
     override suspend fun createBehavior(familyId: String, request: CreateBehaviorRequest): Result<BehaviorDto, DataError.Network> {
         error?.let { return Result.Error(it) }
-        return Result.Success(behaviors.getOrPut(request.id) { BehaviorDto(request.id, familyId, request.name, request.points, 1L) })
+        val stored = behaviors.getOrPut(request.id) { BehaviorDto(request.id, familyId, request.name, request.points, 1L) }
+        return if (losesAnswers) Result.Error(DataError.Network.REQUEST_TIMEOUT) else Result.Success(stored)
     }
 
     override suspend fun updateBehavior(familyId: String, behaviorId: String, request: UpdateBehaviorRequest): Result<BehaviorDto, DataError.Network> {
         error?.let { return Result.Error(it) }
         val old = behaviors[behaviorId] ?: return Result.Error(DataError.Network.NOT_FOUND)
         if (old.name != request.seenName || old.points != request.seenPoints) return Result.Error(DataError.Network.CONFLICT)
-        return Result.Success(old.copy(name = request.name, points = request.points).also { behaviors[behaviorId] = it })
+        val stored = old.copy(name = request.name, points = request.points).also { behaviors[behaviorId] = it }
+        return if (losesUpdateAnswers) Result.Error(DataError.Network.REQUEST_TIMEOUT) else Result.Success(stored)
     }
 
     override suspend fun removeBehavior(familyId: String, behaviorId: String): Result<Unit, DataError.Network> {

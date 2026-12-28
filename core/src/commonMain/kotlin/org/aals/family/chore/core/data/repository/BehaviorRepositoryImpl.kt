@@ -35,6 +35,9 @@ class BehaviorRepositoryImpl(
     /** Keeps a pull that started before a change from writing the old list after it. */
     private val mutex = Mutex()
 
+    /** Creates sent without a saved answer, by behavior id; guarded by [mutex]. */
+    private val sentCreates = mutableMapOf<String, Set<CreateBehaviorRequest>>()
+
     /** By family id. */
     private val pulls = MutableStateFlow<Map<String, ListStatus>>(emptyMap())
 
@@ -113,13 +116,26 @@ class BehaviorRepositoryImpl(
         Result.Success(Unit)
     }
 
-    /** After a lost response the server still has the first values, so newer ones are sent as a change. */
+    /** After a lost response, only values this device sent are replaced; others are another parent's edit. */
     private suspend fun createOnServer(item: BehaviorItem): Result<BehaviorDto, DataError.Network> {
-        val created = behaviorDataSource.createBehavior(item.familyId, CreateBehaviorRequest(item.id, item.name, item.points))
+        val request = CreateBehaviorRequest(item.id, item.name, item.points)
+        val sent = sentCreates[item.id].orEmpty() + request
+        // Before sending: the answer may never come.
+        sentCreates[item.id] = sent
+        val created = behaviorDataSource.createBehavior(item.familyId, request)
         val stored = (created as? Result.Success)?.data ?: return created
-        if (stored.name == item.name && stored.points == item.points) return created
-        val request = UpdateBehaviorRequest(item.name, item.points, seenName = stored.name, seenPoints = stored.points)
-        return behaviorDataSource.updateBehavior(item.familyId, item.id, request)
+        val result = when (request.copy(name = stored.name, points = stored.points)) {
+            request -> created
+            in sent -> behaviorDataSource.updateBehavior(
+                item.familyId, item.id, UpdateBehaviorRequest(item.name, item.points, seenName = stored.name, seenPoints = stored.points)
+            )
+            else -> {
+                logger.w { "Behavior ${item.id} was changed by another parent since it was sent; not overwritten" }
+                Result.Error(DataError.Network.CONFLICT)
+            }
+        }
+        if (result is Result.Success) sentCreates -= item.id
+        return result
     }
 
     private suspend fun isOffline() = tokenStorage.getOfflineMode() == true

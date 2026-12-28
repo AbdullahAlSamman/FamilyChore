@@ -30,7 +30,8 @@ interface UserDao {
     @Query("UPDATE UserEntity SET pin = :pin WHERE id = :userId AND familyId = :familyId")
     suspend fun updatePin(userId: String, familyId: String, pin: String?)
 
-    @Query("UPDATE UserEntity SET pin = NULL WHERE familyId = :familyId")
+    /** Only what `SavedSignIns` wrote: in single-device mode the column holds the only copy of the PIN. */
+    @Query("UPDATE UserEntity SET pin = NULL WHERE familyId = :familyId AND (pin = 'none' OR pin LIKE 'pbkdf2$%')")
     suspend fun clearPins(familyId: String)
 
     /** Saves the server's copy of a user, keeping the columns only this device has: `pin` and `profilePicture`. */

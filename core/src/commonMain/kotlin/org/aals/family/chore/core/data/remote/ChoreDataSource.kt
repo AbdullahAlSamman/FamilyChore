@@ -17,7 +17,7 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -73,17 +73,18 @@ open class ChoreDataSource(
      * Throws when the socket cannot be opened or drops (for example `EOFException` when the server stops)
      * and completes normally when the server closes it. Callers must treat both as a disconnect;
      * [org.aals.family.chore.core.data.repository.ChoreRepositoryImpl.observeRemoteChanges] reconnects.
-     * Malformed frames are logged and skipped. Emits outside any `try` so downstream errors and
+     * Malformed frames are logged and skipped. Sends outside any `try` so downstream errors and
      * cancellation are never swallowed here.
      */
-    open fun observeChoreSync(familyId: String): Flow<ChoreSyncMessage> = flow {
-        val baseUrl = baseUrlProvider.getBaseUrl() ?: return@flow
+    open fun observeChoreSync(familyId: String): Flow<ChoreSyncMessage> = channelFlow {
+        val baseUrl = baseUrlProvider.getBaseUrl() ?: return@channelFlow
         val wsUrl = baseUrl.replace("http://", "ws://").replace("https://", "wss://").trimEnd('/') + "/family/$familyId/chores/ws"
         httpClient.webSocket(wsUrl) {
             for (frame in incoming) {
                 if (frame !is Frame.Text) continue
                 val message = decodeSyncFrame(frame.readText()) ?: continue
-                emit(message)
+                // The iOS engine runs this block in another coroutine, where a plain flow must not emit.
+                this@channelFlow.send(message)
             }
         }
     }

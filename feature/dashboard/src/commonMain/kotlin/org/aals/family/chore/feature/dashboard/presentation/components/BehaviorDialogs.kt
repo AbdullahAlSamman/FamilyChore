@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -107,9 +106,10 @@ private fun EditDialog(form: BehaviorDialogState.Edit, canSave: Boolean, onActio
         onConfirm = { onAction(BehaviorAction.SaveBehavior) },
         onDismiss = { onAction(BehaviorAction.DismissDialog) }
     ) {
-        OutlinedTextField(
+        DialogTextField(
             value = form.name ?: form.stored?.let { behaviorName(it.name).asString() }.orEmpty(),
             onValueChange = { onAction(BehaviorAction.OnNameChange(it)) },
+            resetKey = form.stored,
             label = { Text(stringResource(Res.string.behavior_name_label)) },
             singleLine = true,
             enabled = !form.isSaving,
@@ -129,9 +129,10 @@ private fun EditDialog(form: BehaviorDialogState.Edit, canSave: Boolean, onActio
                 label = { Text(stringResource(Res.string.behavior_kind_bad)) }
             )
         }
-        OutlinedTextField(
+        DialogTextField(
             value = form.points,
             onValueChange = { onAction(BehaviorAction.OnPointsChange(it)) },
+            resetKey = form.stored,
             label = { Text(stringResource(Res.string.behavior_points_label)) },
             singleLine = true,
             enabled = !form.isSaving,
@@ -146,11 +147,12 @@ private fun EditDialog(form: BehaviorDialogState.Edit, canSave: Boolean, onActio
 
 @Composable
 private fun CommentField(dialog: BehaviorDialogState.WithComment, childName: String, onAction: (DashboardAction) -> Unit) {
-    OutlinedTextField(
+    DialogTextField(
         value = dialog.comment,
         onValueChange = { onAction(BehaviorAction.OnCommentChange(it)) },
         label = { Text(stringResource(Res.string.behavior_note_label)) },
         enabled = !dialog.isSaving,
+        singleLine = false,
         maxLines = 4,
         isError = dialog.commentError != null,
         supportingText = { Text(dialog.commentError?.asString() ?: stringResource(Res.string.behavior_note_hint, childName)) },

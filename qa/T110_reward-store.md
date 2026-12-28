@@ -5,11 +5,11 @@ title: "[Feat] Reward Store: parents manage rewards, children redeem points"
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/110
 branch: feature/T110_reward-store
 last_pass: 2026-12-28
-passes: 2
-verdict: FAIL (iOS); Android and desktop PASS
+passes: 3
+verdict: PASS WITH FINDINGS
 modes: [single, multi]
 scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, REVIEW-01, REWARD-01, REWARD-02, REWARD-03, REWARD-04, REWARD-05, REWARD-06, REWARD-07, REWARD-08, L10N-01, T110-a, T110-b]
-findings: ["proposed: iOS loses letters typed in dialogs", "proposed: iOS never receives live changes", "proposed: iOS number keyboard covers Create Family", "proposed: Points card has an empty line in Arabic"]
+findings: ["proposed: iOS number keyboard covers Create Family", "proposed: Points card has an empty line in Arabic"]
 ---
 
 ## Pass 1 (2026-12-28): PASS
@@ -67,3 +67,26 @@ None come from this ticket's code; the first two break the Reward Store on iOS.
 
 ### Test data left behind
 - None in the user's data: own desktop folder and own simulator `T110-qa`
+
+## Pass 3 (2026-12-28): PASS WITH FINDINGS
+
+- Commit `e0bc5ab` (uncommitted changes: yes, the fixes for the two iOS findings of pass 2); iOS simulator iPhone 18 Pro (iOS 27.0), desktop app and Android emulator, debug builds; mode multi (one scratch server)
+- Gate: ticket ok, modes partial (multi only), permissions n/a, re-entry n/a, smoke n/a, l10n partial (typing on Android in Arabic), logs ok
+- Pre-flight: tests 1707, failures 0, errors 0, skipped 0 (core, feature/auth, feature/dashboard with iOS, server); assembleDebug, desktop and iosApp build ok
+- Test changes: new ChoreSyncSocketTest (1, `iosTest`, real iOS engine), DialogTextFieldTest (3, `jvmTest`). With the old code the socket test and two of the field tests fail
+
+### Scenarios
+- T110-c FIXED. Text typed in a dialog on iOS stays complete: reward name and description, behavior name, chore name (i30.png), child PIN (i32.png, at most 8 digits)
+- T110-d FIXED. Changes from desktop show at once on the iOS child: decline, approval (balance 10 to 3, one row of -7), behavior points. No reconnect in the log
+- REWARD-01 PASS on iOS
+- REWARD-06 PASS on iOS against desktop: the other parent's name is loaded, the own price stays, saving again works (i31.png)
+- Android PASS: reward form and behavior note with the new field (26-android-form.png); desktop PASS: reward name and behavior note
+
+### Findings
+- Open from pass 2: the iOS number keyboard over "Create Family", the empty line on the Points card in Arabic
+
+### Not tested
+- A physical iPhone, a Release build, single-device mode on this build
+
+### Test data left behind
+- On the emulator: the pairing with the family "Multis" of a scratch server that no longer runs. The simulator `T110-qa` is deleted

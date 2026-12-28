@@ -144,7 +144,7 @@ internal fun AddChoreDialog(
                                 onAction(DashboardAction.ShowChoreImageSourceDialog(NEW_CHORE_ID))
                             }
                     )
-                    OutlinedTextField(
+                    DialogTextField(
                         value = form.name,
                         onValueChange = { onAction(DashboardAction.OnChoreNameChange(it)) },
                         label = { Text(stringResource(Res.string.task_management_name_label)) },
@@ -154,7 +154,7 @@ internal fun AddChoreDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                OutlinedTextField(
+                DialogTextField(
                     value = form.points,
                     onValueChange = { onAction(DashboardAction.OnChorePointsChange(it)) },
                     label = { Text(stringResource(Res.string.task_management_points_label)) },

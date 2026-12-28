@@ -59,7 +59,11 @@ class FakeAuthRepository : AuthRepository {
     /** When set, [verifyPin] fails with it (e.g. TOO_MANY_REQUESTS during a lockout). */
     var verifyPinError: DataError.Network? = null
 
+    /** When set, [verifyPin] suspends until it completes. */
+    var verifyPinGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network> {
+        verifyPinGate?.await()
         return (error ?: verifyPinError)?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
 

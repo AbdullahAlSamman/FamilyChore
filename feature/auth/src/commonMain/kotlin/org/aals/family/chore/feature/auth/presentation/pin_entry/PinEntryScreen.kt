@@ -31,6 +31,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.pin_instructions
 import familychore.core.generated.resources.pin_label
@@ -55,6 +58,13 @@ fun PinEntryRoot(
             PinEntryEvent.NavigateBack -> onNavigateBack()
         }
     }
+
+    // System back must stop a running sign-in at once, like the back button of the screen.
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = state !is PinEntryState.Entering,
+        onBackCompleted = { viewModel.onAction(PinEntryAction.OnBackClick) },
+    )
 
     PinEntryScreen(
         state = state,

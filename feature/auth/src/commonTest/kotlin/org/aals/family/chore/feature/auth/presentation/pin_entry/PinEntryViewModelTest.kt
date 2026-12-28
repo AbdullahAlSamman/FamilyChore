@@ -3,6 +3,7 @@ package org.aals.family.chore.feature.auth.presentation.pin_entry
 import familychore.core.generated.resources.error_too_many_attempts
 import org.aals.family.chore.core.domain.util.DataError
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -10,8 +11,10 @@ import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
 import familychore.core.generated.resources.auth_pin_invalid_length_error
 import familychore.core.generated.resources.error_sign_in_needs_server
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -213,5 +216,50 @@ class PinEntryViewModelTest {
 
         val error = (viewModel.state.value as PinEntryState.Entering).error as UiText.StringResource
         assertThat(error.id).isEqualTo(Res.string.error_sign_in_needs_server)
+    }
+
+    @Test
+    fun `going back while the PIN is verified signs no one in`() = runTest {
+        viewModel = parentViewModel()
+        authRepository.verifyPinGate = CompletableDeferred()
+
+        viewModel.events.test {
+            viewModel.onAction(PinEntryAction.OnPinChange("1234"))
+            viewModel.onAction(PinEntryAction.OnSubmit)
+            viewModel.onAction(PinEntryAction.OnBackClick)
+            assertThat(awaitItem()).isEqualTo(PinEntryEvent.NavigateBack)
+
+            authRepository.verifyPinGate?.complete(Unit)
+            expectNoEvents()
+        }
+        // The repository undoes an unfinished sign-in; a sign-out from here could hit the next member.
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `leaving after the PIN was accepted but before the dashboard opens signs out`() = runTest {
+        viewModel = parentViewModel()
+        // No one collects the events any more: the screen is on its way out.
+        viewModel.onAction(PinEntryAction.OnPinChange("1234"))
+        viewModel.onAction(PinEntryAction.OnSubmit)
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+
+        viewModel.viewModelScope.cancel()
+
+        assertThat(authRepository.signOutCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `leaving for the dashboard keeps the user signed in`() = runTest {
+        viewModel = parentViewModel()
+        viewModel.events.test {
+            viewModel.onAction(PinEntryAction.OnPinChange("1234"))
+            viewModel.onAction(PinEntryAction.OnSubmit)
+            assertThat(awaitItem()).isEqualTo(PinEntryEvent.PinVerified(UserRole.PARENT))
+        }
+
+        viewModel.viewModelScope.cancel()
+
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
     }
 }

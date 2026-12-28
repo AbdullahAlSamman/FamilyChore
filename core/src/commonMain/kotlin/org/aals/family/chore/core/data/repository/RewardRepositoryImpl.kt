@@ -22,6 +22,7 @@ import org.aals.family.chore.core.data.remote.dto.AskForRewardRequest
 import org.aals.family.chore.core.data.remote.dto.CloseRewardRequest
 import org.aals.family.chore.core.data.remote.dto.CreateRewardRequest
 import org.aals.family.chore.core.data.remote.dto.RewardDto
+import org.aals.family.chore.core.data.remote.dto.RewardValuesDto
 import org.aals.family.chore.core.data.remote.dto.UpdateRewardRequest
 import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Reward
@@ -46,6 +47,9 @@ class RewardRepositoryImpl(
 
     /** Keeps a pull that started before a change from writing the old state after it. */
     private val mutex = Mutex()
+
+    /** Values sent by reward id for creates without a saved answer; guarded by [mutex]. */
+    private val sentCreates = mutableMapOf<String, Set<RewardValuesDto>>()
 
     /** By family id. */
     private val pulls = MutableStateFlow<Map<String, ListStatus>>(emptyMap())
@@ -234,13 +238,24 @@ class RewardRepositoryImpl(
         }
     }
 
-    /** After a lost response the server still has the first values, so newer ones are sent as a change. */
+    /** After a lost response, only values this device sent are replaced; others are another parent's edit. */
     private suspend fun createOnServer(reward: Reward): Result<RewardDto, DataError.Network> {
         val values = reward.toValuesDto()
+        val sent = sentCreates[reward.id].orEmpty() + values
+        // Before sending: the answer may never come.
+        sentCreates[reward.id] = sent
         val created = rewardDataSource.createReward(reward.familyId, CreateRewardRequest(reward.id, values))
         val stored = (created as? Result.Success)?.data?.toReward()?.toValuesDto() ?: return created
-        if (stored == values) return created
-        return rewardDataSource.updateReward(reward.familyId, reward.id, UpdateRewardRequest(values, seen = stored))
+        val result = when (stored) {
+            values -> created
+            in sent -> rewardDataSource.updateReward(reward.familyId, reward.id, UpdateRewardRequest(values, seen = stored))
+            else -> {
+                logger.w { "Reward ${reward.id} was changed by another parent since it was sent; not overwritten" }
+                Result.Error(DataError.Network.CONFLICT)
+            }
+        }
+        if (result is Result.Success) sentCreates -= reward.id
+        return result
     }
 
     /** Returns [onThrow] instead of throwing: a failed write must not end the live updates or crash the screen. */

@@ -40,6 +40,7 @@ import org.aals.family.chore.domain.repository.RewardRepository
 import org.aals.family.chore.domain.repository.RewardValues
 import org.aals.family.chore.domain.repository.UpdateRewardResult
 import org.aals.family.chore.validation.validateIdFields
+import org.aals.family.chore.validation.validateRewardRequestId
 
 /** The family's rewards, which parents manage, and the requests of its children. */
 fun Route.rewardRoutes(
@@ -112,7 +113,7 @@ fun Route.rewardRoutes(
             val familyId = call.parameters["familyId"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val caller = call.requireChild(familyId) ?: return@post
             val request = call.receive<AskForRewardRequest>()
-            val errors = validateIdFields(mapOf("id" to request.id, "rewardId" to request.rewardId))
+            val errors = validateRewardRequestId(request.id) + validateIdFields(mapOf("rewardId" to request.rewardId))
             if (errors.isNotEmpty()) return@post call.respondInvalid(familyId, errors)
             val ask = RewardAsk(request.id, familyId, request.rewardId, caller.userId, request.seenPointCost, clock())
             when (val result = rewardRepository.askForReward(ask)) {

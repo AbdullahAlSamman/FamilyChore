@@ -102,8 +102,9 @@ data class SharedDashboardData(
     /** Multi-device mode without the paired server or a session on it: show the disconnected banner. */
     val isDisconnected: Boolean get() = !canModify
 
-    /** What the signed-in child can still spend: open requests reserve their price. */
-    val availablePoints: Int get() = availablePoints(user.points, rewardRequests.filter { it.userId == user.id })
+    /** What the signed-in child can still spend: requests reserve their price until the ledger has it. */
+    val availablePoints: Int
+        get() = availablePoints(transactions.filter { it.userId == user.id }, rewardRequests.filter { it.userId == user.id })
 
     /** An invite QR code pairs a device with the server, which single-device mode does not have. */
     val canInvite: Boolean get() = !isOfflineMode

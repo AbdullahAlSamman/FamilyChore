@@ -31,6 +31,7 @@ import org.aals.family.chore.core.domain.repository.RewardRequestError
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
+import org.aals.family.chore.core.domain.usecase.redemptionTransaction
 import org.aals.family.chore.core.domain.validation.IdValidator
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 import org.aals.family.chore.feature.dashboard.presentation.components.shownInStore
@@ -112,6 +113,30 @@ class ChildStoreTest {
         viewModel.onAction(StoreAction.AskForReward("r2"))
         assertThat(viewModel.success.shared.availablePoints).isEqualTo(10)
         assertThat(ledger.addedTransactions).isEmpty()
+    }
+
+    @Test
+    fun `an approval elsewhere never changes what is left - whichever part arrives first`() = runTest {
+        val approved = request("q1", RewardRequestStatus.APPROVED, decidedAt = 2L)
+        val before = ledger.transactions.value
+        val after = before + redemptionTransaction(approved, "parent1", 2L)
+        rewards.requests.value = listOf(request("q1"))
+        val viewModel = createViewModel()
+        assertThat(viewModel.success.shared.availablePoints).isEqualTo(20)
+
+        rewards.requests.value = listOf(approved)
+        assertThat(viewModel.success.shared.availablePoints).isEqualTo(20)
+        viewModel.onAction(StoreAction.AskForReward("r2")) // 40 points
+        assertThat(rewards.calls).isEmpty()
+        ledger.transactions.value = after
+        assertThat(viewModel.success.shared.availablePoints).isEqualTo(20)
+
+        ledger.transactions.value = before
+        rewards.requests.value = listOf(request("q1"))
+        ledger.transactions.value = after
+        assertThat(viewModel.success.shared.availablePoints).isEqualTo(20)
+        rewards.requests.value = listOf(approved)
+        assertThat(viewModel.success.shared.availablePoints).isEqualTo(20)
     }
 
     @Test

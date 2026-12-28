@@ -37,7 +37,7 @@ class SqlTransactionRepository : TransactionRepository {
     }
 }
 
-private fun ResultRow.toTransaction() = Transaction(
+internal fun ResultRow.toTransaction() = Transaction(
     id = this[TransactionsTable.id],
     familyId = this[TransactionsTable.familyId],
     userId = this[TransactionsTable.userId],

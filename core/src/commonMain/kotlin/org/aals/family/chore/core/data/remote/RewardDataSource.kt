@@ -1,6 +1,7 @@
 package org.aals.family.chore.core.data.remote
 
 import io.ktor.client.HttpClient
+import io.ktor.http.encodeURLPathPart
 import org.aals.family.chore.core.data.remote.dto.AskForRewardRequest
 import org.aals.family.chore.core.data.remote.dto.CloseRewardRequest
 import org.aals.family.chore.core.data.remote.dto.CreateRewardRequest
@@ -21,14 +22,14 @@ open class RewardDataSource(
         httpClient.post("family/$familyId/rewards", request)
 
     open suspend fun updateReward(familyId: String, rewardId: String, request: UpdateRewardRequest): Result<RewardDto, DataError.Network> =
-        httpClient.patch("family/$familyId/rewards/$rewardId", request)
+        httpClient.patch("family/$familyId/rewards/${rewardId.encodeURLPathPart()}", request)
 
     open suspend fun removeReward(familyId: String, rewardId: String): Result<Unit, DataError.Network> =
-        httpClient.delete("family/$familyId/rewards/$rewardId")
+        httpClient.delete("family/$familyId/rewards/${rewardId.encodeURLPathPart()}")
 
     open suspend fun askForReward(familyId: String, request: AskForRewardRequest): Result<RewardRequestDto, DataError.Network> =
         httpClient.post("family/$familyId/reward-requests", request)
 
     open suspend fun closeRequest(familyId: String, requestId: String, request: CloseRewardRequest): Result<RewardRequestDto, DataError.Network> =
-        httpClient.patch("family/$familyId/reward-requests/$requestId", request)
+        httpClient.patch("family/$familyId/reward-requests/${requestId.encodeURLPathPart()}", request)
 }

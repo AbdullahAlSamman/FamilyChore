@@ -262,8 +262,8 @@ class RewardRepositoryImplTest {
 
     @Test
     fun `a create repeated with new values keeps the new values and an outdated edit is refused`() = runTest {
-        server.rewards["r1"] = cinema.toDto()
         val zoo = cinema.copy(title = "Zoo")
+        loseAnswer { repository.addReward(cinema) }
 
         assertThat(repository.addReward(zoo)).isEqualTo(Result.Success(Unit))
         assertThat(saved()).containsExactly(zoo)
@@ -274,6 +274,47 @@ class RewardRepositoryImplTest {
         assertThat(repository.removeReward("f1", "r1")).isEqualTo(Result.Success(Unit))
         assertThat(saved()).isEmpty()
     }
+
+    /** The server stores what [send] sends, but this device never hears back. */
+    private suspend fun loseAnswer(send: suspend () -> Result<Unit, DataError>) {
+        server.losesAnswers = true
+        assertThat(send()).isEqualTo(Result.Error(DataError.Network.REQUEST_TIMEOUT))
+        server.losesAnswers = false
+    }
+
+    @Test
+    fun `a create repeated after a lost answer does not undo another parent's edit`() = runTest {
+        loseAnswer { repository.addReward(cinema) }
+        val dearer = cinema.toDto().copy(pointCost = 80)
+        server.rewards["r1"] = dearer
+
+        // Also with the values of the first try, and again: only the form decides to overwrite.
+        for (again in listOf(cinema, cinema.copy(pointCost = 50), cinema)) {
+            assertThat(repository.addReward(again)).isEqualTo(Result.Error(DataError.Network.CONFLICT))
+        }
+
+        assertThat(server.rewards.getValue("r1")).isEqualTo(dearer)
+        assertThat(saved()).isEmpty()
+    }
+
+    @Test
+    fun `values of any earlier try are this parent's own and no conflict`() = runTest {
+        // The first try never arrives, the answers of the next two are lost.
+        server.error = DataError.Network.NO_INTERNET
+        repository.addReward(cinema)
+        server.error = null
+        loseAnswer { repository.addReward(cinema.copy(pointCost = 40)) }
+        server.losesUpdateAnswers = true
+        assertThat(repository.addReward(cinema.copy(pointCost = 50))).isEqualTo(Result.Error(DataError.Network.REQUEST_TIMEOUT))
+        server.losesUpdateAnswers = false
+        assertThat(server.rewards.getValue("r1").pointCost).isEqualTo(50)
+
+        val last = cinema.copy(pointCost = 60)
+        assertThat(repository.addReward(last)).isEqualTo(Result.Success(Unit))
+
+        assertThat(server.rewards.getValue("r1").pointCost).isEqualTo(60)
+        assertThat(saved()).containsExactly(last)
+    }
 }
 
 /** Stores what it is sent; decisions are made by `p9` at 500, as another parent's answer would be. */
@@ -281,11 +322,16 @@ private class FakeRewardDataSource : RewardDataSource(HttpClient(MockEngine { re
     val rewards = linkedMapOf<String, RewardDto>()
     val requests = linkedMapOf<String, RewardRequestDto>()
     var error: DataError.Network? = null
+    /** Changes are stored, but the answer never arrives. */
+    var losesAnswers = false
+    var losesUpdateAnswers = false
     var calls = 0
 
-    private fun <T> answer(block: () -> Result<T, DataError.Network>): Result<T, DataError.Network> {
+    private fun <T> answer(isLost: Boolean = losesAnswers, block: () -> Result<T, DataError.Network>): Result<T, DataError.Network> {
         calls++
-        return error?.let { Result.Error(it) } ?: block()
+        error?.let { return Result.Error(it) }
+        val result = block()
+        return if (isLost) Result.Error(DataError.Network.REQUEST_TIMEOUT) else result
     }
 
     override suspend fun getRewards(familyId: String) =
@@ -296,7 +342,7 @@ private class FakeRewardDataSource : RewardDataSource(HttpClient(MockEngine { re
         Result.Success(rewards.getOrPut(request.id) { RewardDto(request.id, familyId, v.title, v.description, v.pointCost, v.iconName, 1L) })
     }
 
-    override suspend fun updateReward(familyId: String, rewardId: String, request: UpdateRewardRequest) = answer {
+    override suspend fun updateReward(familyId: String, rewardId: String, request: UpdateRewardRequest) = answer(isLost = losesAnswers || losesUpdateAnswers) {
         val old = rewards[rewardId] ?: return@answer Result.Error(DataError.Network.NOT_FOUND)
         val seen = request.seen
         if (old.title != seen.title || old.pointCost != seen.pointCost) return@answer Result.Error(DataError.Network.CONFLICT)

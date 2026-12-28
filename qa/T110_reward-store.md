@@ -5,11 +5,11 @@ title: "[Feat] Reward Store: parents manage rewards, children redeem points"
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/110
 branch: feature/T110_reward-store
 last_pass: 2026-12-28
-passes: 1
-verdict: PASS
+passes: 2
+verdict: FAIL (iOS); Android and desktop PASS
 modes: [single, multi]
 scenarios: [ONB-01, ONB-02, AUTH-01, AUTH-02, FAM-01, CHORE-01, CHORE-02, REVIEW-01, REWARD-01, REWARD-02, REWARD-03, REWARD-04, REWARD-05, REWARD-06, REWARD-07, REWARD-08, L10N-01, T110-a, T110-b]
-findings: []
+findings: ["proposed: iOS loses letters typed in dialogs", "proposed: iOS never receives live changes", "proposed: iOS number keyboard covers Create Family", "proposed: Points card has an empty line in Arabic"]
 ---
 
 ## Pass 1 (2026-12-28): PASS
@@ -39,3 +39,31 @@ findings: []
 
 ### Test data left behind
 - On the emulator: the pairing with the family "Multis" of a scratch server that no longer runs.
+
+## Pass 2 (2026-12-28): desktop PASS, iOS FAIL
+
+- Commit `96f52a4` (uncommitted changes: no); desktop app on macOS (420x900 window, own data folder, driven in-process); iOS simulator iPhone 18 Pro (iOS 27.0), Debug, `CODE_SIGNING_ALLOWED=NO`, driven with idb; modes single, multi (desktop as parent, iOS as child, on one scratch server)
+- Gate: ticket partial (iOS fails), modes ok, permissions n/a, re-entry partial (iOS relaunch only), smoke partial (no CHORE-01, CHORE-02, REVIEW-01), l10n ok, logs partial (no crash; the iOS socket fails, see Findings)
+- Pre-flight: no code change since pass 1; `xcodebuild` of iosApp and the desktop build ok
+- The iOS flows below ran on a scratch copy with trial fixes for the first two findings, because the committed app cannot be typed into reliably. The fixes are not in the branch
+
+### Scenarios
+- Desktop: ONB-01, ONB-02, REWARD-01 (d05.png errors, d06.png pictures), REWARD-02, REWARD-07 (parent's buttons paused, d27.png), L10N-01 (d15.png, d16.png, d26.png) PASS. Approving in single mode writes one row of -20, balance 25 to 5
+- iOS, committed app: REWARD-01 FAIL (typed "Cinema", got "a"); REWARD-05 FAIL (a decline on desktop did not show within 30 s, only after signing in again). The dialog stays above the keyboard (i05.png)
+- iOS, trial fixes: REWARD-01, REWARD-02 single PASS; REWARD-05 PASS (decline, approval and a new price show live; one row of -15); REWARD-07 PASS for the pause message (i22.png); L10N-01 PASS (i14.png, i15.png, i16.png)
+- REWARD-02 taking back a request PASS on iOS, live on desktop
+
+### Findings
+None come from this ticket's code; the first two break the Reward Store on iOS.
+- proposed: iOS loses letters typed in dialogs (high). Reward, behavior and chore dialogs: "Cinema" gives "a", "Kindness" "dss", "Dishes" "sse", also with slow single taps. Fields outside dialogs are fine. The child PIN dialog uses the same pattern, not tested. Holding the text in the dialog fixed it in the trial
+- proposed: iOS never receives live changes (high). `ChoreDataSource.observeChoreSync` emits from the socket's coroutine: "Flow invariant is violated". The socket closes on the first message, and changes arrive only at the next sign-in. `channelFlow` fixed it in the trial
+- proposed: iOS number keyboard covers "Create Family" and has no key to close it (medium). Way out: tap a text field, then return
+- proposed: Points card has an empty line under the number in Arabic, seen on iOS and desktop (low)
+
+### Not tested
+- A physical iPhone, a Release build, the packaged desktop app, window resizing
+- REWARD-03, REWARD-04, REWARD-06, REWARD-08 on iOS and desktop: shared code, checked on Android
+- Joining by QR on iOS: the simulator has no camera, so it was paired through the server's API
+
+### Test data left behind
+- None in the user's data: own desktop folder and own simulator `T110-qa`

@@ -6,8 +6,10 @@ import kotlinx.coroutines.sync.withLock
 import org.aals.family.chore.core.domain.model.Reward
 import org.aals.family.chore.core.domain.model.RewardRequest
 import org.aals.family.chore.core.domain.model.RewardRequestStatus
+import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.usecase.availablePoints
 import org.aals.family.chore.core.domain.usecase.redemptionTransaction
+import org.aals.family.chore.data.local.ChoresTable
 import org.aals.family.chore.data.local.DatabaseFactory.dbQuery
 import org.aals.family.chore.data.local.RewardRequestsTable
 import org.aals.family.chore.data.local.RewardsTable
@@ -120,7 +122,7 @@ class SqlRewardRepository : RewardRepository {
                 val isRetry = existing.familyId == ask.familyId && existing.userId == ask.userId && existing.rewardId == ask.rewardId
                 if (isRetry) return@dbQuery AskForRewardResult.AlreadyAsked(existing)
             }
-            if (existing != null || TransactionsTable.selectAll().where { TransactionsTable.id eq ask.id }.any()) {
+            if (existing != null || isLedgerId(ask.id)) {
                 Logger.w { "Request id ${ask.id} of ${ask.userId} (family ${ask.familyId}) is already in use; refused" }
                 return@dbQuery AskForRewardResult.IdInUse
             }
@@ -132,7 +134,7 @@ class SqlRewardRepository : RewardRepository {
             val ownRequests = RewardRequestsTable.selectAll()
                 .where { (RewardRequestsTable.familyId eq ask.familyId) and (RewardRequestsTable.userId eq ask.userId) }
                 .map { it.toRewardRequest() }
-            val available = availablePoints(balanceOf(ask.userId, ask.familyId), ownRequests)
+            val available = availablePoints(ledgerOf(ask.userId, ask.familyId), ownRequests)
             if (available < reward.pointCost) {
                 Logger.w { "Request of ${ask.userId} for reward ${reward.id} refused: $available of ${reward.pointCost} points available" }
                 return@dbQuery AskForRewardResult.NotEnoughPoints
@@ -192,7 +194,7 @@ class SqlRewardRepository : RewardRepository {
                 RewardRequestStatus.OPEN -> error("A request is never opened again")
             }
             if (status == RewardRequestStatus.APPROVED) {
-                val balance = balanceOf(request.userId, familyId)
+                val balance = ledgerOf(request.userId, familyId).sumOf { it.amount }
                 if (balance < request.pointCost) {
                     Logger.w { "Approval of request $requestId (family $familyId) refused: $balance of ${request.pointCost} points left" }
                     return@dbQuery CloseRequestResult.NotEnoughPoints
@@ -216,10 +218,14 @@ class SqlRewardRepository : RewardRepository {
         }
     }
 
-    /** From the ledger, as the apps count it. */
-    private fun balanceOf(userId: String, familyId: String): Int = TransactionsTable.selectAll()
+    /** Used by an entry, or by a chore, whose points are booked under its own id once it is decided. */
+    private fun isLedgerId(id: String): Boolean =
+        TransactionsTable.selectAll().where { TransactionsTable.id eq id }.any() ||
+            ChoresTable.selectAll().where { ChoresTable.id eq id }.any()
+
+    private fun ledgerOf(userId: String, familyId: String): List<Transaction> = TransactionsTable.selectAll()
         .where { (TransactionsTable.userId eq userId) and (TransactionsTable.familyId eq familyId) }
-        .sumOf { it[TransactionsTable.amount] }
+        .map { it.toTransaction() }
 
     private fun findActive(familyId: String, rewardId: String): Reward? = RewardsTable.selectAll()
         .where { (RewardsTable.id eq rewardId) and (RewardsTable.familyId eq familyId) and (RewardsTable.isRemoved eq false) }

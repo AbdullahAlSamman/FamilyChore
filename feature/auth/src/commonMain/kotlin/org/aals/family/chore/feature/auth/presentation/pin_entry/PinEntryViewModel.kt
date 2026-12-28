@@ -7,11 +7,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.util.onFailure
@@ -38,6 +42,8 @@ class PinEntryViewModel(
 
     // Declared before init: initializers run in source order, so a later `= null` would wipe the role init loaded.
     private var userRole: UserRole? = null
+    private var signInJob: Job? = null
+    private var isSignedIn = false
 
     init {
         loadUserAndCheckRequirement()
@@ -49,8 +55,21 @@ class PinEntryViewModel(
         return authRepository.getUser(userId).map { it.role }
     }
 
+    /** Runs [block]; whoever leaves the screen after signing in but before the dashboard opens is signed out again. */
+    private fun launchSignIn(block: suspend () -> Unit) {
+        signInJob = viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                // Before that the repository cleans up; a late sign-out here could hit the next member.
+                if (isSignedIn) withContext(NonCancellable) { authRepository.signOut() }
+                throw e
+            }
+        }
+    }
+
     private fun loadUserAndCheckRequirement() {
-        viewModelScope.launch {
+        launchSignIn {
             authRepository.getUser(userId)
                 .onSuccess { user ->
                     userRole = user.role
@@ -58,7 +77,10 @@ class PinEntryViewModel(
                     if (!isParent && !user.requiresPin) {
                         logger.d { "PIN not required for child, bypassing" }
                         when (val signIn = authRepository.signInWithoutPin(user.id)) {
-                            PinlessSignIn.SignedIn -> _events.send(PinEntryEvent.PinVerified(user.role))
+                            PinlessSignIn.SignedIn -> {
+                                isSignedIn = true
+                                _events.send(PinEntryEvent.PinVerified(user.role))
+                            }
                             PinlessSignIn.PinRequired -> _state.value = PinEntryState.Entering()
                             is PinlessSignIn.Failed -> _state.value = PinEntryState.Entering(error = signIn.error.toUiText())
                         }
@@ -77,6 +99,8 @@ class PinEntryViewModel(
         val currentState = _state.value
         
         if (action == PinEntryAction.OnBackClick) {
+            // The ViewModel outlives the back animation, long enough to finish a sign-in.
+            signInJob?.cancel()
             viewModelScope.launch {
                 _events.send(PinEntryEvent.NavigateBack)
             }
@@ -107,12 +131,13 @@ class PinEntryViewModel(
         val currentState = _state.value as? PinEntryState.Entering ?: return
         val pin = currentState.pin
 
-        viewModelScope.launch {
+        launchSignIn {
             logger.d { "Submitting PIN" }
             _state.value = PinEntryState.Verifying(pin)
 
             authRepository.verifyPin(userId, pin)
                 .onSuccess {
+                    isSignedIn = true
                     logger.d { "PIN operation successful" }
                     resolveRole()
                         .onSuccess { role -> _events.send(PinEntryEvent.PinVerified(role)) }

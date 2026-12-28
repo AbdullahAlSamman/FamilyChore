@@ -141,14 +141,64 @@ class ViewOnlySignInTest {
     }
 
     @Test
-    fun `an outage nobody noticed yet falls back after asking the server`() = runTest {
+    fun `an outage nobody noticed yet - or another server at the address - gets no PIN hash`() = runTest {
         signInOnceThenServerDown(mum, "1234")
         serverDown(noticed = false)
 
         assertThat(repository.verifyPin("mum", "1234")).isEqualTo(Result.Success(Unit))
 
+        assertThat(paths).isEqualTo(emptyList())
+        assertThat(tokenStorage.isViewOnly.first()).isTrue()
+    }
+
+    @Test
+    fun `a server lost right after the health check falls back to saved data`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        serverBack()
+
+        assertThat(repository.verifyPin("mum", "1234")).isEqualTo(Result.Success(Unit))
+
         assertThat(paths).isEqualTo(listOf("/auth/pin/verify"))
         assertThat(tokenStorage.isViewOnly.first()).isTrue()
+    }
+
+    @Test
+    fun `a new PIN is not sent while the paired server does not answer`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        serverDown(noticed = false)
+        val unreachable = Result.Error(DataError.Network.SERVICE_UNAVAILABLE)
+
+        assertThat(repository.setupPin("mum", "5678")).isEqualTo(unreachable)
+        assertThat(repository.addFamilyMember("family1", "Ali", UserRole.CHILD, "5678", true)).isEqualTo(unreachable)
+
+        assertThat(paths).isEqualTo(emptyList())
+        assertThat(repository.verifyPin("mum", "1234")).isEqualTo(Result.Success(Unit))
+    }
+
+    @Test
+    fun `a PIN changed on another device opens as soon as the server is back`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        // Back, but the last health check does not know it yet.
+        reachability.healthy = true
+        serverAnswers(mum, "session_new")
+
+        assertThat(repository.verifyPin("mum", "5678")).isEqualTo(Result.Success(Unit))
+
+        assertThat(tokenStorage.getToken()).isEqualTo("session_new")
+        serverDown()
+        assertThat(repository.verifyPin("mum", "5678")).isEqualTo(Result.Success(Unit))
+    }
+
+    @Test
+    fun `a server that is back ends a lock of this device`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        repeat(SavedSignIns.MAX_FAILURES) { repository.verifyPin("mum", "9999") }
+        assertThat(repository.verifyPin("mum", "1234")).isEqualTo(Result.Error(DataError.Network.TOO_MANY_REQUESTS))
+        reachability.healthy = true
+        serverAnswers(mum)
+
+        assertThat(repository.verifyPin("mum", "1234")).isEqualTo(Result.Success(Unit))
+        assertThat(tokenStorage.getToken()).isEqualTo("session_mum")
     }
 
     @Test
@@ -308,6 +358,18 @@ class ViewOnlySignInTest {
 
         assertThat(newRepository().renewSession()).isEqualTo(SessionRenewal.SignInNeeded)
         assertThat(paths).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun `after a restart nobody has to sign in again while the server is still down`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        repository.verifyPin("mum", "1234")
+        // A new process takes the server for reachable until the first health check.
+        serverDown(noticed = false)
+
+        assertThat(newRepository().renewSession())
+            .isEqualTo(SessionRenewal.Postponed(DataError.Network.SERVICE_UNAVAILABLE))
+        assertThat(tokenStorage.isViewOnly.first()).isTrue()
     }
 
     @Test

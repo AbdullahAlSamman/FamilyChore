@@ -17,8 +17,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
@@ -202,6 +207,35 @@ class ViewOnlySignInTest {
     }
 
     @Test
+    fun `leaving the PIN screen while the sign-in is saved signs no one in and ends the session`() = runTest {
+        tokenStorage.saveFamilyId("family1")
+        tokenStorage.saveDeviceToken("device")
+        val saving = CompletableDeferred<Unit>()
+        userDao.beforePinUpdate = {
+            saving.complete(Unit)
+            awaitCancellation()
+        }
+        var endedSession: String? = null
+        server = { request ->
+            if (request.url.encodedPath == "/auth/logout") {
+                endedSession = request.headers[HttpHeaders.Authorization]
+                respond("", HttpStatusCode.OK)
+            } else {
+                json(Json.encodeToString(SessionResponse(mum, "session_late")))
+            }
+        }
+
+        // Real time, see [signOutInRealTime].
+        val signIn = launch(Dispatchers.Default) { repository.verifyPin("mum", "1234") }
+        saving.await()
+        signIn.cancelAndJoin()
+
+        assertThat(tokenStorage.getToken()).isNull()
+        assertThat(tokenStorage.getUserId()).isNull()
+        assertThat(endedSession).isEqualTo("Bearer session_late")
+    }
+
+    @Test
     fun `an answer of the server is never overruled by saved data`() = runTest {
         signInOnceThenServerDown(mum, "1234")
         serverBack()
@@ -370,6 +404,139 @@ class ViewOnlySignInTest {
         assertThat(newRepository().renewSession())
             .isEqualTo(SessionRenewal.Postponed(DataError.Network.SERVICE_UNAVAILABLE))
         assertThat(tokenStorage.isViewOnly.first()).isTrue()
+    }
+
+    /** Asks for the session, cancels the caller while the server works on it, runs [meanwhile], then lets it answer. */
+    private suspend fun cancelRenewal(meanwhile: suspend () -> Unit): List<String?> = coroutineScope {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val endedSessions = mutableListOf<String?>()
+        server = { request ->
+            if (request.url.encodedPath == "/auth/logout") {
+                endedSessions += request.headers[HttpHeaders.Authorization]
+                respond("", HttpStatusCode.OK)
+            } else {
+                asked.complete(Unit)
+                answer.await()
+                json(Json.encodeToString(SessionResponse(mum, "session_late")))
+            }
+        }
+        // Real time, see [signOutInRealTime].
+        val renewal = launch(Dispatchers.Default) { repository.renewSession() }
+        asked.await()
+        renewal.cancel()
+        meanwhile()
+        answer.complete(Unit)
+        renewal.join()
+        endedSessions
+    }
+
+    @Test
+    fun `leaving the PIN screen while the server checks the PIN ends the session it starts`() = runTest {
+        tokenStorage.saveFamilyId("family1")
+        tokenStorage.saveDeviceToken("device")
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        var endedSession: String? = null
+        server = { request ->
+            if (request.url.encodedPath == "/auth/logout") {
+                endedSession = request.headers[HttpHeaders.Authorization]
+                respond("", HttpStatusCode.OK)
+            } else {
+                asked.complete(Unit)
+                answer.await()
+                json(Json.encodeToString(SessionResponse(mum, "session_late")))
+            }
+        }
+
+        // Real time, see [signOutInRealTime].
+        val signIn = launch(Dispatchers.Default) { repository.verifyPin("mum", "1234") }
+        asked.await()
+        signIn.cancel()
+        answer.complete(Unit)
+        signIn.join()
+
+        assertThat(endedSession).isEqualTo("Bearer session_late")
+        assertThat(tokenStorage.getToken()).isNull()
+    }
+
+    @Test
+    fun `a cancelled sign-in does not sign out who signed in meanwhile`() = runTest {
+        tokenStorage.saveFamilyId("family1")
+        tokenStorage.saveDeviceToken("device")
+        val hashing = CompletableDeferred<Unit>()
+        val hashed = CompletableDeferred<Unit>()
+        userDao.beforePinUpdate = {
+            userDao.beforePinUpdate = {}
+            hashing.complete(Unit)
+            // Like the hash itself, which cannot be interrupted.
+            withContext(NonCancellable) { hashed.await() }
+        }
+        val endedSessions = mutableListOf<String?>()
+        server = { request ->
+            when (request.url.encodedPath) {
+                "/auth/logout" -> respond("", HttpStatusCode.OK).also { endedSessions += request.headers[HttpHeaders.Authorization] }
+                "/auth/session" -> json(Json.encodeToString(SessionResponse(kid, "session_kid")))
+                else -> json(Json.encodeToString(SessionResponse(mum, "session_late")))
+            }
+        }
+
+        // Real time, see [signOutInRealTime].
+        val signIn = launch(Dispatchers.Default) { repository.verifyPin("mum", "1234") }
+        hashing.await()
+        signIn.cancel()
+        withContext(Dispatchers.Default) { repository.selectUser("kid") }
+        hashed.complete(Unit)
+        signIn.join()
+
+        assertThat(tokenStorage.getToken()).isEqualTo("session_kid")
+        assertThat(tokenStorage.getUserId()).isEqualTo("kid")
+        assertThat(endedSessions).isEqualTo(listOf("Bearer session_late"))
+    }
+
+    @Test
+    fun `leaving the PIN screen while a view-only sign-in is saved signs no one in`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        val saving = CompletableDeferred<Unit>()
+        val saved = CompletableDeferred<Unit>()
+        tokenStorage.beforeViewOnlySave = {
+            saving.complete(Unit)
+            saved.await()
+        }
+
+        val signIn = launch(Dispatchers.Default) { repository.verifyPin("mum", "1234") }
+        saving.await()
+        signIn.cancel()
+        saved.complete(Unit)
+        signIn.join()
+
+        assertThat(tokenStorage.getUserId()).isNull()
+        assertThat(tokenStorage.isViewOnly.first()).isFalse()
+    }
+
+    @Test
+    fun `a sign-out that cancels the renewal still ends the late session`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        repository.verifyPin("mum", "1234")
+        serverBack()
+
+        val endedSessions = cancelRenewal { signOutInRealTime() }
+
+        assertThat(endedSessions).isEqualTo(listOf("Bearer session_late"))
+        assertThat(tokenStorage.getToken()).isNull()
+    }
+
+    @Test
+    fun `a renewal cancelled by a short outage keeps its session`() = runTest {
+        signInOnceThenServerDown(mum, "1234")
+        repository.verifyPin("mum", "1234")
+        serverBack()
+
+        val endedSessions = cancelRenewal { }
+
+        assertThat(endedSessions).isEqualTo(emptyList())
+        assertThat(tokenStorage.getToken()).isEqualTo("session_late")
+        assertThat(tokenStorage.getUserId()).isEqualTo("mum")
     }
 
     @Test

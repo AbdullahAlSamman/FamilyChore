@@ -48,7 +48,11 @@ class FakeTokenStorage : TokenStorage {
     override suspend fun getSession(): UserSession? {
         return UserSession(getToken() ?: return null, getUserId() ?: return null)
     }
+    /** Runs before a view-only user is saved, e.g. to hold the write back. */
+    var beforeViewOnlySave: suspend () -> Unit = {}
+
     override suspend fun saveViewOnlyUser(userId: String) {
+        beforeViewOnlySave()
         _token.value = null
         saveUserId(userId)
     }

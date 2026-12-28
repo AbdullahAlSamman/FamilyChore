@@ -19,6 +19,7 @@ import org.aals.family.chore.core.domain.util.SlowPinHash
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.toSha256
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.days
 
 class SavedSignInsTest {
 
@@ -108,6 +109,23 @@ class SavedSignInsTest {
         assertThat(attemptStore.attempts["mum"]).isEqualTo(PinAttempts(failures = 1))
         assertThat(restarted.check("mum", pin)).isEqualTo(Result.Success(Unit))
         assertThat(attemptStore.attempts["mum"]).isNull()
+    }
+
+    @Test
+    fun `a clock set back does not make the lock longer`() = runTest {
+        tokenStorage.saveFamilyId("family1")
+        signIns.remember(mum, pin)
+        val realTime = now
+        now += 365.days.inWholeMilliseconds
+        repeat(SavedSignIns.MAX_FAILURES) { signIns.check("mum", wrong) }
+        now = realTime
+
+        assertThat(signIns.check("mum", pin)).isEqualTo(error(DataError.Network.TOO_MANY_REQUESTS))
+        // A second try must not start the 5 minutes again.
+        now += SavedSignIns.LOCKOUT.inWholeMilliseconds - 1
+        assertThat(signIns.check("mum", pin)).isEqualTo(error(DataError.Network.TOO_MANY_REQUESTS))
+        now += 1
+        assertThat(signIns.check("mum", pin)).isEqualTo(Result.Success(Unit))
     }
 
     @Test

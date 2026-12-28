@@ -67,7 +67,12 @@ class SavedSignIns(
     private suspend fun checkPin(userId: String, saved: String, pinHash: String): EmptyResult<DataError.Network> {
         val now = timeProvider.now()
         val before = attemptStore.get(userId)
-        if (before.lockedUntil != null && before.lockedUntil > now) return Result.Error(DataError.Network.TOO_MANY_REQUESTS)
+        if (before.lockedUntil != null && before.lockedUntil > now) {
+            val latestEnd = now + LOCKOUT.inWholeMilliseconds
+            // Only a clock that was set back gives a longer lock.
+            if (before.lockedUntil > latestEnd) attemptStore.save(userId, before.copy(lockedUntil = latestEnd))
+            return Result.Error(DataError.Network.TOO_MANY_REQUESTS)
+        }
         // An expired lock starts a fresh count.
         val failures = (if (before.lockedUntil == null) before.failures else 0) + 1
         // Counted first, so closing the app during the check gives no free guess.

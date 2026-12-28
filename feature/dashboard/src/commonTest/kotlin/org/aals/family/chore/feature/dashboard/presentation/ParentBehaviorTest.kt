@@ -292,6 +292,30 @@ class ParentBehaviorTest {
     }
 
     @Test
+    fun `a new behavior another parent changed after a lost answer is overwritten only by a second save`() = runTest {
+        behaviors.behaviors.value = emptyList()
+        val viewModel = createViewModel()
+        viewModel.onAction(BehaviorAction.OpenAdd)
+        viewModel.onAction(BehaviorAction.OnNameChange("Sharing"))
+        viewModel.onAction(BehaviorAction.OnPointsChange("5"))
+        behaviors.error = DataError.Network.REQUEST_TIMEOUT
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+        behaviors.error = null
+        val changed = BehaviorItem(viewModel.dialog<BehaviorDialogState.Edit>().id, "family1", "Sharing", 9, 1000L)
+        behaviors.behaviors.value = listOf(changed)
+
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+        val form = viewModel.dialog<BehaviorDialogState.Edit>()
+        assertThat(form.saveError.id()).isEqualTo(Res.string.behavior_changed_error)
+        assertThat(form.points).isEqualTo("5")
+        assertThat(behaviors.behaviors.value).containsExactly(changed)
+
+        viewModel.onAction(BehaviorAction.SaveBehavior)
+        assertThat(behaviors.behaviors.value).containsExactly(changed.copy(points = 5))
+        assertThat(viewModel.role.behaviorDialog).isEqualTo(BehaviorDialogState.Closed)
+    }
+
+    @Test
     fun `editing a behavior another parent removed says so and refreshes the list`() = runTest {
         val viewModel = createViewModel()
         viewModel.onAction(BehaviorAction.OpenEdit(lying))

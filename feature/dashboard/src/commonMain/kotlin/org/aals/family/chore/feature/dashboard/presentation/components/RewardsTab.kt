@@ -36,7 +36,6 @@ import familychore.core.generated.resources.reward_requests_title
 import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Reward
 import org.aals.family.chore.core.domain.model.RewardRequest
-import org.aals.family.chore.core.domain.model.RewardRequestStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.feature.dashboard.presentation.DashboardAction
 import org.aals.family.chore.feature.dashboard.presentation.DashboardState
@@ -51,8 +50,7 @@ internal fun RewardsTabContent(
     onAction: (DashboardAction) -> Unit
 ) {
     val shared = state.shared
-    // Oldest first: who asked first is answered first.
-    val openRequests = shared.rewardRequests.filter { it.status == RewardRequestStatus.OPEN }.sortedBy { it.createdAt }
+    val openRequests = shared.undecidedRequests
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "requests") { SectionTitle(stringResource(Res.string.reward_requests_title)) }
         if (openRequests.isEmpty()) {

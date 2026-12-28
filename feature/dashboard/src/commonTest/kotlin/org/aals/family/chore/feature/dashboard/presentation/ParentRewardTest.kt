@@ -32,7 +32,11 @@ import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Reward
 import org.aals.family.chore.core.domain.model.RewardRequest
+import org.aals.family.chore.core.domain.model.RewardRequestStatus
+import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
+import org.aals.family.chore.core.domain.usecase.redemptionTransaction
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.RewardRequestError
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
@@ -248,6 +252,22 @@ class ParentRewardTest {
         assertThat(viewModel.success.role.decidingRequestIds).isEqualTo(emptySet())
         // The repository writes the ledger entry, together with the decision.
         assertThat(ledger.addedTransactions).isEmpty()
+    }
+
+    @Test
+    fun `a request another parent approved is gone as soon as its points are taken`() = runTest {
+        val bonus = Transaction("t1", "family1", "child1", "parent1", 50, TransactionType.BONUS, 1L, "Dishes")
+        val later = request.copy(id = "q2", createdAt = 2L)
+        rewards.requests.value = listOf(later, request)
+        ledger.transactions.value = listOf(bonus)
+        val viewModel = createViewModel()
+        assertThat(viewModel.success.shared.undecidedRequests).containsExactly(request, later)
+
+        ledger.transactions.value = listOf(bonus, redemptionTransaction(request, "parent2", 3L))
+        assertThat(viewModel.success.shared.undecidedRequests).containsExactly(later)
+
+        rewards.requests.value = listOf(later, request.copy(status = RewardRequestStatus.APPROVED))
+        assertThat(viewModel.success.shared.undecidedRequests).containsExactly(later)
     }
 
     @Test

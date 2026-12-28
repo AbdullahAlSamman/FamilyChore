@@ -9,10 +9,12 @@ import org.aals.family.chore.core.domain.model.ChoreProof
 import org.aals.family.chore.core.domain.model.Recurrence
 import org.aals.family.chore.core.domain.model.Reward
 import org.aals.family.chore.core.domain.model.RewardRequest
+import org.aals.family.chore.core.domain.model.RewardRequestStatus
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.availablePoints
+import org.aals.family.chore.core.domain.usecase.paidRequestIds
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 
@@ -105,6 +107,13 @@ data class SharedDashboardData(
     /** What the signed-in child can still spend: requests reserve their price until the ledger has it. */
     val availablePoints: Int
         get() = availablePoints(transactions.filter { it.userId == user.id }, rewardRequests.filter { it.userId == user.id })
+
+    /** What a parent still has to decide, oldest first: who asked first is answered first. */
+    val undecidedRequests: List<RewardRequest>
+        get() {
+            val paidIds = transactions.paidRequestIds()
+            return rewardRequests.filter { it.status == RewardRequestStatus.OPEN && it.id !in paidIds }.sortedBy { it.createdAt }
+        }
 
     /** An invite QR code pairs a device with the server, which single-device mode does not have. */
     val canInvite: Boolean get() = !isOfflineMode

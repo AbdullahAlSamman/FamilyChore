@@ -148,7 +148,8 @@ class AuthRepositoryImpl(
             userDao.upsertUser(user.toEntity().copy(pin = hashedPin))
             return Result.Success(user)
         }
-        return pairingDataSource.addFamilyMember(familyId, nickname, role, hashedPin, requiresPin)
+        val add = suspend { pairingDataSource.addFamilyMember(familyId, nickname, role, hashedPin, requiresPin) }
+        return if (hashedPin == null) add() else askPairedServer(add)
     }
 
     override suspend fun updateUserPinRequirement(
@@ -232,7 +233,8 @@ class AuthRepositoryImpl(
             return Result.Success(Unit)
         }
         
-        return pairingDataSource.setupPin(userId, hashedPin).onSuccess { savedSignIns.changePin(userId, hashedPin) }
+        return askPairedServer { pairingDataSource.setupPin(userId, hashedPin) }
+            .onSuccess { savedSignIns.changePin(userId, hashedPin) }
     }
 
     override suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network> {
@@ -255,29 +257,34 @@ class AuthRepositoryImpl(
     /** Asks the server; checks what this device saved only when the server is down. [pinHash] null: no PIN. */
     private suspend fun signIn(userId: String, pinHash: String?): Result<Unit, DataError.Network> {
         val wasReachable = connectivityRepository.isServerReachable.first()
-        val answer = askServer { startSession(userId, pinHash) }
-        val error = when (answer) {
-            is Result.Success -> return Result.Success(saveSession(answer.data, pinHash))
-            is Result.Error -> answer.error
+        if (wasReachable) {
+            val answer = askPairedServer { startSession(userId, pinHash) }
+            if (answer.isFromServer()) return answer.saveSession(pinHash)
         }
-        if (error !in SERVER_UNREACHABLE_ERRORS) return Result.Error(error)
         val checked = savedSignIns.check(userId, pinHash)
         if (checked is Result.Success) {
-            logger.i { "Server unreachable ($error); user $userId signed in from saved data, view only" }
+            logger.i { "Server unreachable; user $userId signed in from saved data, view only" }
             signInMutex.withLock {
                 viewOnlySignIn = ViewOnlySignIn(userId, pinHash)
                 tokenStorage.saveViewOnlyUser(userId)
             }
+            return checked
         }
-        // Only the server can help here, and it may have come back since the last health check.
-        if (checked == NEEDS_SERVER && !wasReachable && connectivityRepository.checkHealth() is Result.Success) {
-            return signIn(userId, pinHash)
-        }
-        return checked
+        if (wasReachable) return checked
+        // The server may be back since the last health check, and know a newer PIN.
+        val isBack = withTimeoutOrNull(RECHECK_TIMEOUT) { connectivityRepository.checkHealth() } is Result.Success
+        val answer = if (isBack) startSession(userId, pinHash) else return checked
+        return if (answer.isFromServer()) answer.saveSession(pinHash) else checked
     }
 
     private suspend fun startSession(userId: String, pinHash: String?): Result<SessionResponse, DataError.Network> =
         if (pinHash == null) pairingDataSource.startSession(userId) else pairingDataSource.verifyPin(userId, pinHash)
+
+    private fun Result<*, DataError.Network>.isFromServer(): Boolean =
+        this !is Result.Error || error !in SERVER_UNREACHABLE_ERRORS
+
+    private suspend fun Result<SessionResponse, DataError.Network>.saveSession(pinHash: String?): Result<Unit, DataError.Network> =
+        map { session -> saveSession(session, pinHash) }
 
     private suspend fun saveSession(session: SessionResponse, pinHash: String?) {
         signInMutex.withLock {
@@ -289,14 +296,30 @@ class AuthRepositoryImpl(
 
     /** While the server is known to be down nothing is sent: another server may have its address now. */
     private suspend fun <T> askServer(request: suspend () -> Result<T, DataError.Network>): Result<T, DataError.Network> =
-        if (connectivityRepository.isServerReachable.first()) request() else Result.Error(DataError.Network.SERVICE_UNAVAILABLE)
+        if (connectivityRepository.isServerReachable.first()) request() else SERVER_DOWN
+
+    /** For a PIN hash: checks right before that the paired server answers, as the last check may be 30 s old. */
+    private suspend fun <T> askPairedServer(request: suspend () -> Result<T, DataError.Network>): Result<T, DataError.Network> =
+        // Not the error of the check: a 401 from something else must not read as a refused PIN.
+        if (connectivityRepository.checkHealth() is Result.Success) request() else SERVER_DOWN
 
     override suspend fun renewSession(): SessionRenewal {
         if (tokenStorage.getOfflineMode() == true || tokenStorage.getToken() != null) return SessionRenewal.NotNeeded
         val userId = tokenStorage.getUserId() ?: return SessionRenewal.NotNeeded
-        // Nothing in memory: the system restarted the app since.
-        val signIn = signInMutex.withLock { viewOnlySignIn }?.takeIf { it.userId == userId } ?: return SessionRenewal.SignInNeeded
-        val answer = askServer { startSession(userId, signIn.pinHash) }
+        // First, so a restarted app stays view only until the server is really back.
+        if (connectivityRepository.checkHealth() !is Result.Success) return SessionRenewal.Postponed(SERVER_DOWN.error)
+
+        val signIn = signInMutex.withLock {
+            if (tokenStorage.getUserId() != userId) return SessionRenewal.NotNeeded
+            // Nothing in memory: the system restarted the app since.
+            viewOnlySignIn?.takeIf { it.userId == userId } ?: return SessionRenewal.SignInNeeded
+        }
+        return requestSession(signIn)
+    }
+
+    private suspend fun requestSession(signIn: ViewOnlySignIn): SessionRenewal {
+        val userId = signIn.userId
+        val answer = startSession(userId, signIn.pinHash)
         if (answer is Result.Error && answer.error !in SIGN_IN_REFUSED_ERRORS) return SessionRenewal.Postponed(answer.error)
 
         val isStillWanted = signInMutex.withLock {
@@ -368,7 +391,9 @@ class AuthRepositoryImpl(
 
     private companion object {
         val LOGOUT_TIMEOUT = 3.seconds
-        val NEEDS_SERVER = Result.Error(DataError.Network.SIGN_IN_NEEDS_SERVER)
+        /** Shorter than a connection attempt: someone waits for the answer to their PIN. */
+        val RECHECK_TIMEOUT = 3.seconds
+        val SERVER_DOWN = Result.Error(DataError.Network.SERVICE_UNAVAILABLE)
         val SERVER_UNREACHABLE_ERRORS = setOf(
             DataError.Network.NO_INTERNET,
             DataError.Network.REQUEST_TIMEOUT,

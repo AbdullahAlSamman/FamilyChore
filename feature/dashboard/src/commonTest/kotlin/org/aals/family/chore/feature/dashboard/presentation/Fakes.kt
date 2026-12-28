@@ -8,8 +8,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
@@ -17,6 +18,9 @@ import org.aals.family.chore.core.presentation.UiText
 import org.jetbrains.compose.resources.StringResource
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.Family
+import org.aals.family.chore.core.domain.model.Reward
+import org.aals.family.chore.core.domain.model.RewardRequest
+import org.aals.family.chore.core.domain.model.RewardRequestStatus
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -25,6 +29,8 @@ import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
+import org.aals.family.chore.core.domain.repository.RewardRepository
+import org.aals.family.chore.core.domain.repository.RewardRequestError
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.EmptyResult
@@ -178,14 +184,14 @@ class FakeBehaviorRepository : BehaviorRepository {
     /** When set, every change fails with it. */
     var error: DataError? = null
     var syncError: DataError? = null
-    val listStatus = MutableStateFlow(BehaviorListStatus.LOADED)
+    val listStatus = MutableStateFlow(ListStatus.LOADED)
 
     override fun getBehaviors(familyId: String): Flow<List<BehaviorItem>> = behaviors
-    override fun getListStatus(familyId: String): Flow<BehaviorListStatus> = listStatus
+    override fun getListStatus(familyId: String): Flow<ListStatus> = listStatus
     override suspend fun syncBehaviors(familyId: String): Result<Unit, DataError> {
         syncCount++
-        val isKnown = syncError == null || listStatus.value == BehaviorListStatus.LOADED
-        listStatus.value = if (isKnown) BehaviorListStatus.LOADED else BehaviorListStatus.FAILED
+        val isKnown = syncError == null || listStatus.value == ListStatus.LOADED
+        listStatus.value = if (isKnown) ListStatus.LOADED else ListStatus.FAILED
         return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)
     }
     override suspend fun addBehavior(item: BehaviorItem): Result<Unit, DataError> = change { it + item }
@@ -201,6 +207,67 @@ class FakeBehaviorRepository : BehaviorRepository {
     private fun change(edit: (List<BehaviorItem>) -> List<BehaviorItem>): Result<Unit, DataError> {
         error?.let { return Result.Error(it) }
         behaviors.value = edit(behaviors.value)
+        return Result.Success(Unit)
+    }
+}
+
+class FakeRewardRepository : RewardRepository {
+    val rewards = MutableStateFlow<List<Reward>>(emptyList())
+    val requests = MutableStateFlow<List<RewardRequest>>(emptyList())
+    val listStatus = MutableStateFlow(ListStatus.LOADED)
+    var syncCount = 0
+    var syncError: DataError? = null
+    /** When set, every change of a reward fails with it. */
+    var error: DataError? = null
+    /** When set, every change of a request fails with it. */
+    var requestError: RewardRequestError? = null
+    /** When set, changes of requests suspend until completed. */
+    var gate: CompletableDeferred<Unit>? = null
+    /** Request ids asked with, and decisions as `status id actor`. */
+    val calls = mutableListOf<String>()
+
+    override fun getRewards(familyId: String): Flow<List<Reward>> = rewards
+    override fun getRequestsForFamily(familyId: String): Flow<List<RewardRequest>> = requests
+    override fun getRequestsForUser(familyId: String, userId: String): Flow<List<RewardRequest>> =
+        requests.map { list -> list.filter { it.userId == userId } }
+    override fun getListStatus(familyId: String): Flow<ListStatus> = listStatus
+    override suspend fun syncRewards(familyId: String): EmptyResult<DataError> {
+        syncCount++
+        val isKnown = syncError == null || listStatus.value == ListStatus.LOADED
+        listStatus.value = if (isKnown) ListStatus.LOADED else ListStatus.FAILED
+        return syncError?.let { Result.Error(it) } ?: Result.Success(Unit)
+    }
+
+    override suspend fun addReward(reward: Reward) = change { it + reward }
+    override suspend fun updateReward(reward: Reward, seen: Reward): EmptyResult<DataError> =
+        if (rewards.value.any { it.id == reward.id && it != seen }) Result.Error(DataError.Network.CONFLICT)
+        else change { list -> list.map { if (it.id == reward.id) reward else it } }
+    override suspend fun removeReward(familyId: String, rewardId: String) = change { list -> list.filter { it.id != rewardId } }
+
+    private fun change(edit: (List<Reward>) -> List<Reward>): EmptyResult<DataError> {
+        error?.let { return Result.Error(it) }
+        rewards.value = edit(rewards.value)
+        return Result.Success(Unit)
+    }
+
+    override suspend fun requestReward(requestId: String, reward: Reward, userId: String): EmptyResult<RewardRequestError> {
+        calls += requestId
+        gate?.await()
+        requestError?.let { return Result.Error(it) }
+        requests.value += RewardRequest(
+            requestId, reward.familyId, reward.id, userId, reward.title, reward.pointCost, reward.iconName, createdAt = 1L
+        )
+        return Result.Success(Unit)
+    }
+    override suspend fun cancelRequest(request: RewardRequest) = close(request, RewardRequestStatus.CANCELLED, request.userId)
+    override suspend fun approveRequest(request: RewardRequest, parentId: String) = close(request, RewardRequestStatus.APPROVED, parentId)
+    override suspend fun declineRequest(request: RewardRequest, parentId: String) = close(request, RewardRequestStatus.DECLINED, parentId)
+
+    private suspend fun close(request: RewardRequest, status: RewardRequestStatus, actorId: String): EmptyResult<RewardRequestError> {
+        calls += "$status ${request.id} $actorId"
+        gate?.await()
+        requestError?.let { return Result.Error(it) }
+        requests.value = requests.value.map { if (it.id == request.id) it.copy(status = status, decidedBy = actorId, decidedAt = 2L) else it }
         return Result.Success(Unit)
     }
 }
@@ -383,6 +450,7 @@ fun syncFamilyUseCase(
     chores: ChoreRepository,
     transactions: TransactionRepository,
     behaviors: BehaviorRepository,
+    rewards: RewardRepository,
     auth: AuthRepository,
     tokens: org.aals.family.chore.core.domain.repository.TokenStorage,
-) = SyncFamilyUseCase(chores, transactions, behaviors, auth, tokens, Logger.withTag("SyncFamilyUseCase"))
+) = SyncFamilyUseCase(chores, transactions, behaviors, rewards, auth, tokens, Logger.withTag("SyncFamilyUseCase"))

@@ -37,8 +37,10 @@ import org.aals.family.chore.data.repository.SqlAuthTokenRepository
 import org.aals.family.chore.data.repository.SqlBehaviorRepository
 import org.aals.family.chore.data.repository.SqlChoreRepository
 import org.aals.family.chore.data.repository.SqlFamilyRepository
+import org.aals.family.chore.data.repository.SqlRewardRepository
 import org.aals.family.chore.data.repository.SqlServerInfoRepository
 import org.aals.family.chore.data.repository.SqlTransactionRepository
+import org.aals.family.chore.reward.rewardRoutes
 import org.aals.family.chore.transaction.transactionRoutes
 
 fun main() {
@@ -89,6 +91,7 @@ fun Application.module(serverId: String? = null) {
         pairingRoutes(familyRepository, pairingManager, authTokenRepository, PinAttemptLimiter(), sessionManager)
         transactionRoutes(transactionRepository, familyRepository, behaviorRepository, sessionManager)
         behaviorRoutes(behaviorRepository, sessionManager)
+        rewardRoutes(SqlRewardRepository(), sessionManager)
         choreRoutes(choreRepository, familyRepository, sessionManager, fileStorage, choreScheduler)
         choreSyncRoutes(sessionManager)
         photoProofRoutes(choreRepository, sessionManager, fileStorage)

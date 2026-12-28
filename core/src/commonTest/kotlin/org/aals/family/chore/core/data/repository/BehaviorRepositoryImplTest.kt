@@ -21,7 +21,7 @@ import org.aals.family.chore.core.data.remote.dto.BehaviorDto
 import org.aals.family.chore.core.data.remote.dto.CreateBehaviorRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateBehaviorRequest
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 import kotlin.test.Test
@@ -99,20 +99,20 @@ class BehaviorRepositoryImplTest {
     @Test
     fun `the list counts as loaded from the first pull that worked`() = runTest {
         suspend fun status() = repository.getListStatus("f1").first()
-        assertThat(status()).isEqualTo(BehaviorListStatus.NOT_LOADED)
+        assertThat(status()).isEqualTo(ListStatus.NOT_LOADED)
 
         server.error = DataError.Network.SERVER_ERROR
         repository.syncBehaviors("f1")
-        assertThat(status()).isEqualTo(BehaviorListStatus.FAILED)
+        assertThat(status()).isEqualTo(ListStatus.FAILED)
 
         server.error = null
         repository.syncBehaviors("f1")
-        assertThat(status()).isEqualTo(BehaviorListStatus.LOADED)
+        assertThat(status()).isEqualTo(ListStatus.LOADED)
 
         server.error = DataError.Network.SERVER_ERROR
         repository.syncBehaviors("f1")
-        assertThat(status()).isEqualTo(BehaviorListStatus.LOADED)
-        assertThat(repository.getListStatus("f2").first()).isEqualTo(BehaviorListStatus.NOT_LOADED)
+        assertThat(status()).isEqualTo(ListStatus.LOADED)
+        assertThat(repository.getListStatus("f2").first()).isEqualTo(ListStatus.NOT_LOADED)
     }
 
     @Test
@@ -138,7 +138,7 @@ class BehaviorRepositoryImplTest {
 
         repository.addBehavior(sharing)
         assertThat(repository.syncBehaviors("f1")).isEqualTo(Result.Success(Unit))
-        assertThat(repository.getListStatus("f1").first()).isEqualTo(BehaviorListStatus.LOADED)
+        assertThat(repository.getListStatus("f1").first()).isEqualTo(ListStatus.LOADED)
         assertThat(repository.updateBehavior(sharing.copy(points = 9), sharing)).isEqualTo(Result.Success(Unit))
         assertThat(saved().single().points).isEqualTo(9)
         assertThat(repository.removeBehavior("f1", "b1")).isEqualTo(Result.Success(Unit))

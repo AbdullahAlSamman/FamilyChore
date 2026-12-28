@@ -48,7 +48,7 @@ import familychore.core.generated.resources.behavior_no_children
 import familychore.core.generated.resources.behavior_remove_title
 import familychore.core.generated.resources.behavior_title
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.usecase.isBehaviorDeduction
@@ -81,12 +81,12 @@ internal fun BehaviorTabContent(
         }
         if (role.behaviorItems.isEmpty()) {
             val text = when {
-                role.behaviorListStatus == BehaviorListStatus.LOADED -> Res.string.behavior_list_empty
-                role.behaviorListStatus == BehaviorListStatus.FAILED || state.shared.isDisconnected -> Res.string.behavior_list_failed
+                role.behaviorListStatus == ListStatus.LOADED -> Res.string.behavior_list_empty
+                role.behaviorListStatus == ListStatus.FAILED || state.shared.isDisconnected -> Res.string.behavior_list_failed
                 else -> Res.string.behavior_list_not_loaded
             }
             fullWidth("empty") { Text(stringResource(text), style = MaterialTheme.typography.bodyMedium) }
-            if (role.behaviorListStatus == BehaviorListStatus.FAILED) {
+            if (role.behaviorListStatus == ListStatus.FAILED) {
                 fullWidth("reload") {
                     FilledTonalButton(onClick = { onAction(BehaviorAction.ReloadList) }, enabled = canModify) {
                         Text(stringResource(Res.string.behavior_btn_try_again))

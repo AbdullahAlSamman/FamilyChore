@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.Chore
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.model.User
@@ -41,6 +42,7 @@ import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
+import org.aals.family.chore.core.domain.repository.RewardRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ConnectivityStatus
@@ -72,6 +74,7 @@ abstract class BaseDashboardViewModel<R : Any>(
     protected val authRepository: AuthRepository,
     protected val transactionRepository: TransactionRepository,
     protected val choreRepository: ChoreRepository,
+    protected val rewardRepository: RewardRepository,
     private val observeConnectivityUseCase: ObserveConnectivityUseCase,
     private val connectivityRepository: ConnectivityRepository,
     private val choreGenerationUseCase: ChoreGenerationUseCase,
@@ -130,6 +133,7 @@ abstract class BaseDashboardViewModel<R : Any>(
                     logger.w { "Ignoring tab ${action.tab::class.simpleName} on $expectedRole dashboard" }
                 }
             }
+            DashboardAction.ReloadRewards -> currentSuccess()?.shared?.user?.familyId?.let { viewModelScope.launch { syncRewards(it) } }
             DashboardAction.RetryConnection -> viewModelScope.launch { connectivityRepository.checkHealth() }
             is DashboardAction.ChangeLanguage -> viewModelScope.launch { appPreferences.setLanguage(action.language) }
             DashboardAction.NavigateToSettings -> viewModelScope.launch { _events.send(DashboardEvent.NavigateToSettings) }
@@ -247,6 +251,9 @@ abstract class BaseDashboardViewModel<R : Any>(
                 familyMembers = familyMembers,
                 transactions = previousShared?.transactions ?: emptyList(),
                 chores = previousShared?.chores ?: emptyList(),
+                rewards = previousShared?.rewards ?: emptyList(),
+                rewardRequests = previousShared?.rewardRequests ?: emptyList(),
+                rewardListStatus = previousShared?.rewardListStatus ?: ListStatus.NOT_LOADED,
                 currentTab = previousShared?.currentTab ?: defaultTab(),
                 isOfflineMode = isOffline,
                 isRefreshing = false,
@@ -278,6 +285,7 @@ abstract class BaseDashboardViewModel<R : Any>(
             }
 
             observeRoleData(user)
+            observeRewards(user)
 
             val transactionFlow = if (user.role == UserRole.PARENT) {
                 transactionRepository.getTransactionsForFamily(user.familyId)
@@ -337,6 +345,7 @@ abstract class BaseDashboardViewModel<R : Any>(
                         when (change) {
                             RemoteChange.Subscribed -> launch { syncAll(user.familyId) }
                             RemoteChange.Behaviors -> launch { onRemoteBehaviorsChanged(user.familyId) }
+                            RemoteChange.Rewards -> launch { syncRewards(user.familyId) }
                             RemoteChange.Members -> launch {
                                 authRepository.getFamilyMembers(user.familyId)
                                     .onFailure { logger.w { "Members not refreshed after a change: $it" } }
@@ -354,6 +363,27 @@ abstract class BaseDashboardViewModel<R : Any>(
                     .launchIn(this)
             }
         }
+    }
+
+    private fun CoroutineScope.observeRewards(user: User) {
+        rewardRepository.getRewards(user.familyId)
+            .onEach { rewards -> updateShared { it.copy(rewards = rewards) } }
+            .launchIn(this)
+        val requests = if (user.role == UserRole.PARENT) {
+            rewardRepository.getRequestsForFamily(user.familyId)
+        } else {
+            rewardRepository.getRequestsForUser(user.familyId, user.id)
+        }
+        requests
+            .onEach { list -> updateShared { it.copy(rewardRequests = list) } }
+            .launchIn(this)
+        rewardRepository.getListStatus(user.familyId)
+            .onEach { status -> updateShared { it.copy(rewardListStatus = status) } }
+            .launchIn(this)
+    }
+
+    private suspend fun syncRewards(familyId: String) {
+        rewardRepository.syncRewards(familyId).onFailure { logger.w { "Rewards not refreshed: $it" } }
     }
 
     /** Tells the user when the server refused a queued change of this family for good. */
@@ -374,7 +404,13 @@ abstract class BaseDashboardViewModel<R : Any>(
     }
 
     private suspend fun syncAll(familyId: String) {
-        syncFamily(familyId).onFailure { onSyncFailed(familyId) }
+        syncFamily(familyId).onFailure { afterFailedSync(familyId) }
+    }
+
+    /** A full sync may stop before the rewards; one try of their own makes the tab show them or "Retry". */
+    private suspend fun afterFailedSync(familyId: String) {
+        onSyncFailed(familyId)
+        if (rewardRepository.getListStatus(familyId).first() == ListStatus.NOT_LOADED) syncRewards(familyId)
     }
 
     /**
@@ -519,7 +555,7 @@ abstract class BaseDashboardViewModel<R : Any>(
         val familyId = currentSuccess()?.shared?.user?.familyId ?: return
         syncFamily(familyId)
             .onSuccess { _events.send(DashboardEvent.ShowMessage(UiText.StringResource(Res.string.connectivity_back_online))) }
-            .onFailure { onSyncFailed(familyId) }
+            .onFailure { afterFailedSync(familyId) }
     }
 
     /** Copies [status] onto the shared state; `null` (no status received yet) leaves it unchanged. */

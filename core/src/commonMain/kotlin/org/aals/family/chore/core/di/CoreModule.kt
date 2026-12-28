@@ -16,8 +16,10 @@ import org.aals.family.chore.core.data.remote.ServerHealthDataSource
 import org.aals.family.chore.core.data.remote.TokenStorageBaseUrlProvider
 import org.aals.family.chore.core.data.remote.TransactionDataSource
 import org.aals.family.chore.core.data.remote.BehaviorDataSource
+import org.aals.family.chore.core.data.remote.RewardDataSource
 import org.aals.family.chore.core.data.repository.AuthRepositoryImpl
 import org.aals.family.chore.core.data.repository.BehaviorRepositoryImpl
+import org.aals.family.chore.core.data.repository.RewardRepositoryImpl
 import org.aals.family.chore.core.data.repository.ChoreRepositoryImpl
 import org.aals.family.chore.core.data.repository.ConnectivityRepositoryImpl
 import org.aals.family.chore.core.data.repository.DataStoreTokenStorage
@@ -29,6 +31,7 @@ import org.aals.family.chore.core.data.repository.TransactionRepositoryImpl
 import org.aals.family.chore.core.data.util.DefaultTimeProvider
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.BehaviorRepository
+import org.aals.family.chore.core.domain.repository.RewardRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.ProfilePictureRepository
@@ -64,12 +67,14 @@ val coreModule = module {
     singleOf(::TransactionDataSource)
     singleOf(::ChoreDataSource)
     singleOf(::BehaviorDataSource)
+    singleOf(::RewardDataSource)
     singleOf(::KtorServerHealthDataSource) { bind<ServerHealthDataSource>() }
     singleOf(::DataStorePinAttemptStore) { bind<PinAttemptStore>() }
     singleOf(::SavedSignIns)
     singleOf(::AuthRepositoryImpl) { bind<AuthRepository>() }
     singleOf(::TransactionRepositoryImpl) { bind<TransactionRepository>() }
     singleOf(::BehaviorRepositoryImpl) { bind<BehaviorRepository>() }
+    singleOf(::RewardRepositoryImpl) { bind<RewardRepository>() }
     singleOf(::ChoreProofFiles)
     singleOf(::ChoreRepositoryImpl) { bind<ChoreRepository>() }
     singleOf(::ServerFinder)

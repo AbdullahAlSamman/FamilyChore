@@ -59,6 +59,7 @@ actual val platformModule: Module = module {
     single { get<FamilyDatabase>().transactionDao() }
     single { get<FamilyDatabase>().familyDao() }
     single { get<FamilyDatabase>().behaviorDao() }
+    single { get<FamilyDatabase>().rewardDao() }
     single { ProfilePictureStorage(File(System.getProperty("user.home"), ".familychore").absolutePath) }
     single { ChoreImageStorage(File(System.getProperty("user.home"), ".familychore").absolutePath) }
 }

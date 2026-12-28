@@ -33,6 +33,8 @@ import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.RefusedChange
 import org.aals.family.chore.core.domain.model.RemoteChange
 import org.aals.family.chore.core.domain.model.SessionRenewal
+import org.aals.family.chore.core.domain.model.Reward
+import org.aals.family.chore.core.domain.model.RewardRequest
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
@@ -51,6 +53,8 @@ import kotlin.test.Test
 /** Multi-device dashboards while the paired server is unreachable: no crash, cached data, writes paused, recovery. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardDisconnectedTest {
+
+    private val rewardRepository = FakeRewardRepository()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private lateinit var authRepository: FakeAuthRepository
@@ -91,6 +95,7 @@ class DashboardDisconnectedTest {
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
+            rewardRepository = rewardRepository,
             observeConnectivityUseCase = ObserveConnectivityUseCase(tokenStorage, connectivityRepository),
             connectivityRepository = connectivityRepository,
             choreGenerationUseCase = ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
@@ -99,7 +104,7 @@ class DashboardDisconnectedTest {
             behaviorRepository = behaviorRepository,
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
-            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, behaviorRepository, authRepository, tokenStorage),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, behaviorRepository, rewardRepository, authRepository, tokenStorage),
             hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
             logger = Logger.withTag("DashboardDisconnectedTest"),
             timeProvider = timeProvider,
@@ -113,6 +118,7 @@ class DashboardDisconnectedTest {
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
+            rewardRepository = rewardRepository,
             observeConnectivityUseCase = ObserveConnectivityUseCase(tokenStorage, connectivityRepository),
             connectivityRepository = connectivityRepository,
             choreGenerationUseCase = ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
@@ -120,7 +126,7 @@ class DashboardDisconnectedTest {
             hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
-            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, behaviorRepository, authRepository, tokenStorage),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, behaviorRepository, rewardRepository, authRepository, tokenStorage),
             logger = Logger.withTag("DashboardDisconnectedTest"),
             timeProvider = timeProvider,
         )
@@ -308,6 +314,48 @@ class DashboardDisconnectedTest {
         // Closing the dialog and looking at a child still work.
         viewModel.onAction(BehaviorAction.DismissDialog)
         assertThat(viewModel.success().role.behaviorDialog).isEqualTo(BehaviorDialogState.Closed)
+    }
+
+    @Test
+    fun `reward changes of both roles are blocked while disconnected`() = runTest {
+        val reward = Reward("r1", "family1", "Cinema", "", 30, null, 1L)
+        rewardRepository.rewards.value = listOf(reward)
+        rewardRepository.requests.value = listOf(RewardRequest("q1", "family1", "r1", child.id, "Cinema", 30, createdAt = 1L))
+        val parentDashboard = parentViewModel()
+        val childDashboard = childViewModel()
+        parentDashboard.onAction(RewardAction.OpenEdit(reward))
+        connectivityRepository.isServerReachable.value = false
+
+        val blocked = listOf(
+            parentDashboard to listOf(
+                RewardAction.OpenAdd, RewardAction.OpenEdit(reward), RewardAction.OpenRemove(reward), RewardAction.SaveReward,
+                RewardAction.ConfirmRemove, RewardAction.Approve("q1"), RewardAction.Decline("q1")
+            ),
+            childDashboard to listOf(StoreAction.AskForReward("r1"), StoreAction.CancelRequest("q1"))
+        )
+        blocked.forEach { (viewModel, actions) ->
+            viewModel.events.test {
+                actions.forEach {
+                    viewModel.onAction(it)
+                    assertThat(awaitItem()).isMessage(Res.string.connectivity_action_blocked)
+                }
+            }
+        }
+        assertThat(rewardRepository.calls).isEqualTo(emptyList<String>())
+        parentDashboard.onAction(RewardAction.DismissDialog)
+        assertThat(parentDashboard.success().role.rewardDialog).isEqualTo(RewardDialogState.Closed)
+    }
+
+    @Test
+    fun `a reward notice pulls the rewards for a child too`() = runTest {
+        val remote = MutableSharedFlow<RemoteChange>()
+        choreRepository.remoteChanges = remote
+        childViewModel()
+        val syncs = rewardRepository.syncCount
+
+        remote.emit(RemoteChange.Rewards)
+
+        assertThat(rewardRepository.syncCount).isEqualTo(syncs + 1)
     }
 
     @Test

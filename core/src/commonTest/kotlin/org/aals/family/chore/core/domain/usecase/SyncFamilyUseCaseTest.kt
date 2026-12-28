@@ -15,16 +15,19 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.aals.family.chore.core.data.repository.FakeTokenStorage
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
 import org.aals.family.chore.core.domain.model.Family
 import org.aals.family.chore.core.domain.model.RefusedChange
+import org.aals.family.chore.core.domain.model.Reward
+import org.aals.family.chore.core.domain.model.RewardRequest
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.RewardRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -52,6 +55,7 @@ class SyncFamilyUseCaseTest {
             },
             transactionRepository = StubTransactions { answer("points") },
             behaviorRepository = StubBehaviors { answer("behaviors") },
+            rewardRepository = StubRewards { answer("rewards") },
             authRepository = StubMembers {
                 when (val result = answer("members")) {
                     is Result.Error -> result
@@ -71,10 +75,10 @@ class SyncFamilyUseCaseTest {
     }
 
     @Test
-    fun `a parent syncs chores before points - then members and behaviors`() = runTest {
+    fun `a parent syncs chores before points - then members - behaviors and rewards`() = runTest {
         assertThat(sync("family1")).isEqualTo(Result.Success(Unit))
 
-        assertThat(calls).containsExactly("chores", "points", "members", "behaviors")
+        assertThat(calls).containsExactly("chores", "points", "members", "behaviors", "rewards")
     }
 
     @Test
@@ -83,7 +87,7 @@ class SyncFamilyUseCaseTest {
 
         sync("family1")
 
-        assertThat(calls).containsExactly("chores", "points", "members")
+        assertThat(calls).containsExactly("chores", "points", "members", "rewards")
     }
 
     @Test
@@ -114,7 +118,7 @@ class SyncFamilyUseCaseTest {
 
         assertThat(sync("family1")).isEqualTo(Result.Error(DataError.Network.SERVER_ERROR))
 
-        assertThat(calls).containsExactly("chores", "points", "members", "behaviors")
+        assertThat(calls).containsExactly("chores", "points", "members", "behaviors", "rewards")
     }
 
     @Test
@@ -123,7 +127,7 @@ class SyncFamilyUseCaseTest {
 
         assertThat(sync("family1")).isEqualTo(Result.Error(DataError.Local.UNKNOWN))
 
-        assertThat(calls).containsExactly("points", "members", "behaviors")
+        assertThat(calls).containsExactly("points", "members", "behaviors", "rewards")
     }
 
     @Test
@@ -154,7 +158,7 @@ class SyncFamilyUseCaseTest {
         gate.complete(Unit)
 
         assertThat(second.await()).isEqualTo(Result.Success(Unit))
-        assertThat(calls).containsExactly("chores", "points", "members", "behaviors")
+        assertThat(calls).containsExactly("chores", "points", "members", "behaviors", "rewards")
     }
 
     @Test
@@ -180,11 +184,26 @@ private class StubTransactions(private val onSync: () -> Result<Unit, DataError>
 
 private class StubBehaviors(private val onSync: () -> Result<Unit, DataError>) : BehaviorRepository {
     override fun getBehaviors(familyId: String): Flow<List<BehaviorItem>> = emptyFlow()
-    override fun getListStatus(familyId: String): Flow<BehaviorListStatus> = emptyFlow()
+    override fun getListStatus(familyId: String): Flow<ListStatus> = emptyFlow()
     override suspend fun syncBehaviors(familyId: String): Result<Unit, DataError> = onSync()
     override suspend fun addBehavior(item: BehaviorItem) = unused()
     override suspend fun updateBehavior(item: BehaviorItem, seen: BehaviorItem) = unused()
     override suspend fun removeBehavior(familyId: String, behaviorId: String) = unused()
+}
+
+private class StubRewards(private val onSync: () -> Result<Unit, DataError>) : RewardRepository {
+    override fun getRewards(familyId: String): Flow<List<Reward>> = emptyFlow()
+    override fun getRequestsForFamily(familyId: String): Flow<List<RewardRequest>> = emptyFlow()
+    override fun getRequestsForUser(familyId: String, userId: String): Flow<List<RewardRequest>> = emptyFlow()
+    override fun getListStatus(familyId: String): Flow<ListStatus> = emptyFlow()
+    override suspend fun syncRewards(familyId: String): Result<Unit, DataError> = onSync()
+    override suspend fun addReward(reward: Reward) = unused()
+    override suspend fun updateReward(reward: Reward, seen: Reward) = unused()
+    override suspend fun removeReward(familyId: String, rewardId: String) = unused()
+    override suspend fun requestReward(requestId: String, reward: Reward, userId: String) = Result.Success(Unit)
+    override suspend fun cancelRequest(request: RewardRequest) = Result.Success(Unit)
+    override suspend fun approveRequest(request: RewardRequest, parentId: String) = Result.Success(Unit)
+    override suspend fun declineRequest(request: RewardRequest, parentId: String) = Result.Success(Unit)
 }
 
 private class StubMembers(private val onPull: (String) -> Result<List<User>, DataError.Network>) : AuthRepository {

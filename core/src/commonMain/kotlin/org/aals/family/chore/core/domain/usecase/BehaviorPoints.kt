@@ -8,6 +8,9 @@ import org.aals.family.chore.core.domain.util.randomUUID
 
 private const val GIVE_BACK_SUFFIX = "_back"
 
+/** Not REDEMPTION: a reward may be named like a default behavior. */
+private val OLD_BEHAVIOR_TYPES = setOf(TransactionType.BONUS, TransactionType.PENALTY)
+
 /** Ledger entry for a behavior; name and points are copied, so later edits of the list never change it. */
 fun behaviorTransaction(item: BehaviorItem, childId: String, parentId: String, comment: String?, now: Long) = Transaction(
     id = randomUUID(),
@@ -49,4 +52,4 @@ val Transaction.isBehaviorDeduction: Boolean
 
 /** Behavior points, including entries from before [Transaction.behaviorId] existed. */
 val Transaction.isBehaviorEntry: Boolean
-    get() = behaviorId != null || (type != TransactionType.CHORE && note in BehaviorDefaults.names)
+    get() = behaviorId != null || (type in OLD_BEHAVIOR_TYPES && note in BehaviorDefaults.names)

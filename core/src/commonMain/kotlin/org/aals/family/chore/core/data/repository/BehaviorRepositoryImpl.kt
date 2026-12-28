@@ -19,7 +19,7 @@ import org.aals.family.chore.core.data.remote.dto.BehaviorDto
 import org.aals.family.chore.core.data.remote.dto.CreateBehaviorRequest
 import org.aals.family.chore.core.data.remote.dto.UpdateBehaviorRequest
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.util.DataError
@@ -36,16 +36,16 @@ class BehaviorRepositoryImpl(
     private val mutex = Mutex()
 
     /** By family id. */
-    private val pulls = MutableStateFlow<Map<String, BehaviorListStatus>>(emptyMap())
+    private val pulls = MutableStateFlow<Map<String, ListStatus>>(emptyMap())
 
     override fun getBehaviors(familyId: String): Flow<List<BehaviorItem>> =
         behaviorDao.getBehaviors(familyId).map { entities -> entities.map { it.toBehaviorItem() } }
 
-    override fun getListStatus(familyId: String): Flow<BehaviorListStatus> = flow {
+    override fun getListStatus(familyId: String): Flow<ListStatus> = flow {
         if (isOffline()) {
-            emit(BehaviorListStatus.LOADED)
+            emit(ListStatus.LOADED)
         } else {
-            emitAll(pulls.map { it[familyId] ?: BehaviorListStatus.NOT_LOADED }.distinctUntilChanged())
+            emitAll(pulls.map { it[familyId] ?: ListStatus.NOT_LOADED }.distinctUntilChanged())
         }
     }
 
@@ -53,8 +53,8 @@ class BehaviorRepositoryImpl(
         if (isOffline()) return@withLock Result.Success(Unit)
         val result = pull(familyId)
         pulls.update {
-            val isKnown = result is Result.Success || it[familyId] == BehaviorListStatus.LOADED
-            it + (familyId to if (isKnown) BehaviorListStatus.LOADED else BehaviorListStatus.FAILED)
+            val isKnown = result is Result.Success || it[familyId] == ListStatus.LOADED
+            it + (familyId to if (isKnown) ListStatus.LOADED else ListStatus.FAILED)
         }
         result
     }

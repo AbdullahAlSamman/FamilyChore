@@ -25,5 +25,8 @@ data class Transaction(
 enum class TransactionType {
     CHORE,
     BONUS,
-    PENALTY
+    PENALTY,
+
+    /** Points exchanged for a reward; written only when a parent approves the request. */
+    REDEMPTION
 }

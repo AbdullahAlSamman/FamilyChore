@@ -10,6 +10,7 @@ import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.BehaviorRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
+import org.aals.family.chore.core.domain.repository.RewardRepository
 import org.aals.family.chore.core.domain.repository.TokenStorage
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.util.DataError
@@ -24,6 +25,7 @@ class SyncFamilyUseCase(
     private val choreRepository: ChoreRepository,
     private val transactionRepository: TransactionRepository,
     private val behaviorRepository: BehaviorRepository,
+    private val rewardRepository: RewardRepository,
     private val authRepository: AuthRepository,
     private val tokenStorage: TokenStorage,
     private val logger: Logger,
@@ -69,6 +71,8 @@ class SyncFamilyUseCase(
             },
             // The server gives the list to parents only.
             "behaviors" to { if (isParent) behaviorRepository.syncBehaviors(familyId) else Result.Success(Unit) },
+            // After the points: an approved request never frees its points before they are taken.
+            "rewards" to { rewardRepository.syncRewards(familyId) },
         )
         var firstError: Result.Error<DataError>? = null
         for ((name, step) in steps) {

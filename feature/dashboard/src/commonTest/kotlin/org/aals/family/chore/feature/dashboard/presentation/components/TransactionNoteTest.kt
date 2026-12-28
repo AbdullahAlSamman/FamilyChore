@@ -11,6 +11,7 @@ import familychore.core.generated.resources.behavior_rudeness
 import familychore.core.generated.resources.history_behavior_given_back
 import familychore.core.generated.resources.history_chore_approved
 import familychore.core.generated.resources.history_chore_declined
+import familychore.core.generated.resources.history_reward_redeemed
 import familychore.core.generated.resources.transaction_no_note
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
@@ -66,6 +67,14 @@ class TransactionNoteTest {
         val givenBack = giveBackTransaction(entry.copy(note = BehaviorDefaults.RUDENESS), "p", null, 2L)!!.title() as UiText.StringResource
         assertThat(givenBack.id).isEqualTo(Res.string.history_behavior_given_back)
         assertThat((givenBack.args.single() as UiText.StringResource).id).isEqualTo(Res.string.behavior_rudeness)
+    }
+
+    @Test
+    fun `a redemption shows the reward's name even if it is named like a behavior`() {
+        val entry = resource(BehaviorDefaults.POLITENESS, TransactionType.REDEMPTION)
+
+        assertThat(entry.id).isEqualTo(Res.string.history_reward_redeemed)
+        assertThat(entry.args.toList()).containsExactly(BehaviorDefaults.POLITENESS)
     }
 
     @Test

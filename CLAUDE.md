@@ -44,9 +44,12 @@ Patterns live in skills (`android-presentation-mvi`, `android-data-layer`, `andr
 | `behaviorName` | letters + spaces | 80 | length 3-80, trimmed |
 | `behaviorPoints` | integer | n/a | >0 and <=1000; stored negative for a bad behavior |
 | `behaviorComment` | any | 400 | optional note on behavior points; the child sees it |
+| `rewardTitle` | letters + digits + spaces | 80 | >=1 letter |
+| `rewardDescription` | any | 255 | optional |
+| `rewardPointCost` | integer | n/a | >0 and <=10000 |
 | `manualUrl` | IPv4:port | n/a | e.g. `192.168.1.2:2222` |
 | `id` (chore, transaction, user, family) | any, generated | 50 | non-blank; `IdValidator`; new ids `randomUUID()` |
-| `iconName` | preset key, file name or device path | 4096 | optional; `ChoreValidator.validateIconName`; a preset change takes only `bundled:<preset>`, or `bundled:` to remove (`validatePresetIcon`) |
+| `iconName` (chore, reward) | preset key, file name or device path | 4096 | optional; `ChoreValidator.validateIconName`; a preset change takes only `bundled:<preset>`, or `bundled:` to remove (`validatePresetIcon`); a reward takes only presets |
 
 New input field: add row here + validator in `core:domain/validation`.
 

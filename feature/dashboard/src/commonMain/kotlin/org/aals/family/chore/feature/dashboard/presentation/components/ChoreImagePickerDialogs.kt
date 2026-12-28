@@ -109,20 +109,19 @@ fun ChoreImageSourceDialog(
     }
 }
 
-/**
- * Grid dialog to pick a bundled preset infographic for a chore.
- */
+/** Grid dialog to pick one of the bundled pictures; [onPick] gets its key. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChorePresetPickerDialog(
-    choreId: String,
-    onAction: (DashboardAction) -> Unit,
+fun PresetPickerDialog(
+    title: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = { onAction(DashboardAction.DismissChorePresetPicker) }) {
+    Dialog(onDismissRequest = onDismiss) {
         Card {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    stringResource(Res.string.choose_chore_preset),
+                    title,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(modifier = Modifier.size(16.dp))
@@ -137,7 +136,7 @@ fun ChorePresetPickerDialog(
                             size = 64.dp,
                             modifier = Modifier
                                 .clickable {
-                                    onAction(DashboardAction.SelectChorePreset(choreId, key))
+                                    onPick(key)
                                 }
                                 .padding(4.dp),
                         )
@@ -148,7 +147,7 @@ fun ChorePresetPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = { onAction(DashboardAction.DismissChorePresetPicker) }) {
+                    TextButton(onClick = onDismiss) {
                         Text(stringResource(Res.string.cancel))
                     }
                 }

@@ -31,7 +31,7 @@ import kotlinx.coroutines.test.setMain
 import org.aals.family.chore.core.data.repository.AppPreferencesRepositoryImpl
 import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
@@ -50,6 +50,8 @@ import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ParentBehaviorTest {
+
+    private val rewardRepository = FakeRewardRepository()
 
     private val auth = FakeAuthRepository()
     private val ledger = FakeTransactionRepository()
@@ -85,6 +87,7 @@ class ParentBehaviorTest {
             authRepository = auth,
             transactionRepository = ledger,
             choreRepository = chores,
+            rewardRepository = rewardRepository,
             observeConnectivityUseCase = ObserveConnectivityUseCase(storage, connectivity),
             connectivityRepository = connectivity,
             choreGenerationUseCase = ChoreGenerationUseCase(chores, preferences, time),
@@ -94,7 +97,7 @@ class ParentBehaviorTest {
             hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
-            syncFamily = syncFamilyUseCase(chores, ledger, behaviors, auth, storage),
+            syncFamily = syncFamilyUseCase(chores, ledger, behaviors, rewardRepository, auth, storage),
             logger = Logger.withTag("ParentBehaviorTest"),
             timeProvider = time,
         )
@@ -359,18 +362,18 @@ class ParentBehaviorTest {
     fun `an empty list offers to add only once it was loaded`() = runTest {
         behaviors.behaviors.value = emptyList()
         val viewModel = createViewModel()
-        behaviors.listStatus.value = BehaviorListStatus.NOT_LOADED
+        behaviors.listStatus.value = ListStatus.NOT_LOADED
         viewModel.onAction(BehaviorAction.ToggleManaging)
         assertThat(viewModel.role.canAddBehavior).isFalse()
 
-        behaviors.listStatus.value = BehaviorListStatus.FAILED
-        assertThat(viewModel.role.behaviorListStatus).isEqualTo(BehaviorListStatus.FAILED)
+        behaviors.listStatus.value = ListStatus.FAILED
+        assertThat(viewModel.role.behaviorListStatus).isEqualTo(ListStatus.FAILED)
         assertThat(viewModel.role.canAddBehavior).isFalse()
         val syncs = behaviors.syncCount
         viewModel.onAction(BehaviorAction.ReloadList)
         assertThat(behaviors.syncCount).isEqualTo(syncs + 1)
 
-        behaviors.listStatus.value = BehaviorListStatus.LOADED
+        behaviors.listStatus.value = ListStatus.LOADED
         assertThat(viewModel.role.canAddBehavior).isTrue()
 
         behaviors.behaviors.value = listOf(lying)
@@ -381,32 +384,32 @@ class ParentBehaviorTest {
 
     @Test
     fun `a sync that stops before the behaviors still loads the list`() = runTest {
-        behaviors.listStatus.value = BehaviorListStatus.NOT_LOADED
+        behaviors.listStatus.value = ListStatus.NOT_LOADED
         chores.syncError = DataError.Network.REQUEST_TIMEOUT
 
         val viewModel = createViewModel()
 
         assertThat(behaviors.syncCount).isEqualTo(1)
-        assertThat(viewModel.role.behaviorListStatus).isEqualTo(BehaviorListStatus.LOADED)
+        assertThat(viewModel.role.behaviorListStatus).isEqualTo(ListStatus.LOADED)
     }
 
     @Test
     fun `a list that fails after a stopped sync can be tried again`() = runTest {
         behaviors.behaviors.value = emptyList()
-        behaviors.listStatus.value = BehaviorListStatus.NOT_LOADED
+        behaviors.listStatus.value = ListStatus.NOT_LOADED
         chores.syncError = DataError.Network.REQUEST_TIMEOUT
         behaviors.syncError = DataError.Network.REQUEST_TIMEOUT
         val viewModel = createViewModel()
-        assertThat(viewModel.role.behaviorListStatus).isEqualTo(BehaviorListStatus.FAILED)
+        assertThat(viewModel.role.behaviorListStatus).isEqualTo(ListStatus.FAILED)
 
         behaviors.syncError = null
         viewModel.onAction(BehaviorAction.ReloadList)
-        assertThat(viewModel.role.behaviorListStatus).isEqualTo(BehaviorListStatus.LOADED)
+        assertThat(viewModel.role.behaviorListStatus).isEqualTo(ListStatus.LOADED)
     }
 
     @Test
     fun `a failed sync does not pull the behaviors twice`() = runTest {
-        behaviors.listStatus.value = BehaviorListStatus.NOT_LOADED
+        behaviors.listStatus.value = ListStatus.NOT_LOADED
         behaviors.syncError = DataError.Network.SERVER_ERROR
 
         createViewModel()

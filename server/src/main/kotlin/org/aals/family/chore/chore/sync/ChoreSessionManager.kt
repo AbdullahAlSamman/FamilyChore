@@ -53,6 +53,11 @@ class ChoreSessionManager {
         broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.BEHAVIORS_CHANGED)), "behavior list change")
     }
 
+    /** Tells the family's apps to pull the rewards and requests; says nothing about them, as siblings get it too. */
+    suspend fun broadcastRewardsChange(familyId: String) {
+        broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.REWARDS_CHANGED)), "reward change")
+    }
+
     /** Tells the family's apps to pull the members. */
     suspend fun broadcastMembersChange(familyId: String) {
         broadcast(familyId, Json.encodeToString(SyncEventDto(SyncEvent.MEMBERS_CHANGED)), "member change")

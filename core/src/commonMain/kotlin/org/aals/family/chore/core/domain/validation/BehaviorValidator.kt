@@ -66,6 +66,8 @@ object BehaviorValidator {
     /** Errors by field. Chore entries of older apps come here too: their notes may hold digits, so only behavior notes are names. */
     fun validateEntry(entry: Transaction): Map<String, BehaviorValidationError> = buildMap {
         validateComment(entry.comment)?.let { put("comment", it) }
+        // Only an approved request takes points for a reward.
+        if (entry.type == TransactionType.REDEMPTION) put("type", BehaviorValidationError.EntryError.WRONG_TYPE)
         if (entry.behaviorId == null) {
             if (entry.revertsId != null && !entry.isOldGiveBack) put("behaviorId", BehaviorValidationError.EntryError.MISSING_BEHAVIOR)
             if (entry.amount !in -POINTS_MAX..POINTS_MAX) put("amount", BehaviorValidationError.EntryError.AMOUNT_OUT_OF_RANGE)

@@ -14,6 +14,9 @@ sealed interface RemoteChange {
     /** The behavior list changed; it still has to be pulled. */
     data object Behaviors : RemoteChange
 
+    /** A reward or a request for one changed; they still have to be pulled. */
+    data object Rewards : RemoteChange
+
     /** A member was added or changed; the members still have to be pulled. */
     data object Members : RemoteChange
 }

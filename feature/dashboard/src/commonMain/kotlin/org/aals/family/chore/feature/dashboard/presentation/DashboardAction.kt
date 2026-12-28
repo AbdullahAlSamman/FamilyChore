@@ -9,6 +9,8 @@ sealed interface DashboardAction {
     data object Logout : DashboardAction
     /** Disconnected banner: check the server health now instead of waiting for the next poll. */
     data object RetryConnection : DashboardAction
+    /** Pulls the rewards again after a failed pull. */
+    data object ReloadRewards : DashboardAction
     data class ChangeTab(val tab: DashboardTabRoute) : DashboardAction
     data class SelectAssignee(val userId: String) : ParentDashboardAction
     data object OpenAddChore : ParentDashboardAction
@@ -96,6 +98,8 @@ internal const val NEW_CHORE_ID = "NEW_CHORE"
 val DashboardAction.changesServerData: Boolean
     get() = when (this) {
         is BehaviorAction -> changesBehaviorData
+        is RewardAction -> changesRewardData
+        is StoreAction -> changesStoreData
         DashboardAction.CreateChore,
         is DashboardAction.ApproveChore,
         is DashboardAction.DeclineChore,

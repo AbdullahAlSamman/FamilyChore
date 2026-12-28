@@ -119,7 +119,7 @@ fun ChildTodayContent(
 private const val LATEST_BEHAVIOR_COUNT = 3
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 8.dp))
 }
 

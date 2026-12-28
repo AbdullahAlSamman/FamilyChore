@@ -40,6 +40,8 @@ import kotlin.test.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChildDashboardViewModelTest {
 
+    private val rewardRepository = FakeRewardRepository()
+
     private val testDispatcher = UnconfinedTestDispatcher()
     private lateinit var authRepository: FakeAuthRepository
     private lateinit var transactionRepository: FakeTransactionRepository
@@ -77,6 +79,7 @@ class ChildDashboardViewModelTest {
         authRepository = authRepository,
         transactionRepository = transactionRepository,
         choreRepository = choreRepository,
+        rewardRepository = rewardRepository,
         observeConnectivityUseCase = observeConnectivityUseCase,
         connectivityRepository = connectivityRepository,
         choreGenerationUseCase = ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
@@ -84,7 +87,7 @@ class ChildDashboardViewModelTest {
         hardwareAvailabilityRepository = FakeHardwareAvailabilityRepository(),
         filterChoresForUser = FilterChoresForUserUseCase(),
         pendingCounts = PendingCountsUseCase(),
-        syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
+        syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), rewardRepository, authRepository, tokenStorage),
         logger = Logger.withTag("ChildDashboardViewModelTest"),
         timeProvider = timeProvider
     )

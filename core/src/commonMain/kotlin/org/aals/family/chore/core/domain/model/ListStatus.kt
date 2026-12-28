@@ -1,7 +1,7 @@
 package org.aals.family.chore.core.domain.model
 
-/** Whether an empty saved behavior list means that the family has no behaviors. */
-enum class BehaviorListStatus {
+/** Whether an empty saved list (behaviors, rewards) means that the family has none. */
+enum class ListStatus {
     /** Nothing known yet from the server. */
     NOT_LOADED,
 

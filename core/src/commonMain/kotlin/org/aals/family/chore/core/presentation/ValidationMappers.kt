@@ -41,12 +41,19 @@ import familychore.core.generated.resources.error_sign_in_needs_server
 import familychore.core.generated.resources.error_too_many_attempts
 import familychore.core.generated.resources.error_forbidden
 import familychore.core.generated.resources.error_unknown
+import familychore.core.generated.resources.reward_description_too_long_error
+import familychore.core.generated.resources.reward_not_enough_points_error
+import familychore.core.generated.resources.reward_point_cost_too_high_error
+import familychore.core.generated.resources.reward_title_empty_error
+import familychore.core.generated.resources.reward_title_invalid_error
+import familychore.core.generated.resources.reward_title_too_long_error
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Error
 import org.aals.family.chore.core.domain.validation.AuthValidationError
 import org.aals.family.chore.core.domain.validation.BehaviorValidationError
 import org.aals.family.chore.core.domain.validation.ChoreValidationError
 import org.aals.family.chore.core.domain.validation.DiscoveryValidationError
+import org.aals.family.chore.core.domain.validation.RewardValidationError
 
 fun ChoreValidationError.NameError.toUiText(): UiText {
     return when (this) {
@@ -112,6 +119,29 @@ fun BehaviorValidationError.CommentError.toUiText(): UiText {
     }
 }
 
+fun RewardValidationError.TitleError.toUiText(): UiText {
+    return when (this) {
+        RewardValidationError.TitleError.EMPTY -> UiText.StringResource(Res.string.reward_title_empty_error)
+        RewardValidationError.TitleError.TOO_LONG -> UiText.StringResource(Res.string.reward_title_too_long_error)
+        RewardValidationError.TitleError.INVALID_CHARACTERS -> UiText.StringResource(Res.string.reward_title_invalid_error)
+    }
+}
+
+fun RewardValidationError.DescriptionError.toUiText(): UiText {
+    return when (this) {
+        RewardValidationError.DescriptionError.TOO_LONG -> UiText.StringResource(Res.string.reward_description_too_long_error)
+    }
+}
+
+fun RewardValidationError.PointCostError.toUiText(): UiText {
+    return when (this) {
+        RewardValidationError.PointCostError.NEGATIVE -> UiText.StringResource(Res.string.chore_points_negative_error)
+        RewardValidationError.PointCostError.ZERO -> UiText.StringResource(Res.string.chore_points_zero_error)
+        RewardValidationError.PointCostError.TOO_HIGH -> UiText.StringResource(Res.string.reward_point_cost_too_high_error)
+        RewardValidationError.PointCostError.INVALID_NUMBER -> UiText.StringResource(Res.string.error_invalid_number)
+    }
+}
+
 fun AuthValidationError.FamilyNameError.toUiText(): UiText {
     return when (this) {
         AuthValidationError.FamilyNameError.EMPTY -> UiText.StringResource(Res.string.auth_family_name_empty_error)
@@ -163,6 +193,7 @@ fun Error.toUiText(): UiText {
             DataError.Network.SERIALIZATION -> UiText.StringResource(Res.string.error_serialization)
             DataError.Network.SERVER_ERROR -> UiText.StringResource(Res.string.error_server)
             DataError.Network.VALIDATION_ERROR -> UiText.StringResource(Res.string.auth_pin_invalid_length_error)
+            DataError.Network.NOT_ENOUGH_POINTS -> UiText.StringResource(Res.string.reward_not_enough_points_error)
             DataError.Network.BAD_REQUEST -> UiText.StringResource(Res.string.error_invalid_number)
             else -> UiText.StringResource(Res.string.discovery_error_unreachable)
         }

@@ -54,24 +54,24 @@ internal fun BehaviorDialog(
 ) {
     when (dialog) {
         BehaviorDialogState.Closed -> Unit
-        is BehaviorDialogState.Give -> Shell(
+        is BehaviorDialogState.Give -> SavingDialog(
             title = stringResource(Res.string.behavior_give_title, behaviorName(dialog.item.name).asString(), dialog.child.nickname),
             confirmLabel = stringResource(Res.string.behavior_btn_give),
             isSaving = dialog.isSaving,
             canConfirm = canSave && dialog.commentError == null,
-            confirm = BehaviorAction.ConfirmGive,
-            onAction = onAction
+            onConfirm = { onAction(BehaviorAction.ConfirmGive) },
+            onDismiss = { onAction(BehaviorAction.DismissDialog) }
         ) {
             Text(signedPoints(dialog.item.points), style = MaterialTheme.typography.displaySmall)
             CommentField(dialog, dialog.child.nickname, onAction)
         }
-        is BehaviorDialogState.GiveBack -> Shell(
+        is BehaviorDialogState.GiveBack -> SavingDialog(
             title = stringResource(Res.string.behavior_give_back_title, dialog.child.nickname),
             confirmLabel = stringResource(Res.string.behavior_btn_confirm_give_back),
             isSaving = dialog.isSaving,
             canConfirm = canSave && dialog.commentError == null,
-            confirm = BehaviorAction.ConfirmGiveBack,
-            onAction = onAction
+            onConfirm = { onAction(BehaviorAction.ConfirmGiveBack) },
+            onDismiss = { onAction(BehaviorAction.DismissDialog) }
         ) {
             Text(
                 stringResource(
@@ -83,13 +83,13 @@ internal fun BehaviorDialog(
             CommentField(dialog, dialog.child.nickname, onAction)
         }
         is BehaviorDialogState.Edit -> EditDialog(dialog, canSave, onAction)
-        is BehaviorDialogState.Remove -> Shell(
+        is BehaviorDialogState.Remove -> SavingDialog(
             title = stringResource(Res.string.behavior_remove_title),
             confirmLabel = stringResource(Res.string.behavior_btn_remove),
             isSaving = dialog.isSaving,
             canConfirm = canSave,
-            confirm = BehaviorAction.ConfirmRemove,
-            onAction = onAction
+            onConfirm = { onAction(BehaviorAction.ConfirmRemove) },
+            onDismiss = { onAction(BehaviorAction.DismissDialog) }
         ) {
             Text(stringResource(Res.string.behavior_remove_body, behaviorName(dialog.item.name).asString()))
             dialog.saveError?.let { ErrorText(it) }
@@ -99,13 +99,13 @@ internal fun BehaviorDialog(
 
 @Composable
 private fun EditDialog(form: BehaviorDialogState.Edit, canSave: Boolean, onAction: (DashboardAction) -> Unit) {
-    Shell(
+    SavingDialog(
         title = stringResource(if (form.stored == null) Res.string.behavior_add_title else Res.string.behavior_edit_title),
         confirmLabel = stringResource(Res.string.save),
         isSaving = form.isSaving,
         canConfirm = canSave,
-        confirm = BehaviorAction.SaveBehavior,
-        onAction = onAction
+        onConfirm = { onAction(BehaviorAction.SaveBehavior) },
+        onDismiss = { onAction(BehaviorAction.DismissDialog) }
     ) {
         OutlinedTextField(
             value = form.name ?: form.stored?.let { behaviorName(it.name).asString() }.orEmpty(),
@@ -159,22 +159,23 @@ private fun CommentField(dialog: BehaviorDialogState.WithComment, childName: Str
 }
 
 @Composable
-private fun ErrorText(error: UiText) {
+internal fun ErrorText(error: UiText) {
     Text(error.asString(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 }
 
+/** A dialog whose confirm button shows progress and which cannot be cancelled while it saves. */
 @Composable
-private fun Shell(
+internal fun SavingDialog(
     title: String,
     confirmLabel: String,
     isSaving: Boolean,
     canConfirm: Boolean,
-    confirm: BehaviorAction,
-    onAction: (DashboardAction) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
     content: @Composable () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = { onAction(BehaviorAction.DismissDialog) },
+        onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,12 +183,12 @@ private fun Shell(
             }
         },
         confirmButton = {
-            Button(onClick = { onAction(confirm) }, enabled = canConfirm && !isSaving) {
+            Button(onClick = onConfirm, enabled = canConfirm && !isSaving) {
                 if (isSaving) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp) else Text(confirmLabel)
             }
         },
         dismissButton = {
-            TextButton(onClick = { onAction(BehaviorAction.DismissDialog) }, enabled = !isSaving) { Text(stringResource(Res.string.cancel)) }
+            TextButton(onClick = onDismiss, enabled = !isSaving) { Text(stringResource(Res.string.cancel)) }
         }
     )
 }

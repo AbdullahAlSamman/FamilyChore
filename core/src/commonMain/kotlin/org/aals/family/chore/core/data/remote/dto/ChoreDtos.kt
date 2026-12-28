@@ -98,6 +98,9 @@ enum class SyncEvent {
     /** The behavior list changed: parents pull it. */
     BEHAVIORS_CHANGED,
 
+    /** A reward or a request changed: pull them. Says no more, as every member of the family gets it. */
+    REWARDS_CHANGED,
+
     /** A member was added or changed: pull the members. */
     MEMBERS_CHANGED
 }

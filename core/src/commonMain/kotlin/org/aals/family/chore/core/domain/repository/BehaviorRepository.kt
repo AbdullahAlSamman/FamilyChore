@@ -2,7 +2,7 @@ package org.aals.family.chore.core.domain.repository
 
 import kotlinx.coroutines.flow.Flow
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
 
@@ -12,7 +12,7 @@ interface BehaviorRepository {
     fun getBehaviors(familyId: String): Flow<List<BehaviorItem>>
 
     /** Tells an empty list from one that was never pulled. */
-    fun getListStatus(familyId: String): Flow<BehaviorListStatus>
+    fun getListStatus(familyId: String): Flow<ListStatus>
 
     /** Replaces the saved list with the server's; does nothing in single-device mode. */
     suspend fun syncBehaviors(familyId: String): Result<Unit, DataError>

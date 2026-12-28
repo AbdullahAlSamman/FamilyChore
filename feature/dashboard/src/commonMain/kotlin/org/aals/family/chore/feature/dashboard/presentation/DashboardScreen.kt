@@ -27,10 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.aals.family.chore.core.presentation.UiText
 import familychore.core.generated.resources.Res
+import familychore.core.generated.resources.choose_chore_preset
 import familychore.core.generated.resources.connectivity_banner_body
 import familychore.core.generated.resources.connectivity_banner_last_synced
-import familychore.core.generated.resources.dashboard_tab_rewards
-import familychore.core.generated.resources.dashboard_tab_store
 import familychore.core.generated.resources.error_unknown
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -42,7 +41,7 @@ import org.aals.family.chore.feature.dashboard.presentation.components.BehaviorT
 import org.aals.family.chore.feature.dashboard.presentation.components.ChildTodayContent
 import org.aals.family.chore.feature.dashboard.presentation.components.ChildPinSetupDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.ChoreImageSourceDialog
-import org.aals.family.chore.feature.dashboard.presentation.components.ChorePresetPickerDialog
+import org.aals.family.chore.feature.dashboard.presentation.components.PresetPickerDialog
 import org.aals.family.chore.core.presentation.components.ConnectivityBanner
 import org.aals.family.chore.feature.dashboard.presentation.components.DashboardBottomBar
 import org.aals.family.chore.feature.dashboard.presentation.components.DashboardTopBar
@@ -51,6 +50,9 @@ import org.aals.family.chore.feature.dashboard.presentation.components.HistoryTa
 import org.aals.family.chore.feature.dashboard.presentation.components.InviteQrDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.ParentOverviewContent
 import org.aals.family.chore.feature.dashboard.presentation.components.ParentTasksContent
+import org.aals.family.chore.feature.dashboard.presentation.components.RewardDialog
+import org.aals.family.chore.feature.dashboard.presentation.components.RewardsTabContent
+import org.aals.family.chore.feature.dashboard.presentation.components.StoreTabContent
 import org.aals.family.chore.feature.dashboard.presentation.navigation.BehaviorRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildRewardsRoute
 import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildTabRoute
@@ -145,8 +147,7 @@ fun ParentDashboardScreen(
                     ParentOverviewRoute -> ParentOverviewContent(success, onAction)
                     ParentTasksRoute -> ParentTasksContent(success, onAction)
                     BehaviorRoute -> BehaviorTabContent(success, onAction)
-                    // TODO: Rewards tab has no rewards/redemption feature yet; see feature/dashboard README "Placeholders".
-                    ParentRewardsRoute -> Text(stringResource(Res.string.dashboard_tab_rewards), modifier = Modifier.fillMaxSize())
+                    ParentRewardsRoute -> RewardsTabContent(success, onAction)
                     FamilyManagementRoute -> FamilyManagementContent(success, onAction)
                     // Child tabs never render on the parent dashboard (ChangeTab rejects them).
                     is ChildTabRoute -> Text(stringResource(Res.string.error_unknown))
@@ -161,6 +162,7 @@ fun ParentDashboardScreen(
             }
 
             BehaviorDialog(success.role.behaviorDialog, canSave = success.shared.canModify, onAction = onAction)
+            RewardDialog(success.role.rewardDialog, canSave = success.shared.canModify, onAction = onAction)
 
             (success.role.pinDialog as? PinDialogState.Open)?.let { dialog ->
                 ChildPinSetupDialog(dialog = dialog, onAction = onAction, canSave = success.shared.canModify)
@@ -177,7 +179,11 @@ fun ParentDashboardScreen(
 
             success.role.choreImageTarget?.let { choreId ->
                 if (success.role.showChorePresetPicker) {
-                    ChorePresetPickerDialog(choreId = choreId, onAction = onAction)
+                    PresetPickerDialog(
+                        title = stringResource(Res.string.choose_chore_preset),
+                        onPick = { onAction(DashboardAction.SelectChorePreset(choreId, it)) },
+                        onDismiss = { onAction(DashboardAction.DismissChorePresetPicker) }
+                    )
                 } else {
                     ChoreImageSourceDialog(choreId = choreId, onAction = onAction)
                 }
@@ -204,8 +210,7 @@ fun ChildDashboardScreen(
                 when (tab) {
                     ChildTodayRoute -> ChildTodayContent(success, onAction)
                     HistoryRoute -> HistoryTabContent(success.shared.transactions, success.shared.familyMembers)
-                    // TODO: Store tab has no rewards/redemption feature yet; see feature/dashboard README "Placeholders".
-                    ChildRewardsRoute -> Text(stringResource(Res.string.dashboard_tab_store), modifier = Modifier.fillMaxSize())
+                    ChildRewardsRoute -> StoreTabContent(success, onAction)
                     // Parent tabs never render on the child dashboard (ChangeTab rejects them).
                     is ParentTabRoute -> Text(stringResource(Res.string.error_unknown))
                 }

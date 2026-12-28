@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.domain.model.AppLanguage
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
@@ -42,6 +42,7 @@ import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
 import org.aals.family.chore.core.domain.repository.ProfilePictureRepository
 import org.aals.family.chore.core.domain.repository.AppPreferencesRepository
+import org.aals.family.chore.core.domain.repository.RewardRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
@@ -69,13 +70,14 @@ import org.aals.family.chore.core.domain.usecase.FilterChoresForUserUseCase
 import org.aals.family.chore.feature.dashboard.domain.usecase.PendingCountsUseCase
 
 /**
- * Parent dashboard: overview, task management, behavior points, approvals, family management
+ * Parent dashboard: overview, task management, behavior points, rewards, approvals, family management
  * (members, PINs, invites), profile pictures and chore images.
  */
 class ParentDashboardViewModel(
     authRepository: AuthRepository,
     transactionRepository: TransactionRepository,
     choreRepository: ChoreRepository,
+    rewardRepository: RewardRepository,
     observeConnectivityUseCase: ObserveConnectivityUseCase,
     connectivityRepository: ConnectivityRepository,
     choreGenerationUseCase: ChoreGenerationUseCase,
@@ -93,6 +95,7 @@ class ParentDashboardViewModel(
     authRepository = authRepository,
     transactionRepository = transactionRepository,
     choreRepository = choreRepository,
+    rewardRepository = rewardRepository,
     observeConnectivityUseCase = observeConnectivityUseCase,
     connectivityRepository = connectivityRepository,
     choreGenerationUseCase = choreGenerationUseCase,
@@ -117,6 +120,16 @@ class ParentDashboardViewModel(
         update = { change -> updateRole(change) },
         showMessage = { _events.send(DashboardEvent.ShowMessage(it)) },
     )
+    private val rewardHandler = ParentRewardHandler(
+        rewardRepository = rewardRepository,
+        timeProvider = timeProvider,
+        logger = logger,
+        scope = { viewModelScope },
+        current = { currentSuccess() },
+        update = { change -> updateRole(change) },
+        showMessage = { _events.send(DashboardEvent.ShowMessage(it)) },
+        resync = { syncAfterChange(it) },
+    )
 
     init {
         startDashboard()
@@ -127,7 +140,7 @@ class ParentDashboardViewModel(
             selectedAssigneeId = selectAssignee(previous?.selectedAssigneeId, familyMembers),
             behaviorChildId = behaviorHandler.selectChild(previous?.behaviorChildId, familyMembers),
             behaviorItems = previous?.behaviorItems ?: emptyList(),
-            behaviorListStatus = previous?.behaviorListStatus ?: BehaviorListStatus.NOT_LOADED,
+            behaviorListStatus = previous?.behaviorListStatus ?: ListStatus.NOT_LOADED,
             isManagingBehaviors = previous?.isManagingBehaviors ?: false,
             behaviorDialog = previous?.behaviorDialog ?: BehaviorDialogState.Closed,
             addChore = previous?.addChore ?: AddChoreState.Closed,
@@ -135,6 +148,8 @@ class ParentDashboardViewModel(
             inviteQrContent = previous?.inviteQrContent,
             pinDialog = previous?.pinDialog ?: PinDialogState.Closed,
             memberPictures = previous?.memberPictures ?: emptyMap(),
+            rewardDialog = previous?.rewardDialog ?: RewardDialogState.Closed,
+            decidingRequestIds = previous?.decidingRequestIds ?: emptySet(),
         )
 
     /** The child new chores go to, never a parent; null while the family has no child. */
@@ -200,6 +215,7 @@ class ParentDashboardViewModel(
                 updateAddChoreForm { it.copy(assigneeError = null) }
             }
             is BehaviorAction -> behaviorHandler.handle(action)
+            is RewardAction -> rewardHandler.handle(action)
             DashboardAction.OpenAddChore -> updateRole {
                 if (it.addChore is AddChoreState.Closed) it.copy(addChore = AddChoreState.Open()) else it
             }

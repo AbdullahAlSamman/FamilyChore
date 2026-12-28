@@ -57,6 +57,7 @@ actual val platformModule: Module = module {
     single { get<FamilyDatabase>().transactionDao() }
     single { get<FamilyDatabase>().familyDao() }
     single { get<FamilyDatabase>().behaviorDao() }
+    single { get<FamilyDatabase>().rewardDao() }
     single { ProfilePictureStorage(androidContext().filesDir.absolutePath) }
     single { ChoreImageStorage(androidContext().filesDir.absolutePath) }
 }

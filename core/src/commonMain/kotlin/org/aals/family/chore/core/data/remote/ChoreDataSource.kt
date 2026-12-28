@@ -95,6 +95,7 @@ open class ChoreDataSource(
                 SyncEvent.SUBSCRIBED -> ChoreSyncMessage.Subscribed
                 SyncEvent.LEDGER_CHANGED -> ChoreSyncMessage.LedgerChanged
                 SyncEvent.BEHAVIORS_CHANGED -> ChoreSyncMessage.BehaviorsChanged
+                SyncEvent.REWARDS_CHANGED -> ChoreSyncMessage.RewardsChanged
                 SyncEvent.MEMBERS_CHANGED -> ChoreSyncMessage.MembersChanged
             }
         } else {

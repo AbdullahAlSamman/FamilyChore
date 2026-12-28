@@ -24,6 +24,8 @@ sealed interface DataError : Error {
         VALIDATION_ERROR,
         /** The server's clock says the chore cannot be submitted now. */
         OUTSIDE_TIME_WINDOW,
+        /** The child has too few points for the reward. */
+        NOT_ENOUGH_POINTS,
         /** The server is down and this device cannot check the sign-in by itself. */
         SIGN_IN_NEEDS_SERVER,
         UNKNOWN

@@ -67,6 +67,16 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `BEHAV-09` List that cannot be loaded. M. First sign-in on a cleared app while `GET .../behaviors` fails. Expected: "The behaviors could not be loaded." with Try again, no Add behavior, also in Manage; after the server answers again, Try again shows the list.
 - `BEHAV-10` Chore named like a behavior. S/M. Add Chore with the name `helping others`. Expected: "This is the name of a behavior. ...", the form stays open, nothing is created.
 
+## Reward Store (REWARD)
+- `REWARD-01` Manage rewards. S/M. Rewards tab, Add reward: save empty, then name, price and picture; edit the price; remove. Expected: "Enter a name." first; the list changes at once; the child's Store shows the same.
+- `REWARD-02` Ask and take back. S/M. Child with points, Store: Ask, then Take back. Expected: the balance stays, "Available for rewards" drops by the price and comes back; a reward that is too expensive says how many points are missing and Ask is disabled; History is unchanged.
+- `REWARD-03` Approve at the price of the request. S/M. After the child asked: change the price, remove the reward, take points until too few are left, give some back, Approve. Expected: with too few points Approve is disabled and the missing points show; then one entry "Reward: <name>" with the old price; the child sees Approved.
+- `REWARD-04` Two devices decide. M. Approve in the app and with a second parent session (curl) at the same time. Expected: one `REDEMPTION` row; the request leaves both lists.
+- `REWARD-05` Live updates. M. Parent on Rewards, child asks with `curl`; child on Store, parent declines with `curl`. Expected: both show within seconds without a refresh; the sibling's `GET .../rewards` has no requests.
+- `REWARD-06` Two parents edit one reward. M. As `BEHAV-08` on a reward. Expected: "Another parent changed this reward to ...", typed values kept, the second save stores.
+- `REWARD-07` Paused while disconnected. M. Child on Store, stop the server; remove a reward with `curl` right after the restart. Expected: Ask and Take back are disabled; after the reconnect the reward is gone without a refresh.
+- `REWARD-08` Outdated approval. M. With a request open on the parent's screen insert a penalty into the server's database, Approve. Expected: "Not enough points for this reward.", the request stays open, the new balance shows.
+
 ## Navigation and lifecycle (NAV)
 - `NAV-01` Tab switch re-entry. S/M. Switch tabs and back during or after the flow under test. Expected: no dialog or action repeats by itself; state kept.
 - `NAV-02` Settings round trip. S/M. Settings, Back. Expected: same as `NAV-01`.

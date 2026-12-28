@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
+import org.aals.family.chore.core.data.remote.dto.NOT_ENOUGH_POINTS
 import org.aals.family.chore.core.data.remote.dto.OUTSIDE_TIME_WINDOW
 import org.aals.family.chore.core.domain.util.DataError
 import org.aals.family.chore.core.domain.util.Result
@@ -137,7 +138,11 @@ suspend fun badRequestError(response: HttpResponse): DataError.Network {
     val fields = error.validationErrors.orEmpty().joinToString { "${it.field}=${it.errorCode}" }
     val reason = if (isAuth) "" else ": ${error.message} (code=${error.code}, fields=[$fields])"
     Logger.w { "$request refused with 400$reason" }
-    return if (error.code == OUTSIDE_TIME_WINDOW) DataError.Network.OUTSIDE_TIME_WINDOW else DataError.Network.VALIDATION_ERROR
+    return when (error.code) {
+        OUTSIDE_TIME_WINDOW -> DataError.Network.OUTSIDE_TIME_WINDOW
+        NOT_ENOUGH_POINTS -> DataError.Network.NOT_ENOUGH_POINTS
+        else -> DataError.Network.VALIDATION_ERROR
+    }
 }
 
 suspend inline fun <reified T> responseToResult(

@@ -61,6 +61,8 @@ private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 @OptIn(ExperimentalCoroutinesApi::class)
 class ParentDashboardViewModelTest {
 
+    private val rewardRepository = FakeRewardRepository()
+
     private lateinit var viewModel: ParentDashboardViewModel
     private lateinit var authRepository: FakeAuthRepository
     private lateinit var transactionRepository: FakeTransactionRepository
@@ -97,6 +99,7 @@ class ParentDashboardViewModelTest {
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
+            rewardRepository = rewardRepository,
             observeConnectivityUseCase = observeConnectivityUseCase,
             connectivityRepository = connectivityRepository,
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
@@ -105,7 +108,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
-            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), rewardRepository, authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -973,6 +976,7 @@ class ParentDashboardViewModelTest {
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
+            rewardRepository = rewardRepository,
             observeConnectivityUseCase = observeConnectivityUseCase,
             connectivityRepository = connectivityRepository,
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
@@ -981,7 +985,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
-            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), rewardRepository, authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -1065,6 +1069,7 @@ class ParentDashboardViewModelTest {
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
+            rewardRepository = rewardRepository,
             observeConnectivityUseCase = observeConnectivityUseCase,
             connectivityRepository = connectivityRepository,
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
@@ -1073,7 +1078,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
-            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), rewardRepository, authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider
@@ -1417,6 +1422,7 @@ class ParentDashboardViewModelTest {
             authRepository = authRepository,
             transactionRepository = transactionRepository,
             choreRepository = choreRepository,
+            rewardRepository = rewardRepository,
             observeConnectivityUseCase = observeConnectivityUseCase,
             connectivityRepository = connectivityRepository,
             choreGenerationUseCase = org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase(choreRepository, AppPreferencesRepositoryImpl(tokenStorage), timeProvider),
@@ -1425,7 +1431,7 @@ class ParentDashboardViewModelTest {
             behaviorRepository = FakeBehaviorRepository(),
             filterChoresForUser = FilterChoresForUserUseCase(),
             pendingCounts = PendingCountsUseCase(),
-            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), authRepository, tokenStorage),
+            syncFamily = syncFamilyUseCase(choreRepository, transactionRepository, FakeBehaviorRepository(), rewardRepository, authRepository, tokenStorage),
             hardwareAvailabilityRepository = hardwareAvailabilityRepository,
             logger = Logger.withTag("DashboardViewModelTest"),
             timeProvider = timeProvider

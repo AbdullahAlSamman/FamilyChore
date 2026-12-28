@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.Dispatchers
 import org.aals.family.chore.core.domain.validation.BehaviorValidator
+import org.aals.family.chore.core.domain.validation.RewardValidator
 import org.aals.family.chore.data.repository.insertMissingDefaultBehaviors
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -32,7 +33,7 @@ object DatabaseFactory {
         Database.connect(dataSource)
 
         transaction {
-            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, ChoresTable, ChoreProofsTable, ChoreAuditTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable, ServerInfoTable)
+            SchemaUtils.createMissingTablesAndColumns(FamiliesTable, UsersTable, PinsTable, TransactionsTable, RewardsTable, RewardRequestsTable, RewardAuditTable, ChoresTable, ChoreProofsTable, ChoreAuditTable, AuthTokensTable, BehaviorsTable, BehaviorAuditTable, ServerInfoTable)
             insertMissingDefaultBehaviors()
         }
     }
@@ -101,14 +102,62 @@ object TransactionsTable : Table("transactions") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** A family's rewards. Rows are only hidden ([isRemoved]), never deleted. New columns need defaults: older databases have the table. */
 object RewardsTable : Table("rewards") {
     val id = varchar("id", 50)
     val familyId = varchar("family_id", 50) references FamiliesTable.id
     val title = varchar("title", 100)
-    val description = varchar("description", 255)
+    val description = varchar("description", RewardValidator.DESCRIPTION_MAX_LENGTH)
     val pointCost = integer("point_cost")
+    val iconName = text("icon_name").nullable()
+    val createdAt = long("created_at").default(0)
+    val isRemoved = bool("is_removed").default(false)
 
     override val primaryKey = PrimaryKey(id)
+
+    init {
+        index(isUnique = false, familyId)
+    }
+}
+
+/** The children's requests. Title, price and icon are those of the reward when the child asked. Rows are never deleted. */
+object RewardRequestsTable : Table("reward_requests") {
+    val id = varchar("id", 50)
+    val familyId = varchar("family_id", 50) references FamiliesTable.id
+    val rewardId = varchar("reward_id", 50)
+    val userId = varchar("user_id", 50) references UsersTable.id
+    val rewardTitle = varchar("reward_title", 100)
+    val pointCost = integer("point_cost")
+    val iconName = text("icon_name").nullable()
+    val status = varchar("status", 20)
+    val createdAt = long("created_at")
+    val decidedBy = varchar("decided_by", 50).nullable()
+    val decidedAt = long("decided_at").nullable()
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        index(isUnique = false, familyId, userId)
+    }
+}
+
+/** Who changed a reward or a request, written in the DB transaction of the change. Rows are never changed or deleted. */
+object RewardAuditTable : Table("reward_audit") {
+    val id = varchar("id", 50)
+    val familyId = varchar("family_id", 50) references FamiliesTable.id
+    val rewardId = varchar("reward_id", 50)
+    /** Null for a change of the reward itself. */
+    val requestId = varchar("request_id", 50).nullable()
+    val actorId = varchar("actor_id", 50)
+    val action = varchar("action", 20)
+    val detail = text("detail")
+    val createdAt = long("created_at")
+
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        index(isUnique = false, familyId, rewardId)
+    }
 }
 
 object ChoresTable : Table("chores") {

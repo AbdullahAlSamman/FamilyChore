@@ -450,6 +450,7 @@ class ChoreRepositoryImpl(
                             ChoreSyncMessage.Subscribed -> RemoteChange.Subscribed
                             ChoreSyncMessage.LedgerChanged -> RemoteChange.Ledger
                             ChoreSyncMessage.BehaviorsChanged -> RemoteChange.Behaviors
+                            ChoreSyncMessage.RewardsChanged -> RemoteChange.Rewards
                             ChoreSyncMessage.MembersChanged -> RemoteChange.Members
                         }
                     }

@@ -25,6 +25,7 @@ import familychore.core.generated.resources.history_points_given_back
 import familychore.core.generated.resources.transaction_type_bonus
 import familychore.core.generated.resources.transaction_type_chore
 import familychore.core.generated.resources.transaction_type_penalty
+import familychore.core.generated.resources.transaction_type_redemption
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.TransactionType
 import org.aals.family.chore.core.domain.model.User
@@ -79,6 +80,7 @@ fun TransactionItem(
                     TransactionType.CHORE -> stringResource(Res.string.transaction_type_chore)
                     TransactionType.BONUS -> stringResource(Res.string.transaction_type_bonus)
                     TransactionType.PENALTY -> stringResource(Res.string.transaction_type_penalty)
+                    TransactionType.REDEMPTION -> stringResource(Res.string.transaction_type_redemption)
                 }
                 val time = leftToRight(formatSyncTime(transaction.timestamp, Clock.System.now().toEpochMilliseconds()))
                 Text(

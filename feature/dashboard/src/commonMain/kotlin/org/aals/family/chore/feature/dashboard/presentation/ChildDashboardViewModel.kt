@@ -13,6 +13,7 @@ import org.aals.family.chore.core.domain.repository.AuthRepository
 import org.aals.family.chore.core.domain.repository.ChoreRepository
 import org.aals.family.chore.core.domain.repository.ConnectivityRepository
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
+import org.aals.family.chore.core.domain.repository.RewardRepository
 import org.aals.family.chore.core.domain.repository.TransactionRepository
 import org.aals.family.chore.core.domain.usecase.ChoreGenerationUseCase
 import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
@@ -28,7 +29,7 @@ import org.aals.family.chore.feature.dashboard.presentation.navigation.ChildToda
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 
 /**
- * Child dashboard: today's chores, history, requesting approval and capturing photo proof.
+ * Child dashboard: today's chores, history, the store, requesting approval and capturing photo proof.
  * Children never award points, approve/decline chores or manage the family; those actions are
  * [ParentDashboardAction]s that the base class ignores here.
  */
@@ -36,6 +37,7 @@ class ChildDashboardViewModel(
     authRepository: AuthRepository,
     transactionRepository: TransactionRepository,
     choreRepository: ChoreRepository,
+    rewardRepository: RewardRepository,
     observeConnectivityUseCase: ObserveConnectivityUseCase,
     connectivityRepository: ConnectivityRepository,
     choreGenerationUseCase: ChoreGenerationUseCase,
@@ -51,6 +53,7 @@ class ChildDashboardViewModel(
     authRepository = authRepository,
     transactionRepository = transactionRepository,
     choreRepository = choreRepository,
+    rewardRepository = rewardRepository,
     observeConnectivityUseCase = observeConnectivityUseCase,
     connectivityRepository = connectivityRepository,
     choreGenerationUseCase = choreGenerationUseCase,
@@ -62,6 +65,16 @@ class ChildDashboardViewModel(
     logger = logger,
     timeProvider = timeProvider,
 ) {
+
+    private val storeHandler = ChildStoreHandler(
+        rewardRepository = rewardRepository,
+        logger = logger,
+        scope = { viewModelScope },
+        current = { currentSuccess() },
+        update = { change -> updateRole(change) },
+        showMessage = { _events.send(DashboardEvent.ShowMessage(it)) },
+        resync = { syncAfterChange(it) },
+    )
 
     init {
         startDashboard()
@@ -80,6 +93,7 @@ class ChildDashboardViewModel(
 
     override fun handleChildAction(action: ChildDashboardAction) {
         when (action) {
+            is StoreAction -> storeHandler.handle(action)
             is DashboardAction.RequestApproval -> requestApproval(action.choreId)
             is DashboardAction.StartPhotoProofCapture -> {
                 // A tap while a request is open keeps the first chore as the proof target.

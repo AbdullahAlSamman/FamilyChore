@@ -3,13 +3,16 @@ package org.aals.family.chore.feature.dashboard.presentation
 import androidx.compose.runtime.Immutable
 import org.aals.family.chore.core.domain.model.AppLanguage
 import org.aals.family.chore.core.domain.model.BehaviorItem
-import org.aals.family.chore.core.domain.model.BehaviorListStatus
+import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreProof
 import org.aals.family.chore.core.domain.model.Recurrence
+import org.aals.family.chore.core.domain.model.Reward
+import org.aals.family.chore.core.domain.model.RewardRequest
 import org.aals.family.chore.core.domain.model.Transaction
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
+import org.aals.family.chore.core.domain.usecase.availablePoints
 import org.aals.family.chore.core.presentation.UiText
 import org.aals.family.chore.feature.dashboard.presentation.navigation.DashboardTabRoute
 
@@ -72,6 +75,10 @@ data class SharedDashboardData(
     val transactions: List<Transaction> = emptyList(),
     val chores: List<Chore> = emptyList(),
     val pendingCounts: Map<String, Int> = emptyMap(),
+    val rewards: List<Reward> = emptyList(),
+    /** Newest first; a child's dashboard holds only their own. */
+    val rewardRequests: List<RewardRequest> = emptyList(),
+    val rewardListStatus: ListStatus = ListStatus.NOT_LOADED,
     val currentTab: DashboardTabRoute,
     val isServerReachable: Boolean = true,
     /** Signed in from saved data; the server has not given a session yet. */
@@ -94,6 +101,9 @@ data class SharedDashboardData(
 
     /** Multi-device mode without the paired server or a session on it: show the disconnected banner. */
     val isDisconnected: Boolean get() = !canModify
+
+    /** What the signed-in child can still spend: open requests reserve their price. */
+    val availablePoints: Int get() = availablePoints(user.points, rewardRequests.filter { it.userId == user.id })
 
     /** An invite QR code pairs a device with the server, which single-device mode does not have. */
     val canInvite: Boolean get() = !isOfflineMode
@@ -146,7 +156,7 @@ data class ParentRoleState(
     /** Child of the Behavior tab, apart from [selectedAssigneeId]; null until chosen if there are several. */
     val behaviorChildId: String? = null,
     val behaviorItems: List<BehaviorItem> = emptyList(),
-    val behaviorListStatus: BehaviorListStatus = BehaviorListStatus.NOT_LOADED,
+    val behaviorListStatus: ListStatus = ListStatus.NOT_LOADED,
     val isManagingBehaviors: Boolean = false,
     val behaviorDialog: BehaviorDialogState = BehaviorDialogState.Closed,
     val addChore: AddChoreState = AddChoreState.Closed,
@@ -162,17 +172,23 @@ data class ParentRoleState(
     val isSavingChoreImage: Boolean = false,
     /** Chores nobody submitted in time: the parent takes the penalty or excuses the child. */
     val missedChoreIds: Set<String> = emptySet(),
+    val rewardDialog: RewardDialogState = RewardDialogState.Closed,
+    /** Reward requests whose decision is being saved. */
+    val decidingRequestIds: Set<String> = emptySet(),
 ) {
     /** Not offered for a list that is only empty because it was never pulled: the parent would add duplicates. */
     val canAddBehavior: Boolean
-        get() = if (behaviorItems.isEmpty()) behaviorListStatus == BehaviorListStatus.LOADED else isManagingBehaviors
+        get() = if (behaviorItems.isEmpty()) behaviorListStatus == ListStatus.LOADED else isManagingBehaviors
 }
 
-/** Child only UI state: photo proof capture and upload. */
+/** Child only UI state: photo proof capture and upload, and what the Store tab is saving. */
 @Immutable
 data class ChildRoleState(
     val photoProofChoreId: String? = null, // Which chore we are capturing proof for
     val isUploadingProof: Boolean = false,
+    /** The reward being asked for. */
+    val askingRewardId: String? = null,
+    val cancellingRequestIds: Set<String> = emptySet(),
 )
 
 /**

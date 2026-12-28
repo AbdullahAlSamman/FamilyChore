@@ -1,11 +1,17 @@
 package org.aals.family.chore.core.data.repository
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.aals.family.chore.core.data.local.dao.BehaviorDao
 import org.aals.family.chore.core.data.local.dao.FamilyDao
@@ -264,10 +270,7 @@ class AuthRepositoryImpl(
         val checked = savedSignIns.check(userId, pinHash)
         if (checked is Result.Success) {
             logger.i { "Server unreachable; user $userId signed in from saved data, view only" }
-            signInMutex.withLock {
-                viewOnlySignIn = ViewOnlySignIn(userId, pinHash)
-                tokenStorage.saveViewOnlyUser(userId)
-            }
+            saveViewOnlySignIn(ViewOnlySignIn(userId, pinHash))
             return checked
         }
         if (wasReachable) return checked
@@ -277,8 +280,11 @@ class AuthRepositoryImpl(
         return if (answer.isFromServer()) answer.saveSession(pinHash) else checked
     }
 
+    /** Not cancellable: once asked, the server may start a session, which has to be stored or ended. */
     private suspend fun startSession(userId: String, pinHash: String?): Result<SessionResponse, DataError.Network> =
-        if (pinHash == null) pairingDataSource.startSession(userId) else pairingDataSource.verifyPin(userId, pinHash)
+        withContext(NonCancellable) {
+            if (pinHash == null) pairingDataSource.startSession(userId) else pairingDataSource.verifyPin(userId, pinHash)
+        }
 
     private fun Result<*, DataError.Network>.isFromServer(): Boolean =
         this !is Result.Error || error !in SERVER_UNREACHABLE_ERRORS
@@ -286,12 +292,40 @@ class AuthRepositoryImpl(
     private suspend fun Result<SessionResponse, DataError.Network>.saveSession(pinHash: String?): Result<Unit, DataError.Network> =
         map { session -> saveSession(session, pinHash) }
 
-    private suspend fun saveSession(session: SessionResponse, pinHash: String?) {
-        signInMutex.withLock {
-            viewOnlySignIn = null
-            tokenStorage.saveSession(UserSession(session.sessionToken, session.user.id))
+    /** Like [saveSession]: a cancelled caller signs no one in, nor out who signed in meanwhile. */
+    private suspend fun saveViewOnlySignIn(signIn: ViewOnlySignIn) {
+        val caller = currentCoroutineContext()
+        withContext(NonCancellable) {
+            signInMutex.withLock {
+                caller.ensureActive()
+                tokenStorage.saveViewOnlyUser(signIn.userId)
+                if (caller.isActive) viewOnlySignIn = signIn else tokenStorage.clearAuth()
+            }
         }
-        savedSignIns.remember(session.user, pinHash)
+        caller.ensureActive()
+    }
+
+    /** A caller that is cancelled, e.g. by leaving the PIN screen, ends up signed out here and on the server. */
+    private suspend fun saveSession(session: SessionResponse, pinHash: String?) {
+        val caller = currentCoroutineContext()
+        try {
+            // Slow, so before the token is stored.
+            savedSignIns.remember(session.user, pinHash)
+            withContext(NonCancellable) {
+                signInMutex.withLock {
+                    caller.ensureActive()
+                    tokenStorage.saveSession(UserSession(session.sessionToken, session.user.id))
+                    viewOnlySignIn = null
+                }
+            }
+            caller.ensureActive()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                signInMutex.withLock { if (tokenStorage.getToken() == session.sessionToken) tokenStorage.clearAuth() }
+                endServerSession(session.sessionToken)
+            }
+            throw e
+        }
     }
 
     /** While the server is known to be down nothing is sent: another server may have its address now. */
@@ -311,10 +345,12 @@ class AuthRepositoryImpl(
 
         val signIn = signInMutex.withLock {
             if (tokenStorage.getUserId() != userId) return SessionRenewal.NotNeeded
+            // An earlier request, whose caller was cancelled, got the session meanwhile.
+            if (tokenStorage.getToken() != null) return SessionRenewal.Renewed
             // Nothing in memory: the system restarted the app since.
             viewOnlySignIn?.takeIf { it.userId == userId } ?: return SessionRenewal.SignInNeeded
         }
-        return requestSession(signIn)
+        return withContext(NonCancellable) { requestSession(signIn) }
     }
 
     private suspend fun requestSession(signIn: ViewOnlySignIn): SessionRenewal {
@@ -325,8 +361,8 @@ class AuthRepositoryImpl(
         val isStillWanted = signInMutex.withLock {
             val isCurrent = viewOnlySignIn === signIn
             if (isCurrent) {
-                viewOnlySignIn = null
                 if (answer is Result.Success) tokenStorage.saveSession(UserSession(answer.data.sessionToken, userId))
+                viewOnlySignIn = null
             }
             isCurrent
         }
@@ -334,7 +370,8 @@ class AuthRepositoryImpl(
             is Result.Success -> {
                 if (!isStillWanted) {
                     endServerSession(answer.data.sessionToken)
-                    return SessionRenewal.NotNeeded
+                    val hasSession = tokenStorage.getSession()?.userId == userId
+                    return if (hasSession) SessionRenewal.Renewed else SessionRenewal.NotNeeded
                 }
                 logger.i { "User $userId has a server session again" }
                 SessionRenewal.Renewed

@@ -551,6 +551,8 @@ class AuthRepositoryImplTest {
 
 class FakeUserDao : UserDao {
     val users = mutableMapOf<String, UserEntity>()
+    /** Runs before a PIN is written, e.g. to hold the write back. */
+    var beforePinUpdate: suspend () -> Unit = {}
     override fun getUsers(familyId: String): Flow<List<UserEntity>> =
         flowOf(users.values.filter { it.familyId == familyId })
 
@@ -565,6 +567,7 @@ class FakeUserDao : UserDao {
     }
 
     override suspend fun updatePin(userId: String, familyId: String, pin: String?) {
+        beforePinUpdate()
         users[userId]?.takeIf { it.familyId == familyId }?.let { users[userId] = it.copy(pin = pin) }
     }
 

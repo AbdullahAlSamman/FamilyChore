@@ -56,6 +56,10 @@ kotlin {
             iosMain.dependencies {
                 implementation(libs.ktor.client.darwin)
             }
+            iosTest.dependencies {
+                implementation(libs.ktor.serverCio)
+                implementation(libs.ktor.serverWebsocketsMultiplatform)
+            }
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

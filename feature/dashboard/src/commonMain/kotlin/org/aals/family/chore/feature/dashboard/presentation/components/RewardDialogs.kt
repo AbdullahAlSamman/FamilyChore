@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,9 +71,10 @@ private fun EditRewardDialog(form: RewardDialogState.Edit, canSave: Boolean, onA
         onConfirm = { onAction(RewardAction.SaveReward) },
         onDismiss = { onAction(RewardAction.DismissDialog) }
     ) {
-        OutlinedTextField(
+        DialogTextField(
             value = form.title,
             onValueChange = { onAction(RewardAction.OnTitleChange(it)) },
+            resetKey = form.stored,
             label = { Text(stringResource(Res.string.reward_title_label)) },
             singleLine = true,
             enabled = !form.isSaving,
@@ -82,19 +82,22 @@ private fun EditRewardDialog(form: RewardDialogState.Edit, canSave: Boolean, onA
             supportingText = { form.titleError?.let { Text(it.asString()) } },
             modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
+        DialogTextField(
             value = form.description,
             onValueChange = { onAction(RewardAction.OnDescriptionChange(it)) },
+            resetKey = form.stored,
             label = { Text(stringResource(Res.string.reward_description_label)) },
+            singleLine = false,
             maxLines = 3,
             enabled = !form.isSaving,
             isError = form.descriptionError != null,
             supportingText = { form.descriptionError?.let { Text(it.asString()) } },
             modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
+        DialogTextField(
             value = form.pointCost,
             onValueChange = { onAction(RewardAction.OnPointCostChange(it)) },
+            resetKey = form.stored,
             label = { Text(stringResource(Res.string.reward_point_cost_label)) },
             singleLine = true,
             enabled = !form.isSaving,

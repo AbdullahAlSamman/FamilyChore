@@ -15,7 +15,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,9 +78,10 @@ fun ChildPinSetupDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
+                DialogTextField(
                     value = dialog.draft,
-                    onValueChange = { if (it.length <= 8) onAction(DashboardAction.OnPinSetupDraftChange(it)) },
+                    onValueChange = { onAction(DashboardAction.OnPinSetupDraftChange(it)) },
+                    maxLength = 8,
                     label = { Text(stringResource(Res.string.pin_label)) },
                     visualTransformation = if (dialog.isPinVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),

@@ -71,6 +71,7 @@ Follows the **MVI** pattern:
 - `ProofViewerState` (in `SharedDashboardData`) pages through every submission of a chore, newest first (`Chore.proofSubmissions()`); `ProofImage` is sealed (`Loading`, `Loaded`, `Unavailable`). Actions `ViewPhotoProof`, `SelectProof(index)`, `DismissPhotoProofViewer` are shared and handled in `BaseDashboardViewModel`; late downloads for a page the user already left are ignored.
 - `ProofViewerDialog` (components): parent gets Approve/Decline while the chore is PENDING_APPROVAL/COMPLETED, so a new photo can be compared with declined ones; a child opens it read-only from the Today card ("Previous proofs").
 - Invite QR after adding a member takes the role from the created user (`showInviteQr(userId, role)`), not from the member list, which is still being refreshed.
+- Open invite QR (T96): while it is shown, `ParentDashboardViewModel` asks the server every 3 s about its code. A used code closes the dialog, an expired one is replaced by a new code for the same member; without an answer the QR stays. The check stops with the dialog. In tests set `FakeAuthRepository.inviteAnswer` and close the QR at the end, else `runTest` runs the check forever.
 - **Navigation**: Type-safe routing using Kotlin Serialization sub-routes within the Dashboard.
 
 ## Dependencies

@@ -213,6 +213,7 @@ private class StubMembers(private val onPull: (String) -> Result<List<User>, Dat
     override suspend fun createFamily(familyName: String, parentNickname: String, pin: String) = unused()
     override suspend fun getFamilies(): Result<List<Family>, DataError.Network> = unused()
     override suspend fun generatePairingToken(familyId: String) = unused()
+    override suspend fun getInviteStatus(familyId: String, pairingToken: String) = unused()
     override suspend fun getPairingUsers(pairingToken: String) = unused()
     override suspend fun confirmPairing(pairingToken: String, userId: String) = unused()
     override suspend fun setupPin(userId: String, pin: String) = unused()

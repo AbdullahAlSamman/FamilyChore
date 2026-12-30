@@ -29,6 +29,9 @@ import org.aals.family.chore.core.data.remote.dto.CreateFamilyRequest
 import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenRequest
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenResponse
+import org.aals.family.chore.core.data.remote.dto.InviteStatusRequest
+import org.aals.family.chore.core.data.remote.dto.InviteStatusResponse
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.data.remote.dto.PairingUsersRequest
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
@@ -241,6 +244,21 @@ class AuthRoutesTest {
         val response = postJson("/auth/pair/generate", request, session(parent))
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(familyId, pairing.validateToken(response.decode<GeneratePairingTokenResponse>().pairingToken))
+    }
+
+    @Test
+    fun `only a parent of the family learns that a pairing code was used`() = authApp {
+        val code = pairing.generateToken(familyId)
+        val request = InviteStatusRequest(familyId, code)
+        suspend fun status() = postJson("/auth/pair/status", request, session(parent)).decode<InviteStatusResponse>().status
+
+        assertEquals(HttpStatusCode.Forbidden, postJson("/auth/pair/status", request, session(child)).status)
+        assertEquals(HttpStatusCode.Forbidden, postJson("/auth/pair/status", request, session(otherParent)).status)
+        assertEquals(InviteStatus.ACTIVE, status())
+
+        assertEquals(HttpStatusCode.OK, postJson("/auth/pair/confirm", ConfirmPairingRequest(code, child.id), token = null).status)
+        assertEquals(InviteStatus.USED, status())
+        assertEquals(HttpStatusCode.BadRequest, postJson("/auth/pair/confirm", ConfirmPairingRequest(code, child.id), token = null).status)
     }
 
     // Sessions

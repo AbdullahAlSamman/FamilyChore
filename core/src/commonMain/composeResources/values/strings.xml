@@ -149,7 +149,7 @@
     <string name="family_management_invite_member">Invite Member</string>
     <string name="family_management_invite_qr_desc">Invite QR Code</string>
     <string name="family_management_quick_join">Quick Join</string>
-    <string name="family_management_token_expiry">Token expires in 10 minutes</string>
+    <string name="family_management_token_expiry">This code works once. If it expires, a new one appears here.</string>
 
     <!-- Task Management -->
     <string name="task_management_title">Task Management</string>

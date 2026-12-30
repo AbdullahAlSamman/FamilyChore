@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.aals.family.chore.core.domain.model.AppLanguage
@@ -32,6 +33,7 @@ import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.ChoreStatusConfirmation
 import org.aals.family.chore.core.domain.model.Recurrence
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.HardwareAvailabilityRepository
@@ -894,6 +896,70 @@ class ParentDashboardViewModelTest {
             assertThat(state.role.inviteQrContent).isEqualTo(null)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    private fun inviteQr() = (viewModel.state.value as DashboardState.Success<ParentRoleState>).role.inviteQrContent
+
+    @Test
+    fun `the invite QR closes once a device joined with it`() = runTest {
+        authRepository.inviteAnswer = Result.Success(InviteStatus.ACTIVE)
+        viewModel.onAction(DashboardAction.ShowInviteQr("child1"))
+        advanceTimeBy(10_000)
+        assertThat(inviteQr()!!.contains("token123")).isTrue()
+
+        authRepository.inviteAnswer = Result.Success(InviteStatus.USED)
+        advanceTimeBy(3_001)
+        assertThat(inviteQr()).isEqualTo(null)
+
+        val checks = authRepository.inviteChecks.size
+        advanceTimeBy(10_000)
+        assertThat(authRepository.inviteChecks.size).isEqualTo(checks)
+    }
+
+    @Test
+    fun `an expired invite is replaced by a new code for the same member`() = runTest {
+        viewModel.onAction(DashboardAction.ShowInviteQr("child1"))
+
+        authRepository.inviteAnswer = Result.Success(InviteStatus.EXPIRED)
+        authRepository.nextError = DataError.Network.SERVER_ERROR
+        advanceTimeBy(3_001)
+        assertThat(inviteQr()!!.contains("token123")).isTrue() // no new code yet: tried again
+
+        authRepository.nextError = null
+        authRepository.nextPairingToken = "token456"
+        advanceTimeBy(3_000)
+        authRepository.inviteAnswer = Result.Success(InviteStatus.ACTIVE)
+        advanceTimeBy(3_000)
+
+        assertThat(inviteQr()!!.contains("token456")).isTrue()
+        assertThat(inviteQr()!!.contains("child1")).isTrue()
+        assertThat(inviteQr()!!.contains("\"role\":\"CHILD\"")).isTrue()
+        assertThat(authRepository.inviteChecks.last()).isEqualTo("token456")
+        viewModel.onAction(DashboardAction.DismissInviteQr)
+    }
+
+    @Test
+    fun `the invite QR stays while the server does not answer`() = runTest {
+        authRepository.inviteAnswer = Result.Error(DataError.Network.NO_INTERNET)
+        viewModel.onAction(DashboardAction.ShowInviteQr("child1"))
+
+        advanceTimeBy(10_000)
+
+        assertThat(inviteQr()!!.contains("token123")).isTrue()
+        assertThat(authRepository.inviteChecks.size).isEqualTo(3)
+        viewModel.onAction(DashboardAction.DismissInviteQr)
+    }
+
+    @Test
+    fun `a closed invite QR is not checked and does not come back`() = runTest {
+        viewModel.onAction(DashboardAction.ShowInviteQr("child1"))
+        viewModel.onAction(DashboardAction.DismissInviteQr)
+
+        authRepository.inviteAnswer = Result.Success(InviteStatus.EXPIRED)
+        advanceTimeBy(10_000)
+
+        assertThat(inviteQr()).isEqualTo(null)
+        assertThat(authRepository.inviteChecks.size).isEqualTo(0)
     }
 
     @Test

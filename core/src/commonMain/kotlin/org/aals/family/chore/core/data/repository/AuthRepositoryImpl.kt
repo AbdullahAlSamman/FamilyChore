@@ -23,6 +23,7 @@ import org.aals.family.chore.core.data.remote.PairingDataSource
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
 import org.aals.family.chore.core.domain.model.BehaviorDefaults
 import org.aals.family.chore.core.domain.model.Family
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -108,6 +109,9 @@ class AuthRepositoryImpl(
         logger.d { "Generating pairing token for family: $familyId" }
         return pairingDataSource.generatePairingToken(familyId).map { it.pairingToken }
     }
+
+    override suspend fun getInviteStatus(familyId: String, pairingToken: String): Result<InviteStatus, DataError.Network> =
+        pairingDataSource.getInviteStatus(familyId, pairingToken).map { it.status }
 
     override suspend fun getPairingUsers(pairingToken: String): Result<List<User>, DataError.Network> {
         logger.d { "Fetching users for pairing token" }

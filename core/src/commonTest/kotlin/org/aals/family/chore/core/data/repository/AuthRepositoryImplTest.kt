@@ -38,6 +38,7 @@ import org.aals.family.chore.core.data.remote.dto.ConfirmPairingResponse
 import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.util.DataError
@@ -469,6 +470,21 @@ class AuthRepositoryImplTest {
         val withPin = bodies.filter { "pin" in it }
         assertThat(withPin.size).isEqualTo(4)
         assertThat(withPin.all { "1234".toSha256() in it }).isEqualTo(true)
+    }
+
+    @Test
+    fun `getInviteStatus asks about the code in the body`() = runTest {
+        var path = ""
+        var body = ""
+        repository = createRepository(MockEngine { request ->
+            path = request.url.encodedPath
+            body = request.body.toByteArray().decodeToString()
+            respond("""{"status":"USED"}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        })
+
+        assertThat(repository.getInviteStatus("f1", "code1")).isEqualTo(Result.Success(InviteStatus.USED))
+        assertThat(path).isEqualTo("/auth/pair/status")
+        assertThat(body).isEqualTo("""{"familyId":"f1","pairingToken":"code1"}""")
     }
 
     private val kid = User("kid1", "family1", "Kid", UserRole.CHILD, 0, requiresPin = false)

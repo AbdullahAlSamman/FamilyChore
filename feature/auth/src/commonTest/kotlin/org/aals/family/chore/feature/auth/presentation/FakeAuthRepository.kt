@@ -1,6 +1,7 @@
 package org.aals.family.chore.feature.auth.presentation
 
 import org.aals.family.chore.core.domain.model.Family
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.repository.AuthRepository
@@ -27,6 +28,8 @@ class FakeAuthRepository : AuthRepository {
         return error?.let { Result.Error(it) } ?: Result.Success(families)
     }
 
+    override suspend fun getInviteStatus(familyId: String, pairingToken: String): Result<InviteStatus, DataError.Network> =
+        Result.Error(DataError.Network.UNKNOWN)
     override suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network> {
         return error?.let { Result.Error(it) } ?: Result.Success(pairingToken)
     }

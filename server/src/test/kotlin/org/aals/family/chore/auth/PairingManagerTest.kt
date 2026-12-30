@@ -5,7 +5,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import org.aals.family.chore.core.domain.model.InviteStatus
 
 class PairingManagerTest {
 
@@ -43,5 +45,35 @@ class PairingManagerTest {
     @Test
     fun `unknown code is rejected`() {
         assertNull(manager.validateToken("ABC123"))
+    }
+
+    @Test
+    fun `a parent learns whether the code still works, was used or expired`() {
+        val shown = manager.generateToken("f1")
+        val joined = manager.generateToken("f1")
+        manager.consumeToken(joined)
+
+        assertEquals(InviteStatus.ACTIVE, manager.statusOf(shown, "f1"))
+        assertEquals(InviteStatus.USED, manager.statusOf(joined, "f1"))
+        // Another family learns nothing, and neither does anyone about codes from before a restart.
+        assertEquals(InviteStatus.EXPIRED, manager.statusOf(joined, "f2"))
+        assertEquals(InviteStatus.EXPIRED, manager.statusOf("ABC123", "f1"))
+
+        now += 10.minutes.inWholeMilliseconds + 1
+        assertEquals(InviteStatus.EXPIRED, manager.statusOf(shown, "f1"))
+        assertEquals(InviteStatus.USED, manager.statusOf(joined, "f1"))
+        assertFalse(manager.consumeToken(joined))
+    }
+
+    @Test
+    fun `codes are forgotten a day later`() {
+        val joined = manager.generateToken("f1")
+        manager.consumeToken(joined)
+
+        now += 24.hours.inWholeMilliseconds + 1
+        manager.generateToken("f1")
+
+        assertEquals(InviteStatus.EXPIRED, manager.statusOf(joined, "f1"))
+        assertFalse(manager.consumeToken(joined))
     }
 }

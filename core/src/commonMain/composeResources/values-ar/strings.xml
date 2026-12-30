@@ -149,7 +149,7 @@
     <string name="family_management_invite_member">دعوة عضو</string>
     <string name="family_management_invite_qr_desc">رمز QR للدعوة</string>
     <string name="family_management_quick_join">انضمام سريع</string>
-    <string name="family_management_token_expiry">تنتهي صلاحية الرمز خلال 10 دقائق</string>
+    <string name="family_management_token_expiry">يعمل هذا الرمز مرة واحدة. إذا انتهت صلاحيته يظهر رمز جديد هنا.</string>
 
     <!-- Task Management -->
     <string name="task_management_title">إدارة المهام</string>

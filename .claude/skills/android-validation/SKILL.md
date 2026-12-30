@@ -1,78 +1,125 @@
 ---
 name: android-validation
-description: Validation SSOT pattern for Android/KMP - Domain validators, DataError.Validation, ValidationMappers to UiText, and Compose UI singleLine enforcement. Use this skill whenever adding a new text input field, creating a new form, writing a validator, or handling user input errors. Trigger on phrases like "add validation", "validate input", "text field error", "ValidationMappers", or "form validation".
+description: Validation SSOT pattern for FamilyChore (Android/KMP + Ktor server) - domain validators that return a nullable typed error, ValidationMappers to UiText, form wiring, and the same checks on the server. Use this skill whenever adding a new text input field, creating a new form, writing a validator, or handling user input errors. Trigger on phrases like "add validation", "validate input", "validator", "text field error", "validation error", "ValidationMappers", or "form validation".
 ---
 
 # Android & KMP Validation SSOT Pattern
 
-This project enforces a strict, multi-layered Single Source of Truth (SSOT) validation architecture. All validation logic must reside in the `core:domain` module so it can be shared across Android, Desktop, and Server.
+Validation rules live once, in `core:domain/validation`, and are shared by the apps and the server. The table in `CLAUDE.md` "Validation" lists the rule of every field.
 
-When adding or modifying validated fields, follow this exact workflow:
+`RewardValidator` is a complete example to copy from; the snippets below are shortened from it and its form and route.
 
-## 1. Domain Layer (The Validator)
-Write validation logic in `core/src/commonMain/kotlin/.../domain/validation`.
-*   Validators should be standard Kotlin `object`s or classes.
-*   Functions must return `Result<Unit, DataError.Validation>`.
-*   **Multi-language Support (CRITICAL):** Never use `[a-zA-Z]` for name validation. Always use Unicode categories like `\\p{L}` (letters) and `\\p{N}` (numbers) to ensure languages like Arabic are supported.
+## Checklist for a new field
+1. Row in the `CLAUDE.md` validation table.
+2. Validator and error type in `core:domain/validation`, with unit tests.
+3. `toUiText()` mapper and its strings in English and Arabic.
+4. Check in the ViewModel on every change **and** on submit.
+5. The same validator on the server.
+
+## 1. Validator
+Location: `core/src/commonMain/kotlin/org/aals/family/chore/core/domain/validation`.
+*   A validator is an `object` with one function per field.
+*   A function returns a **nullable error: `null` means valid**. Do not return `Result` or `EmptyResult`, and do not throw.
+*   Limits are named constants, so the server and the tests can use them.
+*   A number field gets an overload for the text as typed, next to the `Int` one.
+*   A single-value validator can implement `Validator<T, E : Error>` (`fun validate(input: T): E?`), as `IdValidator` does.
 
 ```kotlin
-object ExampleValidator {
-    fun validateName(name: String): Result<Unit, DataError.Validation> {
-        if (name.isBlank()) return Result.Error(DataError.Validation.NAME_EMPTY)
-        if (name.length > 80) return Result.Error(DataError.Validation.NAME_TOO_LONG)
-        // Correct way to match letters, spaces, and hyphens across all languages
-        val nameRegex = "^[\\p{L} \\-]+\$".toRegex()
-        if (!name.matches(nameRegex)) return Result.Error(DataError.Validation.INVALID_NAME_FORMAT)
-        return Result.Success(Unit)
+object RewardValidator {
+    const val TITLE_MAX_LENGTH = 80
+
+    fun validateTitle(title: String): RewardValidationError.TitleError? {
+        val trimmed = title.trim()
+        return when {
+            trimmed.isEmpty() -> RewardValidationError.TitleError.EMPTY
+            trimmed.length > TITLE_MAX_LENGTH -> RewardValidationError.TitleError.TOO_LONG
+            !trimmed.all { it.isLetterOrMark() || it.isDigit() || it.isWhitespace() } -> RewardValidationError.TitleError.INVALID_CHARACTERS
+            trimmed.none { it.isLetter() } -> RewardValidationError.TitleError.INVALID_CHARACTERS
+            else -> null
+        }
     }
 }
 ```
 
-## 2. Error Types
-Define specific validation errors in `DataError.Validation` (usually an enum or sealed interface in `core`).
+**All languages (CRITICAL):** check letters with `isLetterOrMark()` (`Letters.kt`). Never use `[a-zA-Z]`, and not `\p{L}` or `isLetter()` alone either: Arabic vowel marks are separate characters that both refuse. `isLetter()` is right only for "at least one letter".
+
+## 2. Error type
+One `sealed interface` per validator, in the validator's file, inheriting `core.domain.util.Error`, with one enum per field. Validation errors are not part of `DataError`.
+
 ```kotlin
-enum class Validation : DataError {
-    NAME_EMPTY,
-    NAME_TOO_LONG,
-    INVALID_NAME_FORMAT
+sealed interface RewardValidationError : Error {
+    enum class TitleError : RewardValidationError { EMPTY, TOO_LONG, INVALID_CHARACTERS }
+    enum class DescriptionError : RewardValidationError { TOO_LONG }
 }
 ```
 
-## 3. Presentation Layer (Validation Mappers)
-Errors must be translated to UI strings via `UiText` in `core/.../presentation/ValidationMappers.kt`.
+## 3. Mapper to UiText
+One `toUiText()` per field enum in `core/.../core/presentation/ValidationMappers.kt`, with a `when` over all values and no `else`.
+
 ```kotlin
-fun DataError.Validation.asUiText(): UiText {
+fun RewardValidationError.TitleError.toUiText(): UiText {
     return when (this) {
-        DataError.Validation.NAME_EMPTY -> UiText.StringResource(Res.string.error_name_empty)
-        // ...
+        RewardValidationError.TitleError.EMPTY -> UiText.StringResource(Res.string.reward_title_empty_error)
+        RewardValidationError.TitleError.TOO_LONG -> UiText.StringResource(Res.string.reward_title_too_long_error)
+        RewardValidationError.TitleError.INVALID_CHARACTERS -> UiText.StringResource(Res.string.reward_title_invalid_error)
     }
 }
 ```
 
-## 4. String Resources (Localization)
-You must define the string resource in **both** English and Arabic:
+A missing mapper still compiles: the call falls back to `Error.toUiText()`, which shows the generic `error_unknown`.
+
+## 4. Strings
+Add each string in **both** languages:
 *   `core/src/commonMain/composeResources/values/strings.xml`
 *   `core/src/commonMain/composeResources/values-ar/strings.xml`
 
-## 5. UI Layer (Jetpack Compose)
-When implementing text inputs in Compose:
-*   Pass the error down from the ViewModel state.
-*   Wire `isError` and `supportingText` to display the `UiText` error message.
-*   **CRITICAL UI RULE:** All `OutlinedTextField` and `TextField` components must explicitly set `singleLine = true` unless specifically designed for multiline input (like a description box).
+## 5. ViewModel and form
+The state holds one `UiText?` per field. Set it on every change, and check all fields again on submit, because an untouched field has no error yet.
 
 ```kotlin
-OutlinedTextField(
-    value = state.name,
-    onValueChange = { onAction(MyAction.OnNameChanged(it)) },
-    singleLine = true, // REQUIRED
-    isError = state.nameError != null,
-    supportingText = {
-        state.nameError?.let { error ->
-            Text(text = error.asString())
-        }
-    }
+// On change
+it.copy(title = action.title, titleError = RewardValidator.validateTitle(action.title)?.toUiText())
+
+// On submit: check every field, stop if one has an error, and save the trimmed values
+val form = open.copy(
+    titleError = RewardValidator.validateTitle(open.title)?.toUiText(),
+    descriptionError = RewardValidator.validateDescription(open.description)?.toUiText()
 )
 ```
 
-## 6. Server Layer (Ktor)
-Because the `core` module is shared, backend endpoints in the `:server` module must consume the exact same validator objects to validate incoming requests, ensuring perfect client-server parity.
+**CRITICAL UI RULE:** every `OutlinedTextField` and `TextField` (and wrappers such as `DialogTextField`) sets `singleLine = true`, unless it is meant for several lines, like a description.
+
+```kotlin
+OutlinedTextField(
+    value = form.title,
+    onValueChange = { onAction(RewardAction.OnTitleChange(it)) },
+    singleLine = true, // REQUIRED
+    isError = form.titleError != null,
+    supportingText = { form.titleError?.let { Text(it.asString()) } }
+)
+```
+
+## 6. Server
+Routes call the same validators and collect one error per field, so the answer names every wrong field. A failure is logged and answered with 400 and an `ErrorResponse`.
+
+```kotlin
+private fun validateReward(values: RewardValuesDto): List<ValidationErrorDto> = listOfNotNull(
+    RewardValidator.validateTitle(values.title)?.let { ValidationErrorDto("title", it.name, "Invalid title") },
+    RewardValidator.validateDescription(values.description)?.let { ValidationErrorDto("description", it.name, "Invalid description") }
+)
+
+// In the route, before anything is stored
+val errors = validateIdFields(mapOf("id" to request.id)) + validateReward(request.values)
+if (errors.isNotEmpty()) return@post call.respondInvalid(familyId, errors)
+
+// Logs the field and error code, never the value
+private suspend fun ApplicationCall.respondInvalid(familyId: String, errors: List<ValidationErrorDto>) {
+    Logger.w { "Rejected reward data for family $familyId: ${errors.joinToString { "${it.field}=${it.errorCode}" }}" }
+    respond(HttpStatusCode.BadRequest, ErrorResponse("Validation failed", validationErrors = errors))
+}
+```
+
+In the client, `SafeCall` turns this 400 into `DataError.Network.VALIDATION_ERROR`.
+
+## 7. Tests
+Add cases to `core/src/commonTest/.../core/domain/validation/<Name>ValidatorTest.kt`: a valid value (`isNull()`), each error, the limits, and Arabic text with vowel marks for letter fields.

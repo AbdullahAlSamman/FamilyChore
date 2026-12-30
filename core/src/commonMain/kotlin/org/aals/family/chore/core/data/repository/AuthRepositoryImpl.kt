@@ -36,7 +36,7 @@ import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.map
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.util.randomUUID
-import org.aals.family.chore.core.domain.util.toSha256
+import org.aals.family.chore.core.domain.util.toPinHash
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.map as flowMap
 
@@ -62,7 +62,7 @@ class AuthRepositoryImpl(
 
     override suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network> {
         logger.d { "Creating family: $familyName with parent: $parentNickname" }
-        val hashedPin = pin.toSha256()
+        val hashedPin = pin.toPinHash()
         
         if (tokenStorage.getOfflineMode() == true) {
             val familyId = randomUUID()
@@ -138,7 +138,7 @@ class AuthRepositoryImpl(
         pin: String?,
         requiresPin: Boolean
     ): Result<User, DataError.Network> {
-        val hashedPin = pin?.toSha256()
+        val hashedPin = pin?.toPinHash()
         
         logger.d { "Adding family member: $nickname ($role) to family: $familyId (pin: ${pin != null}, requiresPin: $requiresPin)" }
         
@@ -229,7 +229,7 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun setupPin(userId: String, pin: String): Result<Unit, DataError.Network> {
-        val hashedPin = pin.toSha256()
+        val hashedPin = pin.toPinHash()
         logger.d { "Setting up PIN for user: $userId (offline: ${tokenStorage.getOfflineMode()})" }
         
         if (tokenStorage.getOfflineMode() == true) {
@@ -244,7 +244,7 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun verifyPin(userId: String, pin: String): Result<Unit, DataError.Network> {
-        val hashedPin = pin.toSha256()
+        val hashedPin = pin.toPinHash()
         logger.d { "Verifying PIN for user: $userId (offline: ${tokenStorage.getOfflineMode()})" }
         
         if (tokenStorage.getOfflineMode() == true) {

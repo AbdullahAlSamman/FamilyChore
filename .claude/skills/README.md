@@ -68,7 +68,7 @@ Everything below the domain boundary: repository implementations, DTOs, Room ent
 
 ### android-error-handling
 
-The generic `Result<T, E>` wrapper, `DataError` and other error types, `EmptyResult`, and the `map` / `onSuccess` / `onFailure` helpers. Applies to validation, auth, and domain logic, not only the data layer.
+The generic `Result<T, E>` wrapper, `DataError` and other error types, `EmptyResult`, and the `map` / `onSuccess` / `onFailure` helpers. Applies to auth and domain logic too, not only the data layer. Input validators are the exception: they return a nullable error, see `android-validation`.
 
 ### android-presentation-mvi
 
@@ -92,7 +92,7 @@ Koin conventions: one module per feature layer, `singleOf(::Impl) { bind<Interfa
 
 ### android-validation
 
-The validation single source of truth: domain validators in `core:domain/validation`, `DataError.Validation`, `ValidationMappers` to `UiText`, and single-line text field enforcement. Used whenever a new input field or form is added. New fields also need a row in the `CLAUDE.md` validation table.
+The validation single source of truth: domain validators in `core:domain/validation` that return a nullable error (`null` = valid), `ValidationMappers` to `UiText`, form wiring with single-line text fields, and the same checks on the server. Used whenever a new input field or form is added. New fields also need a row in the `CLAUDE.md` validation table.
 
 ### android-testing
 

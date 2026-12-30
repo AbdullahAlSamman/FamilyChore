@@ -1,14 +1,14 @@
 ---
 name: android-error-handling
 description: |
-  Generic Result wrapper, error types, and extension helpers for Android/KMP - Result<T, E>, DataError, EmptyResult, map, onSuccess, onFailure. Use this skill whenever defining error types, creating a Result wrapper, handling success/failure flows, mapping errors, or working with typed errors anywhere in the app (not just data layer — also validation, auth, domain logic). Trigger on phrases like "Result wrapper", "error handling", "DataError", "onSuccess", "onFailure", "EmptyResult", "map result", "error type", "validation error", or "typed errors".
+  Generic Result wrapper, error types, and extension helpers for Android/KMP - Result<T, E>, DataError, EmptyResult, map, onSuccess, onFailure. Use this skill whenever defining error types, creating a Result wrapper, handling success/failure flows, mapping errors, or working with typed errors anywhere in the app (not just data layer — also auth, domain logic). Input validators are the exception, see android-validation. Trigger on phrases like "Result wrapper", "error handling", "DataError", "onSuccess", "onFailure", "EmptyResult", "map result", "error type", or "typed errors".
 ---
 
 # Android / KMP Error Handling
 
 ## Result Wrapper (`core:domain`)
 
-A generic, typed Result that works across all layers — data, domain, presentation, validation, anywhere a function can succeed or fail with a typed error.
+A generic, typed Result that works across all layers — data, domain, presentation, anywhere a function can succeed or fail with a typed error. **Exception:** input validators return a nullable error instead, see the `android-validation` skill.
 
 ```kotlin
 interface Error
@@ -111,17 +111,22 @@ sealed interface DataError : Error {
 Features define their own error types by implementing `Error`:
 
 ```kotlin
-enum class PasswordValidationError : Error {
-    TOO_SHORT,
-    NO_UPPERCASE,
-    NO_DIGIT
+enum class AuthError : Error {
+    SESSION_EXPIRED,
+    ACCOUNT_LOCKED
 }
 
 // Used with Result — always a single error, not a list:
-fun validatePassword(pw: String): EmptyResult<PasswordValidationError>
+suspend fun signIn(credentials: Credentials): Result<User, AuthError>
 ```
 
-Multiple validation errors are not supported — always return a single error type per Result.
+### Validation Errors
+
+Input validators do **not** use `Result`. They return a nullable error that inherits `Error`, and `null` means valid. A form or a server route checks every field and so can hold one error per field. Follow the `android-validation` skill:
+
+```kotlin
+fun validateTitle(title: String): RewardValidationError.TitleError?
+```
 
 ---
 
@@ -133,7 +138,7 @@ Never throw exceptions for expected failures — always return `Result.Error`. C
 |---|---|---|
 | HTTP / network | Data layer | `UnresolvedAddressException` → `DataError.Network.NO_INTERNET` |
 | Database / disk | Data layer | `SQLiteFullException` → `DataError.Local.DISK_FULL` |
-| Business logic | Domain layer | Invalid input → `Result.Error(ValidationError.TOO_SHORT)` |
+| Business logic | Domain layer | Expired session → `Result.Error(AuthError.SESSION_EXPIRED)` |
 | Presentation | Presentation layer | Catch and map to `Result.Error` at that layer |
 
 The layer that owns the exception catches it and converts it to a typed `Result.Error`. Upper layers never see raw exceptions for expected failures.
@@ -270,7 +275,7 @@ suspend fun getNotes(): Result<List<NoteDto>, DataError.Network> {
 | Network call | `DataError.Network` | `Result<List<NoteDto>, DataError.Network>` |
 | Local DB access | `DataError.Local` | `Result<Note, DataError.Local>` |
 | Repository (multi-source) | `DataError` (supertype) | `Result<List<Note>, DataError>` |
-| Domain validation | Custom `Error` enum | `EmptyResult<PasswordValidationError>` |
+| Input validation | `Error` enum per field, no `Result` | `RewardValidationError.TitleError?` (`null` = valid) |
 | Auth logic | Custom `Error` enum | `Result<User, AuthError>` |
 
-The `Result` wrapper is not limited to the data layer — use it anywhere a function has typed success and failure outcomes.
+The `Result` wrapper is not limited to the data layer — use it anywhere a function has typed success and failure outcomes, except in input validators.

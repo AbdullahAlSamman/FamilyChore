@@ -19,7 +19,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +39,7 @@ import java.util.concurrent.Executor
 
 @Composable
 actual fun CameraCaptureView(
+    initialFacing: CameraFacing,
     onImageCaptured: (ByteArray) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier
@@ -41,37 +47,35 @@ actual fun CameraCaptureView(
     val lifecycleOwner = LocalLifecycleOwner.current
     val mainExecutor = remember { Executor { command -> Handler(Looper.getMainLooper()).post(command) } }
     val imageCapture = remember { ImageCapture.Builder().build() }
+    val preview = remember { Preview.Builder().build() }
+    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var wantedFacing by rememberSaveable { mutableStateOf(initialFacing) }
+    val available = remember(cameraProvider) {
+        CameraFacing.entries.filter { cameraProvider?.hasCamera(it.selector()) == true }.toSet()
+    }
+    val facing = cameraToOpen(wantedFacing, available)
+
+    DisposableEffect(cameraProvider, facing, lifecycleOwner) {
+        val provider = cameraProvider
+        if (provider != null && facing != null) {
+            try {
+                provider.unbindAll()
+                provider.bindToLifecycle(lifecycleOwner, facing.selector(), preview, imageCapture)
+            } catch (exc: Exception) {
+                Logger.e(exc) { "Error binding camera to lifecycle" }
+            }
+        }
+        onDispose { provider?.unbind(preview, imageCapture) }
+    }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
                 val previewView = PreviewView(ctx)
                 // Context comes from the AndroidView factory, not LocalContext.
+                preview.surfaceProvider = previewView.surfaceProvider
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                cameraProviderFuture.addListener({
-                    val cameraProvider = cameraProviderFuture.get()
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
-                    }
-
-                    val cameraSelector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
-                        CameraSelector.DEFAULT_FRONT_CAMERA
-                    } else {
-                        CameraSelector.DEFAULT_BACK_CAMERA
-                    }
-
-                    try {
-                        cameraProvider.unbindAll()
-                        cameraProvider.bindToLifecycle(
-                            lifecycleOwner,
-                            cameraSelector,
-                            preview,
-                            imageCapture
-                        )
-                    } catch (exc: Exception) {
-                        Logger.e(exc) { "Error binding camera to lifecycle" }
-                    }
-                }, mainExecutor)
+                cameraProviderFuture.addListener({ cameraProvider = cameraProviderFuture.get() }, mainExecutor)
                 previewView
             },
             modifier = Modifier.fillMaxSize()
@@ -84,6 +88,13 @@ actual fun CameraCaptureView(
                 .padding(16.dp)
         ) {
             Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color.White)
+        }
+
+        if (facing != null && available.size > 1) {
+            SwitchCameraButton(
+                onClick = { wantedFacing = facing.other() },
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            )
         }
 
         IconButton(
@@ -111,4 +122,9 @@ actual fun CameraCaptureView(
             Icon(Icons.Default.CameraAlt, contentDescription = "Take Photo", tint = Color.Black)
         }
     }
+}
+
+private fun CameraFacing.selector(): CameraSelector = when (this) {
+    CameraFacing.FRONT -> CameraSelector.DEFAULT_FRONT_CAMERA
+    CameraFacing.BACK -> CameraSelector.DEFAULT_BACK_CAMERA
 }

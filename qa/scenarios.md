@@ -24,7 +24,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 
 ## Family management (FAM)
 - `FAM-01` Add child. S/M. Family tab, Add Member, Child, nickname, Save. Expected: child listed; in M mode the invite QR dialog opens.
-- `FAM-02` Member picture by camera, grant. S/M. Family tab, Change Picture, Camera, allow, Take Photo. Expected: camera opens; photo becomes the avatar.
+- `FAM-02` Member picture by camera, grant. S/M. Family tab, Change Picture, Camera, allow, Take Photo. Expected: the front camera opens; Switch camera changes to the back one and back; photo becomes the avatar.
 - `FAM-03` Member picture by camera, deny. S/M. As `FAM-02`, Don't allow. Expected: camera stays closed; picture source dialog stays usable (gallery, presets).
 - `FAM-04` Change PIN over a refresh. S/M. Child without PIN requirement, Change PIN, type a PIN; make the dashboard reload (M: stop and start the server; S: unit test), Save. Expected: dialog and typed PIN stay; the PIN switch stays off.
 
@@ -43,7 +43,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `CHORE-12` Missed chore. S/M. Two Custom chores with windows ending in a few minutes, five minutes apart, penalty 5, nothing submitted; the parent stays on Tasks without touching anything, then Apply penalty on one, Excuse on the other. Expected: "Not submitted within the time window" and both buttons appear by themselves on each chore, one minute after the shown end time and not before; REJECTED and -5 for the first, EXCUSED and no points for the second; the child sees no Submit on either. Left alone, a missed chore still shows both buttons the next day, before and during that day's window.
 
 ## Photo proof (PROOF)
-- `PROOF-01` Add proof, grant, submit. S/M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: camera opens; the proof is saved (S: on the device, M: on the server); chore PENDING_APPROVAL; "Previous proofs" shown.
+- `PROOF-01` Add proof, grant, submit. S/M. Chore with Requires Photo Proof; child Today, Add Proof, allow, Take Photo. Expected: the back camera opens, Switch camera works; the proof is saved (S: on the device, M: on the server); chore PENDING_APPROVAL; "Previous proofs" shown.
 - `PROOF-02` Add proof, deny. S/M. Child Add Proof, Don't allow. Expected: camera stays closed; no dialog after tab switch or Settings round trip.
 - `PROOF-03` Add proof again after deny. S/M. After `PROOF-02`, tap Add Proof again (clear `USER_FIXED` first if Android set it). Expected: permission asked again.
 - `PROOF-04` Parent views proof. S/M. Parent Tasks, View Proof. Expected: Photo Proof Verification dialog with the child's photo and submission count.

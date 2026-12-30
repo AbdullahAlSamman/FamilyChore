@@ -353,6 +353,7 @@
     <string name="sync_refused_chore_picture">The server refused the new image of the task "%1$s". The server's image is shown.</string>
     <string name="sync_refused_points">The server refused a points change (%1$d), so it was removed from this device.</string>
     <string name="proof_btn_previous">Previous proofs</string>
+    <string name="camera_btn_switch">Switch camera</string>
     <string name="camera_error_no_camera">No camera found on this device</string>
     <string name="camera_error_unsupported_desktop">Camera is not supported on desktop</string>
     <string name="qr_error_no_camera">No camera found on this device. Connect with the server address instead.</string>

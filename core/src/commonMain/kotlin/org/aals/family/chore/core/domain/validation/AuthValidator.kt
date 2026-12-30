@@ -1,6 +1,7 @@
 package org.aals.family.chore.core.domain.validation
 
 import org.aals.family.chore.core.domain.util.Error
+import org.aals.family.chore.core.domain.util.toAsciiDigits
 
 /**
  * Validation rules for auth-related fields.
@@ -68,7 +69,7 @@ object AuthValidator {
         }
     }
 
-    /** Validates a PIN: digits only, length between 4 and 8. */
+    /** Validates a PIN: digits only (of any script), length between 4 and 8. */
     fun validatePin(pin: String): AuthValidationError.PinError? {
         return when {
             pin.length !in PIN_MIN_LENGTH..PIN_MAX_LENGTH -> AuthValidationError.PinError.INVALID_LENGTH
@@ -77,9 +78,9 @@ object AuthValidator {
         }
     }
 
-    /** The repeated PIN must equal the first entry. */
+    /** The repeated PIN must have the same digits as the first entry, in any script. */
     fun validatePinConfirmation(pin: String, confirmation: String): AuthValidationError.PinConfirmationError? =
-        if (pin == confirmation) null else AuthValidationError.PinConfirmationError.MISMATCH
+        if (pin.toAsciiDigits() == confirmation.toAsciiDigits()) null else AuthValidationError.PinConfirmationError.MISMATCH
 
     fun validateHashedPin(hash: String): AuthValidationError.PinError? {
         val hexChars = "0123456789abcdefABCDEF"

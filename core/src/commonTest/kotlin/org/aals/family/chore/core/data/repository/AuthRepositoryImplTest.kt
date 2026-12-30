@@ -10,6 +10,7 @@ import co.touchlab.kermit.Logger
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -435,6 +436,39 @@ class AuthRepositoryImplTest {
         assertThat(result).isInstanceOf(Result.Error::class)
         val error = (result as Result.Error).error
         assertThat(error).isEqualTo(DataError.Network.UNAUTHORIZED)
+    }
+
+    @Test
+    fun `a PIN set with Arabic digits opens with western ones and the other way round`() = runTest {
+        userDao.users["user123"] = UserEntity("user123", "f1", "Dad", "PARENT", null, true)
+        tokenStorage.setOfflineMode(true)
+        repository = createRepository(MockEngine { respond("") })
+
+        repository.setupPin("user123", "١٢٣٤")
+        assertThat(repository.verifyPin("user123", "1234")).isEqualTo(Result.Success(Unit))
+
+        repository.setupPin("user123", "5678")
+        assertThat(repository.verifyPin("user123", "٥٦٧٨")).isEqualTo(Result.Success(Unit))
+        assertThat(repository.verifyPin("user123", "١٢٣٤")).isEqualTo(Result.Error(DataError.Network.UNAUTHORIZED))
+    }
+
+    @Test
+    fun `a PIN typed with Arabic digits reaches the server as the usual hash`() = runTest {
+        val bodies = mutableListOf<String>()
+        repository = createRepository(MockEngine { request ->
+            bodies += request.body.toByteArray().decodeToString()
+            respond("", HttpStatusCode.OK)
+        })
+        tokenStorage.setOfflineMode(false)
+
+        repository.setupPin("user123", "١٢٣٤")
+        repository.verifyPin("user123", "١٢٣٤")
+        repository.createFamily("Family", "Dad", "١٢٣٤")
+        repository.addFamilyMember("f1", "Kid", UserRole.CHILD, "١٢٣٤")
+
+        val withPin = bodies.filter { "pin" in it }
+        assertThat(withPin.size).isEqualTo(4)
+        assertThat(withPin.all { "1234".toSha256() in it }).isEqualTo(true)
     }
 
     private val kid = User("kid1", "family1", "Kid", UserRole.CHILD, 0, requiresPin = false)

@@ -147,6 +147,16 @@ class AuthValidatorTest {
     }
 
     @Test
+    fun `validatePin accepts the digits of an Arabic keyboard`() {
+        assertThat(AuthValidator.validatePin("١٢٣٤")).isNull()
+    }
+
+    @Test
+    fun `validatePinConfirmation accepts the same digits in another script`() {
+        assertThat(AuthValidator.validatePinConfirmation("1234", "١٢٣٤")).isNull()
+    }
+
+    @Test
     fun `validatePinConfirmation returns MISMATCH for a different repeat`() {
         assertThat(AuthValidator.validatePinConfirmation("1234", "1243"))
             .isEqualTo(AuthValidationError.PinConfirmationError.MISMATCH)

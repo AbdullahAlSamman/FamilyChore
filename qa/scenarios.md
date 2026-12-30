@@ -15,6 +15,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `ONB-03` Join family by QR, grant camera. M. Welcome, Join Existing Family. Expected: camera permission asked on entry; after grant the scanner runs.
 - `ONB-04` Join family by QR, deny camera. M. As `ONB-03`, Don't allow, then Retry (Refresh icon). Expected: "Camera permission required"; Retry asks again; no request by itself.
 - `ONB-05` Join family by a real QR. M. Parent opens Invite Member; save a screenshot of the code and start the emulator with `-camera-back imagefile:<png>` (landscape, code in the middle), then Join Existing Family. Expected: the invited member's dashboard opens (a member with a PIN enters it first). A code that is no invite shows "Invalid QR code" and scanning goes on. A used or expired invite says so and asks for a new QR code.
+- `ONB-06` Open invite follows its code. M. Parent opens Invite Member and leaves it open; join with it (second device or curl `/auth/pair/confirm`). Expected: the dialog closes by itself within 3 s and a second join with that code is refused. Open it again and wait 10 minutes: a new code appears by itself, the old one is refused, the new one works.
 
 ## Profile login (AUTH)
 - `AUTH-01` Parent PIN login. S/M. Select Profile, parent, enter PIN, Submit. Expected: parent dashboard.

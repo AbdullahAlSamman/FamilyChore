@@ -126,6 +126,7 @@ The `:core` module provides shared infrastructure, domain models, and utilities 
   - `saveSession` / `getSession` write and read token and user together (`UserSession`), so no request pairs one user with another's token.
   - Sign-in returns `SessionResponse` (session token + user): `verifyPin` (`/auth/pin/verify`) and, for a child without a PIN, `selectUser` (`/auth/session`; the server answers 403 if the child has a PIN). Offline mode only stores the user id.
   - A PIN is hashed with `toPinHash()`, which first turns the digits of any script (`١٢٣٤` from an Arabic keyboard) into `0`-`9` (T96); `validatePinConfirmation` compares the same way. A PIN saved from Arabic digits before T96 no longer opens and has to be set again.
+  - `getInviteStatus(familyId, pairingToken)` (`/auth/pair/status`) tells the parent who shows a code whether it is `ACTIVE`, `USED` or `EXPIRED` (T96).
   - `setupPin` never changes the signed-in user (a parent setting a child's PIN stays the parent).
   - `Error.toUiText()` maps FORBIDDEN to `error_forbidden` and TOO_MANY_REQUESTS (PIN lockout) to `error_too_many_attempts` (EN/AR).
   - `signOut()` clears the session locally, then revokes it with `/auth/logout` (bearer sent explicitly, 3s timeout, failures only logged).

@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.aals.family.chore.core.domain.model.AppLanguage
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.ListStatus
 import org.aals.family.chore.core.domain.model.Chore
 import org.aals.family.chore.core.domain.model.ChoreStatus
@@ -49,6 +50,7 @@ import org.aals.family.chore.core.domain.usecase.ObserveConnectivityUseCase
 import org.aals.family.chore.core.domain.usecase.SyncFamilyUseCase
 import org.aals.family.chore.core.domain.util.TimeProvider
 import org.aals.family.chore.core.domain.util.getOrElse
+import org.aals.family.chore.core.domain.util.Result
 import org.aals.family.chore.core.domain.util.onFailure
 import org.aals.family.chore.core.domain.util.onSuccess
 import org.aals.family.chore.core.domain.util.isDateInPast
@@ -110,6 +112,7 @@ class ParentDashboardViewModel(
 
     // Before init: loading the dashboard already uses it.
     private var missedJob: Job? = null
+    private var inviteJob: Job? = null
     private val behaviorHandler = ParentBehaviorHandler(
         behaviorRepository = behaviorRepository,
         transactionRepository = transactionRepository,
@@ -271,7 +274,7 @@ class ParentDashboardViewModel(
                 role = (_state.value as? DashboardState.Success)?.shared?.familyMembers
                     ?.find { it.id == action.userId }?.role
             )
-            DashboardAction.DismissInviteQr -> updateRole { it.copy(inviteQrContent = null) }
+            DashboardAction.DismissInviteQr -> closeInviteQr()
             is DashboardAction.ShowPictureSourceDialog -> openPictureSourceDialog(action.userId)
             DashboardAction.DismissPictureSourceDialog -> updateRole {
                 it.copy(pictureTarget = null, showPresetPicker = false)
@@ -617,25 +620,50 @@ class ParentDashboardViewModel(
         // Single-device mode has no server to pair with. Reachability is enforced by the onAction gate.
         if (!currentState.shared.canInvite) return
 
-        viewModelScope.launch {
-            authRepository.generatePairingToken(currentState.shared.user.familyId)
-                .onSuccess { token ->
-                    val serverUrl = appPreferences.getServerUrl() ?: ""
-                    val pairingToken = PairingToken(
-                        token = token,
-                        serverIp = serverUrl,
-                        familyId = currentState.shared.user.familyId,
-                        userId = userId,
-                        familyName = "", // Set in pairing token generation on server or handled by UI
-                        role = role
-                    )
-                    val json = Json.encodeToString(pairingToken)
-                    updateRole { it.copy(inviteQrContent = json) }
+        val familyId = currentState.shared.user.familyId
+        inviteJob?.cancel()
+        inviteJob = viewModelScope.launch {
+            var token = showNewInvite(familyId, userId, role) ?: return@launch
+            while (true) {
+                delay(INVITE_CHECK_MS)
+                val answer = authRepository.getInviteStatus(familyId, token)
+                // No answer: the server may be back at the next check.
+                when ((answer as? Result.Success)?.data) {
+                    InviteStatus.USED -> {
+                        logger.i { "Invite used; closing its QR code" }
+                        closeInviteQr()
+                    }
+                    InviteStatus.EXPIRED -> token = showNewInvite(familyId, userId, role) ?: token
+                    InviteStatus.ACTIVE, null -> Unit
                 }
-                .onFailure { e ->
-                    logger.e { "Failed to generate pairing token: $e" }
-                }
+            }
         }
+    }
+
+    /** Shows the QR of a new code and returns the code; null, with the screen unchanged, if the server gave none. */
+    private suspend fun showNewInvite(familyId: String, userId: String?, role: UserRole?): String? =
+        when (val created = authRepository.generatePairingToken(familyId)) {
+            is Result.Success -> {
+                val pairingToken = PairingToken(
+                    token = created.data,
+                    serverIp = appPreferences.getServerUrl() ?: "",
+                    familyId = familyId,
+                    userId = userId,
+                    familyName = "", // Set in pairing token generation on server or handled by UI
+                    role = role
+                )
+                updateRole { it.copy(inviteQrContent = Json.encodeToString(pairingToken)) }
+                created.data
+            }
+            is Result.Error -> {
+                logger.e { "Failed to generate pairing token: ${created.error}" }
+                null
+            }
+        }
+
+    private fun closeInviteQr() {
+        inviteJob?.cancel()
+        updateRole { it.copy(inviteQrContent = null) }
     }
 
     private fun validateDueDate(date: String): UiText? =
@@ -789,5 +817,6 @@ class ParentDashboardViewModel(
     private companion object {
         /** `delay` stands still while a phone sleeps, so look at the clock at least once a minute. */
         const val MAX_MISSED_WAIT_MS = 60_000L
+        const val INVITE_CHECK_MS = 3_000L
     }
 }

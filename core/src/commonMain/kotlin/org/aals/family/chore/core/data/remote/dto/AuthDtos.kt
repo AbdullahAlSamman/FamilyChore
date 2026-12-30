@@ -1,6 +1,7 @@
 package org.aals.family.chore.core.data.remote.dto
 
 import kotlinx.serialization.Serializable
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 
@@ -30,6 +31,18 @@ data class GeneratePairingTokenRequest(
 @Serializable
 data class GeneratePairingTokenResponse(
     val pairingToken: String
+)
+
+/** Asked by the parent who shows the code. */
+@Serializable
+data class InviteStatusRequest(
+    val familyId: String,
+    val pairingToken: String
+)
+
+@Serializable
+data class InviteStatusResponse(
+    val status: InviteStatus
 )
 
 /** The pairing code goes in the body, never in the URL: URLs are logged. */

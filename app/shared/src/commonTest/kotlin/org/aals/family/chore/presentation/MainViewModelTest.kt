@@ -260,6 +260,7 @@ class MainViewModelTest {
         override suspend fun createFamily(familyName: String, parentNickname: String, pin: String) = unused
         override suspend fun getFamilies() = unused
         override suspend fun generatePairingToken(familyId: String) = unused
+        override suspend fun getInviteStatus(familyId: String, pairingToken: String) = unused
         override suspend fun getPairingUsers(pairingToken: String) = unused
         override suspend fun getFamilyMembers(familyId: String) = unused
         override fun observeFamilyMembers(familyId: String) = MutableStateFlow(emptyList<org.aals.family.chore.core.domain.model.User>())

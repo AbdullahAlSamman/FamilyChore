@@ -24,6 +24,8 @@ import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.ErrorResponse
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenRequest
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenResponse
+import org.aals.family.chore.core.data.remote.dto.InviteStatusRequest
+import org.aals.family.chore.core.data.remote.dto.InviteStatusResponse
 import org.aals.family.chore.core.data.remote.dto.PairingUsersRequest
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
@@ -217,6 +219,13 @@ fun Route.pairingRoutes(
                 Logger.i { "Parent ${caller.userId} generated a pairing code for family ${request.familyId}" }
                 val token = pairingManager.generateToken(request.familyId)
                 call.respond(GeneratePairingTokenResponse(token))
+            }
+
+            // Asked every few seconds while a parent shows the QR, so it is not logged.
+            post("/pair/status") {
+                val request = call.receive<InviteStatusRequest>()
+                call.requireParent(request.familyId) ?: return@post
+                call.respond(InviteStatusResponse(pairingManager.statusOf(request.pairingToken, request.familyId)))
             }
 
             // A child without a PIN signs in from a paired device; parents always need their PIN.

@@ -2,6 +2,7 @@ package org.aals.family.chore.core.domain.repository
 
 import kotlinx.coroutines.flow.Flow
 import org.aals.family.chore.core.domain.model.Family
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.SessionRenewal
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
@@ -13,6 +14,8 @@ interface AuthRepository {
     suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network>
     suspend fun getFamilies(): Result<List<Family>, DataError.Network>
     suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network>
+    /** Whether the code a parent shows still works. */
+    suspend fun getInviteStatus(familyId: String, pairingToken: String): Result<InviteStatus, DataError.Network>
     suspend fun getPairingUsers(pairingToken: String): Result<List<User>, DataError.Network>
     suspend fun getFamilyMembers(familyId: String): Result<List<User>, DataError.Network>
     /** The members saved on this device, updated by every [getFamilyMembers]; empty if none. */

@@ -5,6 +5,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -22,6 +23,7 @@ import org.aals.family.chore.core.domain.model.Reward
 import org.aals.family.chore.core.domain.model.RewardRequest
 import org.aals.family.chore.core.domain.model.RewardRequestStatus
 import org.aals.family.chore.core.domain.model.Transaction
+import org.aals.family.chore.core.domain.model.InviteStatus
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.domain.model.SessionRenewal
@@ -62,6 +64,14 @@ class FakeAuthRepository : AuthRepository {
     
     override suspend fun createFamily(familyName: String, parentNickname: String, pin: String): Result<User, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
     override suspend fun getFamilies(): Result<List<Family>, DataError.Network> = Result.Error(DataError.Network.UNKNOWN)
+    /** Codes [getInviteStatus] was asked about. */
+    val inviteChecks = mutableListOf<String>()
+    /** Null: never answers, else an open invite is checked forever and `runTest` does not end. Close the QR in tests that set it. */
+    var inviteAnswer: Result<InviteStatus, DataError.Network>? = null
+    override suspend fun getInviteStatus(familyId: String, pairingToken: String): Result<InviteStatus, DataError.Network> {
+        inviteChecks += pairingToken
+        return inviteAnswer ?: awaitCancellation()
+    }
     override suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network> {
         return nextError?.let { Result.Error(it) } ?: Result.Success(nextPairingToken)
     }

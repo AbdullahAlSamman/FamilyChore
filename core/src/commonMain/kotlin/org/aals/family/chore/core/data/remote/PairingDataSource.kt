@@ -11,6 +11,8 @@ import org.aals.family.chore.core.data.remote.dto.CreateFamilyRequest
 import org.aals.family.chore.core.data.remote.dto.CreateFamilyResponse
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenRequest
 import org.aals.family.chore.core.data.remote.dto.GeneratePairingTokenResponse
+import org.aals.family.chore.core.data.remote.dto.InviteStatusRequest
+import org.aals.family.chore.core.data.remote.dto.InviteStatusResponse
 import org.aals.family.chore.core.data.remote.dto.PairingUsersRequest
 import org.aals.family.chore.core.data.remote.dto.PairingUsersResponse
 import org.aals.family.chore.core.data.remote.dto.SessionResponse
@@ -50,6 +52,16 @@ class PairingDataSource(
         return httpClient.post(
             route = "auth/pair/generate",
             body = GeneratePairingTokenRequest(familyId)
+        )
+    }
+
+    suspend fun getInviteStatus(
+        familyId: String,
+        pairingToken: String
+    ): Result<InviteStatusResponse, DataError.Network> {
+        return httpClient.post(
+            route = "auth/pair/status",
+            body = InviteStatusRequest(familyId, pairingToken)
         )
     }
 

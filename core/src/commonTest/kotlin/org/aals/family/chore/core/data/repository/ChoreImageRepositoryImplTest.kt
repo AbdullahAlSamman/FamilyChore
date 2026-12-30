@@ -12,6 +12,7 @@ import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
@@ -21,6 +22,9 @@ import okio.Path
 import okio.Path.Companion.toPath
 import okio.SYSTEM
 import org.aals.family.chore.core.data.local.ChoreImageStorage
+import org.aals.family.chore.core.data.local.TestPhotos
+import org.aals.family.chore.core.data.local.contains
+import org.aals.family.chore.core.data.local.withoutLocation
 import org.aals.family.chore.core.data.local.entity.ChoreEntity
 import org.aals.family.chore.core.data.remote.BaseUrlProvider
 import org.aals.family.chore.core.data.remote.ChoreDataSource
@@ -39,6 +43,7 @@ class ChoreImageRepositoryImplTest {
     private val dao = FakeChoreDao()
     private val requests = mutableListOf<String>()
     private val authorizations = mutableListOf<String?>()
+    private var sent = byteArrayOf()
     private var cancelUpload = false
     private var answer = byteArrayOf()
     private var status = HttpStatusCode.OK
@@ -60,6 +65,7 @@ class ChoreImageRepositoryImplTest {
         remoteDataSource = ChoreDataSource(
             HttpClient(MockEngine { request ->
                 requests += request.url.encodedPath
+                sent = request.body.toByteArray()
                 authorizations += request.headers[HttpHeaders.Authorization]
                 if (cancelUpload) throw CancellationException("sync cancelled")
                 respond(answer, status)
@@ -87,6 +93,17 @@ class ChoreImageRepositoryImplTest {
         assertThat(requests).containsExactly("/family/family1/chores/c1/image")
         assertThat(authorizations).containsExactly("Bearer session")
         assertThat(fs.exists(picture)).isTrue()
+    }
+
+    @Test
+    fun `an uploaded photo does not tell where it was taken`() = runTest {
+        val photo = TestPhotos.jpeg(TestPhotos.exif(bigEndian = true))
+        val picture = (dir / "c1_1.jpg").also { fs.write(it) { write(photo) } }
+
+        repository().uploadSavedPicture("family1", "c1", picture.toString(), "session")
+
+        assertThat(TestPhotos.COORDINATES in sent).isFalse()
+        assertThat(photo.withoutLocation() in sent).isTrue()
     }
 
     @Test

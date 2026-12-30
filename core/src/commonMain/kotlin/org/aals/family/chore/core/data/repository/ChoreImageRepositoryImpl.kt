@@ -2,6 +2,8 @@ package org.aals.family.chore.core.data.repository
 
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.IOException
 import okio.Path.Companion.toPath
@@ -11,6 +13,7 @@ import okio.use
 import kotlin.time.Clock
 import org.aals.family.chore.core.data.local.ChoreImageStorage
 import org.aals.family.chore.core.data.local.dao.ChoreDao
+import org.aals.family.chore.core.data.local.withoutLocation
 import org.aals.family.chore.core.data.remote.ChoreDataSource
 import org.aals.family.chore.core.domain.repository.ChoreImageRepository
 import org.aals.family.chore.core.domain.util.DataError
@@ -197,7 +200,10 @@ class ChoreImageRepositoryImpl(
                 logger.w { "Saved picture $filePath of chore $choreId is missing; not uploaded" }
                 return Result.Error(DataError.Local.UNKNOWN)
             }
-            val bytes = fs.source(path).buffer().use { it.readByteArray() }
+            // Here, the one way out of the device: the family sees the picture, not where it was taken.
+            val bytes = withContext(Dispatchers.Default) {
+                fs.source(path).buffer().use { it.readByteArray() }.withoutLocation()
+            }
             remoteDataSource.uploadChoreImage(familyId, choreId, path.name, bytes, sessionToken)
         } catch (e: CancellationException) {
             throw e // cancelled: the create stays queued, not an upload failure

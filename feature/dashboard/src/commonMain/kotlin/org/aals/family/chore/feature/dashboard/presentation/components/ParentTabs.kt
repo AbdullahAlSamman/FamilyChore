@@ -78,6 +78,7 @@ import familychore.core.generated.resources.task_unknown_user
 import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.presentation.components.CameraCaptureView
+import org.aals.family.chore.core.presentation.components.CameraFacing
 import org.aals.family.chore.core.presentation.components.MemberAvatar
 import org.aals.family.chore.core.presentation.permissions.rememberCameraPermissionManager
 import org.aals.family.chore.feature.dashboard.presentation.AddChoreState
@@ -404,6 +405,7 @@ fun FamilyManagementContent(
 
     if (state.shared.showCameraCapture && state.role.pictureTarget != null) {
         CameraCaptureView(
+            initialFacing = CameraFacing.FRONT,
             onImageCaptured = { bytes -> onAction(DashboardAction.OnPickedImage(state.role.pictureTarget.id, bytes)) },
             onCancel = { onAction(DashboardAction.CancelCameraCapture) }
         )

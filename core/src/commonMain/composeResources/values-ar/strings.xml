@@ -353,6 +353,7 @@
     <string name="sync_refused_chore_picture">رفض الخادم الصورة الجديدة للمهمة "%1$s". تظهر الصورة المحفوظة على الخادم.</string>
     <string name="sync_refused_points">رفض الخادم تغيير النقاط (%1$d)، لذلك حُذف من هذا الجهاز.</string>
     <string name="proof_btn_previous">الإثباتات السابقة</string>
+    <string name="camera_btn_switch">تبديل الكاميرا</string>
     <string name="camera_error_no_camera">لا توجد كاميرا على هذا الجهاز</string>
     <string name="camera_error_unsupported_desktop">الكاميرا غير مدعومة على سطح المكتب</string>
     <string name="qr_error_no_camera">لا توجد كاميرا على هذا الجهاز. اتصل باستخدام عنوان الخادم بدلًا من ذلك.</string>

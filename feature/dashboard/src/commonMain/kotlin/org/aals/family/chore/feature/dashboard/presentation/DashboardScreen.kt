@@ -35,6 +35,7 @@ import org.aals.family.chore.core.domain.model.User
 import org.aals.family.chore.core.domain.model.UserRole
 import org.aals.family.chore.core.presentation.ObserveAsEvents
 import org.aals.family.chore.core.presentation.components.CameraCaptureView
+import org.aals.family.chore.core.presentation.components.CameraFacing
 import org.aals.family.chore.core.presentation.permissions.rememberCameraPermissionManager
 import org.aals.family.chore.feature.dashboard.presentation.components.BehaviorDialog
 import org.aals.family.chore.feature.dashboard.presentation.components.BehaviorTabContent
@@ -233,6 +234,7 @@ fun ChildDashboardScreen(
             val proofChoreId = success.role.photoProofChoreId
             if (success.shared.showCameraCapture && proofChoreId != null) {
                 CameraCaptureView(
+                    initialFacing = CameraFacing.BACK,
                     onImageCaptured = { bytes -> onAction(DashboardAction.OnPhotoProofCaptured(proofChoreId, bytes)) },
                     onCancel = { onAction(DashboardAction.CancelCameraCapture) }
                 )

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 actual fun CameraCaptureView(
+    initialFacing: CameraFacing,
     onImageCaptured: (ByteArray) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier

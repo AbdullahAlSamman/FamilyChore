@@ -15,7 +15,7 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `ONB-03` Join family by QR, grant camera. M. Welcome, Join Existing Family. Expected: camera permission asked on entry; after grant the scanner runs.
 - `ONB-04` Join family by QR, deny camera. M. As `ONB-03`, Don't allow, then Retry (Refresh icon). Expected: "Camera permission required"; Retry asks again; no request by itself.
 - `ONB-05` Join family by a real QR. M. Parent opens Invite Member; save a screenshot of the code and start the emulator with `-camera-back imagefile:<png>` (landscape, code in the middle), then Join Existing Family. Expected: the invited member's dashboard opens (a member with a PIN enters it first). A code that is no invite shows "Invalid QR code" and scanning goes on. A used or expired invite says so and asks for a new QR code.
-- `ONB-06` Open invite follows its code. M. Parent opens Invite Member and leaves it open; join with it (second device or curl `/auth/pair/confirm`). Expected: the dialog closes by itself within 3 s and a second join with that code is refused. Open it again and wait 10 minutes: a new code appears by itself, the old one is refused, the new one works.
+- `ONB-06` Open invite follows its code. M. Parent opens Invite Member and leaves it open; join with it (second device or curl `/auth/pair/confirm`). Expected: the dialog closes by itself within 3 s and a second join with that code is refused. Open it again and wait 2 minutes: a new code appears by itself, the old one is refused, the new one works. Press Home for over 2 minutes: the server log shows no new code meanwhile; on return a new one appears at once.
 
 ## Profile login (AUTH)
 - `AUTH-01` Parent PIN login. S/M. Select Profile, parent, enter PIN, Submit. Expected: parent dashboard.
@@ -51,6 +51,8 @@ Run on every pass for the role the ticket touches: `ONB-01` or `ONB-02` (mode un
 - `PROOF-04` Parent views proof. S/M. Parent Tasks, View Proof. Expected: Photo Proof Verification dialog with the child's photo and submission count.
 - `PROOF-05` Declined proof, new photo. S/M. After `PROOF-04`, Decline; the child adds a new photo; parent opens View Proof and approves. Expected: child sees "Previous proofs" and Add Proof again; the viewer pages through both photos with their outcomes; points are added once.
 - `PROOF-06` Failed proof upload. M. Child opens the camera; make the upload fail (proxy answering 500 on `/proof`), take the photo; then let it pass and add a proof again. Expected: message to tap Add Proof again, chore still PENDING; the second photo is submitted.
+- `PROOF-07` Photo too large. M. As `PROOF-06`, with the proxy answering 413. Expected: "The photo is too large to send...", chore still PENDING. The server itself: a direct upload of 40 MB to `/proof` gets 413, not a hang.
+- `PROOF-08` Switch camera right after the shutter. S/M. Tap Take Photo and Switch camera within a few milliseconds (two `input tap` in one `adb shell`). Expected: the photo is kept; the button is dimmed meanwhile.
 
 ## Review (REVIEW)
 - `REVIEW-01` Approve. S/M. Parent approves a PENDING_APPROVAL chore. Expected: APPROVED; child points increase; History shows the transaction.

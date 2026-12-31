@@ -51,7 +51,8 @@ class PairingManager(
     private fun PairingSession.isExpired() = clock() - createdAt > VALID.inWholeMilliseconds
 
     private companion object {
-        val VALID = 10.minutes
+        /** Short, as anyone who sees the QR can join; the open dialog shows the next code. */
+        val VALID = 2.minutes
 
         /** A parent's phone that slept meanwhile still learns that its code was used. */
         val REMEMBERED = 24.hours

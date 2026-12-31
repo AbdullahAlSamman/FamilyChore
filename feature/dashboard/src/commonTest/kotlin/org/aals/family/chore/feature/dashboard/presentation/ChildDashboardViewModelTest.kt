@@ -7,7 +7,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.chore_submit_outside_window
-import familychore.core.generated.resources.proof_upload_failed
+import familychore.core.generated.resources.proof_too_large import familychore.core.generated.resources.proof_upload_failed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -183,6 +183,23 @@ class ChildDashboardViewModelTest {
         viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
         viewModel.onAction(DashboardAction.OnPhotoProofCaptured("c1", byteArrayOf(2)))
         assertThat(choreRepository.chores.value.single().status).isEqualTo(ChoreStatus.PENDING_APPROVAL)
+    }
+
+    @Test
+    fun `a photo over the size limit of the server says so and leaves the chore open`() = runTest {
+        timeProvider.staticTime = 1000L
+        choreRepository.chores.value = listOf(chore("c1", ChoreStatus.PENDING))
+        choreRepository.uploadProofResult = Result.Error(DataError.Network.PAYLOAD_TOO_LARGE)
+        val viewModel = createViewModel()
+
+        viewModel.events.test {
+            viewModel.onAction(DashboardAction.StartPhotoProofCapture("c1"))
+            viewModel.onAction(DashboardAction.OnPhotoProofCaptured("c1", byteArrayOf(1)))
+            assertThat(awaitItem()).isMessage(Res.string.proof_too_large)
+        }
+        val state = viewModel.state.value as DashboardState.Success<ChildRoleState>
+        assertThat(state.role).isEqualTo(ChildRoleState())
+        assertThat(state.shared.chores.single().status).isEqualTo(ChoreStatus.PENDING)
     }
 
     @Test

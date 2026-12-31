@@ -3,7 +3,9 @@ package org.aals.family.chore.feature.dashboard.presentation
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import familychore.core.generated.resources.Res
-import familychore.core.generated.resources.chore_submit_outside_window import familychore.core.generated.resources.proof_upload_failed
+import familychore.core.generated.resources.chore_submit_outside_window
+import familychore.core.generated.resources.proof_too_large
+import familychore.core.generated.resources.proof_upload_failed
 import kotlinx.coroutines.launch
 import org.aals.family.chore.core.domain.model.ChoreStatus
 import org.aals.family.chore.core.domain.model.User
@@ -121,6 +123,7 @@ class ChildDashboardViewModel(
                 updateRole { it.copy(isUploadingProof = false, photoProofChoreId = null) }
                 val message = when (error) {
                     DataError.Network.OUTSIDE_TIME_WINDOW -> Res.string.chore_submit_outside_window
+                    DataError.Network.PAYLOAD_TOO_LARGE -> Res.string.proof_too_large
                     else -> Res.string.proof_upload_failed
                 }
                 _events.send(DashboardEvent.ShowMessage(UiText.StringResource(message)))

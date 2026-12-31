@@ -4,12 +4,12 @@ issue: 96
 title: "[Tech] Manual checks before the first release: iOS Release, desktop window, two devices, real camera"
 url: https://github.com/AbdullahAlSamman/FamilyChore/issues/96
 branch: tech/T96_pre-release-checks
-last_pass: 2026-12-30
-passes: 2
+last_pass: 2026-12-31
+passes: 4
 verdict: PASS WITH FINDINGS
 modes: [single, multi]
-scenarios: [ONB-02, ONB-05, ONB-06, AUTH-01, CHORE-01, CHORE-02, CHORE-13, REVIEW-01, FAM-01, FAM-02, PROOF-01, L10N-01, T96-c]
-findings: ["proposed: No way to scan again after a used or expired invite", "proposed: small display findings"]
+scenarios: [ONB-02, ONB-05, ONB-06, AUTH-01, CHORE-01, CHORE-02, CHORE-13, REVIEW-01, FAM-01, FAM-02, PROOF-01, PROOF-07, PROOF-08, L10N-01, T96-c, T96-d]
+findings: ["proposed: No way to scan again after a used or expired invite", "proposed: small display findings", "proposed: A PIN saved from Arabic digits before T96 locks out a sole parent"]
 ---
 
 ## Pass 1 (2026-12-30): PASS WITH FINDINGS, real phone checks open
@@ -92,3 +92,56 @@ The invite QR from the iOS screen was the emulator's camera picture.
 - Fixed on the parent's side: a used invite closes its QR, an expired one renews itself
 - proposed: No way to scan again after a used or expired invite (medium, rarer now). The device that scanned the dead code still has only Refresh
 - proposed: small ones from pass 1 (low), still open. New: the white close button of the camera cannot be seen on a bright scene
+
+## Pass 3 (2026-12-30): PASS WITH FINDINGS, real phone checks open
+
+- Commit `47a6387` plus uncommitted fixes for the five high findings of the code review; emulator `Medium_Phone` API 37, debug build; mode multi, server with an empty data folder
+- Gate: ticket ok, modes partial (multi only: invites and uploads need a server), permissions n/a (no permission touched), re-entry partial (Home and back), smoke partial (ONB-02, FAM-01, CHORE-01 on the way), l10n n/a (no text changed), logcat ok (0 FATAL)
+- Pre-flight: tests 1660, failures 0 (980 on JVM and server; 680 in the iOS simulator: core, feature/dashboard); assembleDebug ok
+- Test changes: more in PhotoLocationTest, AuthRepositoryImplTest, ParentDashboardViewModelTest, PairingManagerTest
+
+### Scenarios
+- ONB-06 PASS, now 2 minutes: code of 15:22:28 replaced by itself at 15:24:29, the old one refused, the new one works. App in the background 15:24:34 to 15:26:42: no new code meanwhile, a new one 4 s after the return; the dialog closes after a join with it
+- CHORE-13 PASS, Android gallery to server: a JPEG with GPS, XMP, IPTC city and street, and appended videos with `©xyz` and `loci` (written by ffmpeg). Android's picker had only emptied GPS and XMP; the file on the server has none of them, the same length, opens, and keeps orientation 6
+- T96-d Server down with an open invite PASS: another program took over port 8080. In 55 s it got only health checks (`GET /`), no token and no pairing code; the QR stayed
+
+### Not tested
+- Real phones, as in pass 1. New for them: a real motion photo (Samsung, Pixel); the video part here was made with ffmpeg
+- iOS and desktop: the pause of the invite check in the background (same shared code)
+- XMP over 65 KB, XMP split over several segments, and GPS data with a tag of an editor: unit tests only. Android's picker empties GPS and XMP before the app gets the file
+
+### Findings
+- Fixed: invite code sent while the server is down, invite valid for 10 minutes and renewed in the background, an invite opening by itself after a failed reload, places in IPTC, long XMP, motion photo videos and GPS data with tags of editors
+- An open invite on a visible screen still always shows a working code (decided: a new one every 2 minutes)
+- Open from the review: a proof of a high-resolution camera can be over the 10 MB limit (medium); on Android, switching the camera right after the shutter loses the photo (medium); a PIN saved from Arabic digits before T96 locks out a sole parent (medium)
+- proposed: No way to scan again after a used or expired invite (medium), more likely now that a code lives 2 minutes
+
+### Test data left behind
+- The app on `Medium_Phone` is signed in to the test family "Qateam"; its server data was temporary, so clear the app data before the next pass
+
+## Pass 4 (2026-12-31): PASS WITH FINDINGS, real phone checks open
+
+- Commit `47a6387` plus uncommitted fixes: the five high findings and the two camera findings of the code review; emulator `Medium_Phone` API 37, debug build; mode multi, server with an empty data folder, app connected through a proxy that can answer 413
+- Gate: ticket ok, modes partial (multi only: the size limit is the server's), permissions partial (camera granted only), re-entry n/a (not touched), smoke partial (ONB-02, FAM-01, CHORE-01 on the way), l10n ok (new message in Arabic, RTL), logcat ok (0 FATAL)
+- Pre-flight: tests 1646, failures 0 (core and feature/dashboard on JVM and iOS simulator, feature/auth on JVM, server); assembleDebug ok
+- Test changes: ChildDashboardViewModelTest (too large), ChoreDataRoutesTest (40 MB over a real socket; it failed before the fix). The Android camera view is not unit testable
+
+### Scenarios
+- PROOF-08 PASS after a second fix. First try: shutter and switch 9 ms apart, before the button was redrawn as disabled, still lost the photo. With the check in the click: 3 of 3 member pictures and 1 proof kept. The recording shows the dimmed button
+- PROOF-07 PASS: message in English and Arabic, the chore stays "To do". Direct uploads to the server: 12 and 40 MB get 413; before the fix 12 and 15 MB got 500, 20 and 40 MB no answer
+- PROOF-01 PASS: back and front camera, stored at 1920x1440 (front), waiting for review
+- Photo size: a camera whose largest size is 1856x1392 opens with that one
+- FAM-02 partial: front camera and new avatar; no switch to the back camera and back. REVIEW-01 partial: the parent sees the proof and declines it, the child adds a new one
+
+### Not tested
+- Real phones: on every emulator camera the chosen size was also the largest one, so a smaller photo on a 12 to 200 MP camera is not proven yet: check the stored pixel size of one proof
+- iOS: the camera code did not change; its photos keep their size, a too large one gets the new message (shared code)
+
+### Findings
+- Fixed: a proof over 10 MB, the photo lost by switching, the server's missing answer to a large upload (also for chore pictures)
+- Open: a PIN saved from Arabic digits before T96 locks out a sole parent (medium)
+- proposed: No way to scan again after a used or expired invite (medium)
+- proposed: A chore picture picked offline and refused later as too large disappears without a message (low); only refused presets are reported
+
+### Test data left behind
+- None: the app data on `Medium_Phone` was cleared

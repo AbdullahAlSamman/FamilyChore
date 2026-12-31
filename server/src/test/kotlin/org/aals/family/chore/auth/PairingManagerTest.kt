@@ -23,10 +23,10 @@ class PairingManagerTest {
     }
 
     @Test
-    fun `code resolves to its family until it expires after 10 minutes`() {
+    fun `code resolves to its family until it expires after 2 minutes`() {
         val code = manager.generateToken("f1")
 
-        now += 10.minutes.inWholeMilliseconds
+        now += 2.minutes.inWholeMilliseconds
         assertEquals("f1", manager.validateToken(code))
 
         now += 1
@@ -59,7 +59,7 @@ class PairingManagerTest {
         assertEquals(InviteStatus.EXPIRED, manager.statusOf(joined, "f2"))
         assertEquals(InviteStatus.EXPIRED, manager.statusOf("ABC123", "f1"))
 
-        now += 10.minutes.inWholeMilliseconds + 1
+        now += 2.minutes.inWholeMilliseconds + 1
         assertEquals(InviteStatus.EXPIRED, manager.statusOf(shown, "f1"))
         assertEquals(InviteStatus.USED, manager.statusOf(joined, "f1"))
         assertFalse(manager.consumeToken(joined))

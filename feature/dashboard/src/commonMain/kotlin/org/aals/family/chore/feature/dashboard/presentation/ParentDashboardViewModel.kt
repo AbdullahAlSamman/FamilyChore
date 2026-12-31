@@ -19,7 +19,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -627,10 +626,6 @@ class ParentDashboardViewModel(
             var token = showNewInvite(familyId, userId, role) ?: return@launch
             while (true) {
                 delay(INVITE_CHECK_MS)
-                // The screen collects the state only while it is visible: no new codes in the background.
-                _state.subscriptionCount.first { it > 0 }
-                // A failed reload dropped the QR: a new code must not open it again by itself.
-                if (currentSuccess()?.role?.inviteQrContent == null) return@launch
                 val answer = authRepository.getInviteStatus(familyId, token)
                 // No answer: the server may be back at the next check.
                 when ((answer as? Result.Success)?.data) {

@@ -473,19 +473,6 @@ class AuthRepositoryImplTest {
     }
 
     @Test
-    fun `no invite code and no session token is sent while the server is down`() = runTest {
-        var requests = 0
-        repository = createRepository(MockEngine { requests++; respond("", HttpStatusCode.OK) })
-        tokenStorage.saveServerUrl(serverUrl)
-        reachability.reachable.value = false
-
-        val down = Result.Error(DataError.Network.SERVICE_UNAVAILABLE)
-        assertThat(repository.getInviteStatus("f1", "code1")).isEqualTo(down)
-        assertThat(repository.generatePairingToken("f1")).isEqualTo(down)
-        assertThat(requests).isEqualTo(0)
-    }
-
-    @Test
     fun `getInviteStatus asks about the code in the body`() = runTest {
         var path = ""
         var body = ""

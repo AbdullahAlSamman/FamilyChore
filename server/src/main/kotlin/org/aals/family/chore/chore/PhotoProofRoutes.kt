@@ -37,16 +37,6 @@ internal class SizeLimitedInputStream(source: InputStream, private val limit: Lo
     private fun add(n: Int) { if (n > 0) { count += n; if (count > limit) throw FileTooLargeException() } }
     override fun read(): Int = super.read().also { if (it >= 0) add(1) }
     override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { add(it) }
-
-    /** Reads the rest first: a client still sending would never get the answer. Ktor ends a part at 50 MB. */
-    override fun close() {
-        try {
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (`in`.read(buffer) >= 0) Unit
-        } finally {
-            super.close()
-        }
-    }
 }
 
 fun Route.photoProofRoutes(

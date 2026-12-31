@@ -5,8 +5,6 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -36,7 +34,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import co.touchlab.kermit.Logger
 import android.os.Handler
 import android.os.Looper
-import android.util.Size
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 
@@ -49,12 +46,10 @@ actual fun CameraCaptureView(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val mainExecutor = remember { Executor { command -> Handler(Looper.getMainLooper()).post(command) } }
-    val imageCapture = remember { ImageCapture.Builder().setResolutionSelector(photoResolution).build() }
+    val imageCapture = remember { ImageCapture.Builder().build() }
     val preview = remember { Preview.Builder().build() }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var wantedFacing by rememberSaveable { mutableStateOf(initialFacing) }
-    // Not saveable: a capture does not survive a recreated activity.
-    var isCapturing by remember { mutableStateOf(false) }
     val available = remember(cameraProvider) {
         CameraFacing.entries.filter { cameraProvider?.hasCamera(it.selector()) == true }.toSet()
     }
@@ -97,20 +92,15 @@ actual fun CameraCaptureView(
 
         if (facing != null && available.size > 1) {
             SwitchCameraButton(
-                // Switching drops the photo; checked here too, as a tap can come before the button is redrawn.
-                onClick = { if (!isCapturing) wantedFacing = facing.other() },
-                enabled = !isCapturing,
+                onClick = { wantedFacing = facing.other() },
                 modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
             )
         }
 
         IconButton(
             onClick = {
-                if (isCapturing) return@IconButton
-                isCapturing = true
                 imageCapture.takePicture(mainExecutor, object : ImageCapture.OnImageCapturedCallback() {
                     override fun onCaptureSuccess(image: ImageProxy) {
-                        isCapturing = false
                         val buffer: ByteBuffer = image.planes[0].buffer
                         val bytes = ByteArray(buffer.remaining())
                         buffer.get(bytes)
@@ -119,7 +109,6 @@ actual fun CameraCaptureView(
                     }
 
                     override fun onError(exception: ImageCaptureException) {
-                        isCapturing = false
                         Logger.e(exception) { "Image capture failed" }
                     }
                 })
@@ -134,11 +123,6 @@ actual fun CameraCaptureView(
         }
     }
 }
-
-/** Enough to judge a chore; a full 50 or 200 MP photo would exceed the server's 10 MB limit. */
-private val photoResolution = ResolutionSelector.Builder()
-    .setResolutionStrategy(ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
-    .build()
 
 private fun CameraFacing.selector(): CameraSelector = when (this) {
     CameraFacing.FRONT -> CameraSelector.DEFAULT_FRONT_CAMERA

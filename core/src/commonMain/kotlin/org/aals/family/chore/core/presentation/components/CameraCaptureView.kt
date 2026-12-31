@@ -43,17 +43,9 @@ internal fun cameraToOpen(wanted: CameraFacing, available: Set<CameraFacing>): C
     wanted.takeIf { it in available } ?: available.firstOrNull()
 
 @Composable
-internal fun SwitchCameraButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun SwitchCameraButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     // On a dark disc, as the scene behind it can be as white as the icon.
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.size(48.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape),
-        enabled = enabled
-    ) {
-        Icon(
-            Icons.Default.Cameraswitch,
-            contentDescription = stringResource(Res.string.camera_btn_switch),
-            tint = if (enabled) Color.White else Color.White.copy(alpha = 0.38f)
-        )
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)) {
+        Icon(Icons.Default.Cameraswitch, contentDescription = stringResource(Res.string.camera_btn_switch), tint = Color.White)
     }
 }

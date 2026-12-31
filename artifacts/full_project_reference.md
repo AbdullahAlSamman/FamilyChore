@@ -138,6 +138,28 @@ sequenceDiagram
 - **Goal**: Core chore functionality.
 - **Scope**: Chore assignment (Parent), task list viewing (Child), and live-photo-only verification submission.
 
+Phases 9 to 12 are listed in `implementation_plan.md`.
+
+### Phase 13: Server Management Website & Logs (PLANNED, #116)
+- **Goal**: See the server's logs and state in a browser.
+- **Scope**: HTTPS-only website inside `:server` on port 8081 with its own operator key, reachable in the home network by default; server key and self-signed certificate; file logs; log, activity and status pages.
+
+### Phase 14: HTTPS for All Apps (PLANNED, #115)
+- **Goal**: Nobody on the home network can read or fake the traffic between the apps and the server.
+- **Scope**: HTTPS and `wss://` on Android, iOS and desktop with the same server key, pinned by its fingerprint from the pairing QR or a typed code. No cleartext, debug included. Every device pairs once more.
+
+### Phase 15: Server Backups (PLANNED, #119 part A)
+- **Goal**: No family data is lost with the server's disk.
+- **Scope**: Encrypted backups of database, photos and server key; manual and daily, 7 daily and 4 weekly, with a second place.
+
+### Phase 16: Entries Newer than a Backup (PLANNED, #117)
+- **Goal**: After a restore, a parent decides what happens to newer entries on the devices.
+- **Scope**: Data id that changes with every restore; the parent adds the newer entries to the backup or continues with the backup only, one choice per family.
+
+### Phase 17: Restore & Debug (PLANNED, #119 part B)
+- **Goal**: Bring a server back safely and look into a running one.
+- **Scope**: Checked restore at restart with a safety backup, server key rules, pairing QR for a family, debug page.
+
 ---
 
 ## 6. Domain Rules

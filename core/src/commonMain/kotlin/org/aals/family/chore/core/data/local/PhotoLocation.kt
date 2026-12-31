@@ -8,8 +8,8 @@ private const val MAX_GPS_TAG = 0x1F
 /** Longer than any real GPS value; a broken length must not wipe the picture. */
 private const val MAX_GPS_VALUE_SIZE = 4096
 
-/** Longer than any real location box of a video. */
-private const val MAX_LOCATION_BOX_SIZE = 1024
+/** A normal XMP packet fits in one JPEG segment. */
+private const val MAX_XMP_SIZE = 65_000
 
 private val POINTER_TYPES = setOf(4, 13)
 private val TYPE_SIZES = intArrayOf(0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4)
@@ -17,24 +17,9 @@ private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0
 private val PNG_METADATA_CHUNKS = setOf("eXIf", "iTXt", "tEXt", "zTXt")
 private val XMP_START = "<rdf:RDF".encodeToByteArray()
 private val XMP_END = "</rdf:RDF>".encodeToByteArray()
-private val TEXT_CONTROLS = byteArrayOf(0x09, 0x0A, 0x0D)
-
-private const val JPEG_APP1 = 0xE1
-private const val JPEG_APP13 = 0xED
-
-/** How the JPEG segments start that can name the place: XMP, the rest of a long XMP, IPTC. */
-private val PLACE_SEGMENTS = listOf(
-    JPEG_APP1 to "http://ns.adobe.com/xap/1.0/\u0000".encodeToByteArray(),
-    JPEG_APP1 to "http://ns.adobe.com/xmp/extension/\u0000".encodeToByteArray(),
-    JPEG_APP13 to "Photoshop ".encodeToByteArray(),
-)
-private val VIDEO_XYZ = byteArrayOf(0xA9.toByte(), 0x78, 0x79, 0x7A)
-private val VIDEO_LOCI = "loci".encodeToByteArray()
-private val FREE_BOX = "free".encodeToByteArray()
 
 /**
- * The photo without where it was taken: no GPS data in its Exif blocks, no XMP, no IPTC, and no location in
- * the video of a motion photo.
+ * The photo without where it was taken: no GPS data in its Exif blocks, and no XMP.
  * Works in place, so the picture, its orientation and all file offsets (JPEG, HEIC, WebP) stay as they are.
  * PNG checks a sum over each chunk, so there the metadata chunks are left out.
  */
@@ -46,8 +31,6 @@ internal fun ByteArray.withoutLocation(): ByteArray {
         when (photo[i]) {
             'I'.code.toByte(), 'M'.code.toByte() -> TiffBlock.at(photo, i)?.removeGps()
             '<'.code.toByte() -> photo.blankXmpAt(i)
-            0xFF.toByte() -> photo.blankPlaceSegmentAt(i)
-            VIDEO_XYZ[0], VIDEO_LOCI[0] -> photo.freeLocationBoxAt(i)
         }
         i++
     }
@@ -76,14 +59,14 @@ private class TiffBlock(private val bytes: ByteArray, private val start: Int, pr
     private fun wipeGpsDirectory(ifd: Int) {
         val count = entryCount(ifd) ?: return
         val entries = (0 until count).map { ifd + 2 + it * IFD_ENTRY_SIZE }
-        // Editors add tags of their own, whose values can be anywhere: only the known ones are wiped.
-        entries.filter { uint16(it) <= MAX_GPS_TAG }.forEach { entry ->
+        if (entries.any { uint16(it) > MAX_GPS_TAG }) return
+        entries.forEach { entry ->
             val size = (TYPE_SIZES.getOrElse(uint16(entry + 2)) { 0 }) * uint32(entry + 4)
             if (size in 5..MAX_GPS_VALUE_SIZE) {
                 position(uint32(entry + 8))?.let { bytes.fill(0, it, minOf(bytes.size, it + size.toInt())) }
             }
-            bytes.fill(0, entry, entry + IFD_ENTRY_SIZE)
         }
+        bytes.fill(0, ifd, ifd + 2 + count * IFD_ENTRY_SIZE)
     }
 
     /** The number of entries of the directory at [ifd], or null if it does not fit in the file. */
@@ -126,41 +109,9 @@ private class TiffBlock(private val bytes: ByteArray, private val start: Int, pr
 /** Editors and some phones repeat the place in XMP; spaces keep the length. */
 private fun ByteArray.blankXmpAt(start: Int) {
     if (!startsWithAt(XMP_START, start)) return
-    var end = start
-    // Without an end tag it stops where the text does, so a broken packet goes too and the picture stays.
-    while (end < size && isTextAt(end) && !startsWithAt(XMP_END, end)) end++
-    if (startsWithAt(XMP_END, end)) end += XMP_END.size
-    fill(' '.code.toByte(), start, end)
-}
-
-/** XML has no control characters but tab and line ends; bytes from 0x80 on belong to UTF-8 letters. */
-private fun ByteArray.isTextAt(at: Int): Boolean = this[at] !in 0..0x1F || this[at] in TEXT_CONTROLS
-
-/** Empties the segment but keeps its length: a long XMP goes on in the next one, behind a new segment header. */
-private fun ByteArray.blankPlaceSegmentAt(start: Int) {
-    val marker = this[start + 1].toInt() and 0xFF
-    if (PLACE_SEGMENTS.none { (type, header) -> type == marker && startsWithAt(header, start + 4) }) return
-    val length = ((this[start + 2].toInt() and 0xFF) shl 8) or (this[start + 3].toInt() and 0xFF)
-    val end = minOf(size, start + 2 + length)
-    if (end > start + 4) fill(0, start + 4, end)
-}
-
-/** Turns a location box of an MP4 or QuickTime video, whose name is at [name], into an empty `free` box. */
-private fun ByteArray.freeLocationBoxAt(name: Int) {
-    val content = name + 4
-    val isLocation = when {
-        // Two bytes text length, two bytes language, then the place as ISO 6709: +33.5138+036.2765/
-        startsWithAt(VIDEO_XYZ, name) -> content + 4 < size && this[content + 4].toInt().toChar() in "+-"
-        // Version and flags are 0.
-        startsWithAt(VIDEO_LOCI, name) -> startsWithAt(ByteArray(4), content)
-        else -> false
-    }
-    if (!isLocation || name < 4) return
-    val boxSize = (name - 4 until name).fold(0L) { sum, at -> (sum shl 8) or (this[at].toLong() and 0xFF) }
-    val end = name - 4 + boxSize
-    if (boxSize !in 13..MAX_LOCATION_BOX_SIZE || end > size) return
-    FREE_BOX.copyInto(this, name)
-    fill(0, content, end.toInt())
+    val last = minOf(size, start + MAX_XMP_SIZE) - XMP_END.size
+    val end = (start..last).firstOrNull { startsWithAt(XMP_END, it) } ?: return
+    fill(' '.code.toByte(), start, end + XMP_END.size)
 }
 
 private fun ByteArray.withoutPngMetadata(): ByteArray {

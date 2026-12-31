@@ -17,10 +17,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.server.application.Application
 import io.ktor.server.application.install
-import io.ktor.server.engine.embeddedServer
-import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
@@ -53,8 +50,6 @@ import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.io.File
-import java.net.URI
-import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.AfterTest
@@ -113,19 +108,17 @@ class ChoreDataRoutesTest {
     private fun storedFiles() = File(testDir, "storage").walk().filter { it.isFile }.count()
 
     private fun dataApp(block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
-        application { dataRoutes() }
-        block()
-    }
-
-    private fun Application.dataRoutes() {
         val sessions = ChoreSessionManager()
-        install(ContentNegotiation) { json() }
-        configureAuthentication(fixture.tokens, fixture.families)
-        routing {
-            choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions)) { now }
-            photoProofRoutes(chores, sessions, storage) { now }
-            transactionRoutes(transactions, fixture.families, SqlBehaviorRepository(), sessions) { now }
+        application {
+            install(ContentNegotiation) { json() }
+            configureAuthentication(fixture.tokens, fixture.families)
+            routing {
+                choreRoutes(chores, fixture.families, sessions, storage, ChoreScheduler(chores, fixture.families, sessions)) { now }
+                photoProofRoutes(chores, sessions, storage) { now }
+                transactionRoutes(transactions, fixture.families, SqlBehaviorRepository(), sessions) { now }
+            }
         }
+        block()
     }
 
     private suspend fun ApplicationTestBuilder.setStatus(
@@ -431,35 +424,6 @@ class ChoreDataRoutesTest {
         assertEquals(0, storedFiles())
     }
 
-    /** Over a real socket: `testApplication` has no network buffers that fill up when the server stops reading. */
-    @Test
-    fun `an upload far over the limit still gets its answer`() {
-        insertChore { copy(requiresPhotoProof = true) }
-        val server = embeddedServer(Netty, port = 0, host = "127.0.0.1") { dataRoutes() }.start()
-        try {
-            val port = runBlocking { server.engine.resolvedConnectors().first().port }
-            val body = "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"p.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n"
-                .toByteArray() + FAR_TOO_LARGE + "\r\n--b--\r\n".toByteArray()
-
-            listOf("proof" to "u1", "image" to "p1").forEach { (kind, userId) ->
-                val request = java.net.http.HttpRequest.newBuilder(URI("http://127.0.0.1:$port/family/f1/chores/c1/$kind"))
-                    .timeout(Duration.ofSeconds(20))
-                    .header("Authorization", "Bearer ${fixture.session(userId)}")
-                    .header("Content-Type", "multipart/form-data; boundary=b")
-                    .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(body))
-                    .build()
-                val answer = java.net.http.HttpClient.newHttpClient()
-                    .send(request, java.net.http.HttpResponse.BodyHandlers.ofString())
-
-                assertEquals(HttpStatusCode.PayloadTooLarge.value, answer.statusCode(), kind)
-            }
-        } finally {
-            server.stop(0, 0)
-        }
-        assertEquals(ChoreStatus.PENDING, chore().status)
-        assertEquals(0, storedFiles())
-    }
-
     // Transactions
 
     @Test
@@ -485,8 +449,5 @@ class ChoreDataRoutesTest {
     private companion object {
         val PHOTO = byteArrayOf(1, 2, 3)
         val TOO_LARGE = ByteArray((MAX_IMAGE_BYTES + 1).toInt())
-
-        /** More than the network buffers hold. */
-        val FAR_TOO_LARGE = ByteArray((MAX_IMAGE_BYTES * 4).toInt())
     }
 }

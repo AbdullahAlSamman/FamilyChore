@@ -107,11 +107,11 @@ class AuthRepositoryImpl(
 
     override suspend fun generatePairingToken(familyId: String): Result<String, DataError.Network> {
         logger.d { "Generating pairing token for family: $familyId" }
-        return pairingDataSource.generatePairingToken(familyId).map { it.pairingToken }
+        return askServer { pairingDataSource.generatePairingToken(familyId) }.map { it.pairingToken }
     }
 
     override suspend fun getInviteStatus(familyId: String, pairingToken: String): Result<InviteStatus, DataError.Network> =
-        pairingDataSource.getInviteStatus(familyId, pairingToken).map { it.status }
+        askServer { pairingDataSource.getInviteStatus(familyId, pairingToken) }.map { it.status }
 
     override suspend fun getPairingUsers(pairingToken: String): Result<List<User>, DataError.Network> {
         logger.d { "Fetching users for pairing token" }
